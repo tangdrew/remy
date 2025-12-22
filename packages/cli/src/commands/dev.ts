@@ -104,11 +104,19 @@ async function startDev(options: DevOptions): Promise<void> {
 
     const db = await createDatabase(dataDir);
     setDatabase(db); // Set as global instance for query functions
+
+    // Get Anthropic API key from environment
+    const anthropicApiKey = process.env.ANTHROPIC_API_KEY;
+    if (!anthropicApiKey) {
+      console.log("⚠️  ANTHROPIC_API_KEY not set - LLM processing disabled");
+    }
+
     hubServer = await createServer({
       db,
       port,
       hostname: "localhost",
       verbose,
+      anthropicApiKey,
     });
     console.log(`✅ Hub server running on http://localhost:${port}\n`);
 

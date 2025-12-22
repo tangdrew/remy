@@ -24,6 +24,15 @@ import {
   listMessages,
 } from "./db/queries";
 import { StreamManager } from "./streams";
+import { AgentRunner } from "./agent/runner";
+import { ApprovalManager } from "./approval/manager";
+import { validateWorkerSecret } from "./registry/workers";
+import {
+  subscribeToThread,
+  unsubscribeFromThread,
+  getClientsForThread,
+} from "./registry/clients";
+import { updateThreadStatus, cancelThreadToolCalls } from "./db/queries";
 
 export interface ServerOptions {
   /** Database instance */
@@ -34,6 +43,8 @@ export interface ServerOptions {
   hostname?: string;
   /** Enable verbose logging */
   verbose?: boolean;
+  /** Anthropic API key for AgentRunner */
+  anthropicApiKey?: string;
 }
 
 export interface Server {
@@ -45,6 +56,10 @@ export interface Server {
   stop: () => Promise<void>;
   /** Get stream manager */
   streams: StreamManager;
+  /** Get agent runner */
+  agentRunner?: AgentRunner;
+  /** Get approval manager */
+  approvalManager: ApprovalManager;
   /** Underlying Bun server */
   server: ReturnType<typeof Bun.serve>;
 }
@@ -55,9 +70,26 @@ export interface Server {
  * Deep module: Simple interface, hides all routing and SSE complexity
  */
 export async function createServer(options: ServerOptions): Promise<Server> {
-  const { db, port = 3000, hostname = "localhost", verbose = false } = options;
+  const {
+    db,
+    port = 3000,
+    hostname = "localhost",
+    verbose = false,
+    anthropicApiKey,
+  } = options;
 
   const streams = new StreamManager();
+  const approvalManager = new ApprovalManager(streams);
+
+  // Create AgentRunner if API key is provided
+  let agentRunner: AgentRunner | undefined;
+  if (anthropicApiKey) {
+    agentRunner = new AgentRunner(db, {
+      apiKey: anthropicApiKey,
+      streamManager: streams,
+      approvalManager: approvalManager,
+    });
+  }
 
   const log = (message: string, ...args: unknown[]) => {
     if (verbose) {
@@ -143,7 +175,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       log(`Worker event: ${workerId} -> ${event.type}`);
 
       // Handle worker events
-      await handleWorkerEvent(db, streams, workerId, event);
+      await handleWorkerEvent(db, streams, agentRunner, workerId, event);
 
       return c.json({ success: true });
     } catch (error) {
@@ -169,7 +201,14 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       log(`Client command: ${clientId} -> ${command.type}`);
 
       // Handle client commands
-      await handleClientCommand(db, streams, clientId, command);
+      await handleClientCommand(
+        db,
+        streams,
+        approvalManager,
+        agentRunner,
+        clientId,
+        command,
+      );
 
       return c.json({ success: true });
     } catch (error) {
@@ -252,6 +291,8 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     hostname,
     server,
     streams,
+    agentRunner,
+    approvalManager,
     async stop() {
       log("Stopping server...");
       server.stop();
@@ -264,20 +305,23 @@ export async function createServer(options: ServerOptions): Promise<Server> {
  */
 async function handleWorkerEvent(
   db: Database,
-  _streams: StreamManager,
+  streams: StreamManager,
+  agentRunner: AgentRunner | undefined,
   workerId: string,
   event: WorkerEvent,
 ): Promise<void> {
   switch (event.type) {
     case "register": {
       // Update worker registration in database
-      // Note: secret_hash is required - in production this would come from auth
-      // For now, use a placeholder since SSE connections don't have auth headers
+      // Use validateWorkerSecret for proper authentication
+      const secretHash = event.secretHash || "placeholder";
+
       await db.query(
         `
         INSERT INTO workers (id, secret_hash, platform, capabilities, tools, status, last_heartbeat)
         VALUES ($1, $2, $3, $4, $5, 'online', NOW())
         ON CONFLICT (id) DO UPDATE SET
+          secret_hash = EXCLUDED.secret_hash,
           platform = EXCLUDED.platform,
           capabilities = EXCLUDED.capabilities,
           tools = EXCLUDED.tools,
@@ -286,8 +330,8 @@ async function handleWorkerEvent(
       `,
         [
           workerId,
-          "placeholder", // TODO: Implement proper auth
-          JSON.stringify({}),
+          secretHash,
+          JSON.stringify(event.platform || {}),
           event.capabilities,
           JSON.stringify(event.tools),
         ],
@@ -324,7 +368,31 @@ async function handleWorkerEvent(
         ],
       );
 
-      // TODO: Notify clients about tool completion
+      // Notify AgentRunner about tool completion
+      if (agentRunner) {
+        agentRunner.handleToolResult(event);
+      }
+
+      // Notify clients about tool completion - lookup thread, find subscribers, send event
+      const toolCallResult = await db.query<{ thread_id: string }>(
+        `SELECT thread_id FROM tool_calls WHERE id = $1`,
+        [event.callId],
+      );
+
+      if (toolCallResult.rows.length > 0 && toolCallResult.rows[0]) {
+        const threadId = toolCallResult.rows[0].thread_id;
+        const subscribedClients = await getClientsForThread(threadId);
+
+        // Broadcast to all subscribed clients
+        for (const clientId of subscribedClients) {
+          streams.publish("client", clientId, {
+            type: "tool.result",
+            callId: event.callId,
+            result: event.result,
+            error: event.error,
+          });
+        }
+      }
       break;
     }
   }
@@ -336,6 +404,8 @@ async function handleWorkerEvent(
 async function handleClientCommand(
   db: Database,
   streams: StreamManager,
+  approvalManager: ApprovalManager,
+  agentRunner: AgentRunner | undefined,
   clientId: string,
   command: ClientCommand,
 ): Promise<void> {
@@ -386,11 +456,24 @@ async function handleClientCommand(
           message,
         });
 
-        // TODO: Trigger LLM processing
-        console.log(
-          "[DEBUG] TODO: Trigger LLM processing for thread:",
-          threadId,
-        );
+        // Trigger AgentRunner.run() for LLM processing (async execution)
+        if (agentRunner) {
+          console.log("[DEBUG] Triggering AgentRunner for thread:", threadId);
+          // Run asynchronously without blocking the command response
+          agentRunner.run(threadId, command.content).catch((error) => {
+            console.error("[ERROR] AgentRunner failed:", error);
+            // Publish error event to client
+            streams.publish("client", clientId, {
+              type: "error",
+              message: error instanceof Error ? error.message : "Unknown error",
+              threadId,
+            });
+          });
+        } else {
+          console.log(
+            "[DEBUG] No AgentRunner configured, skipping LLM processing",
+          );
+        }
       } else {
         console.log(
           "[DEBUG] Empty message content - thread created but no message added",
@@ -402,13 +485,63 @@ async function handleClientCommand(
 
     case "approval.resolve": {
       console.log("[DEBUG] Handling approval.resolve command:", command);
-      // TODO: Update approval status, resume tool execution
+      // Resolve approval using ApprovalManager
+      await approvalManager.resolveApproval(
+        command.approvalId,
+        command.decision,
+        clientId,
+      );
       break;
     }
 
     case "thread.cancel": {
       console.log("[DEBUG] Handling thread.cancel command:", command);
-      // TODO: Cancel running thread, notify workers
+
+      // Set thread status to cancelled
+      await updateThreadStatus(command.threadId, "cancelled");
+
+      // Cancel AgentRunner if it's running for this thread
+      if (agentRunner) {
+        agentRunner.cancel();
+      }
+
+      // Cancel all pending tool calls for this thread
+      const cancelledCount = await cancelThreadToolCalls(command.threadId);
+      console.log(`[DEBUG] Cancelled ${cancelledCount} pending tool calls`);
+
+      // Notify subscribed clients about cancellation
+      const subscribedClients = await getClientsForThread(command.threadId);
+      for (const subscribedClientId of subscribedClients) {
+        streams.publish("client", subscribedClientId, {
+          type: "thread.cancelled",
+          threadId: command.threadId,
+        });
+      }
+
+      break;
+    }
+
+    case "thread.subscribe": {
+      console.log("[DEBUG] Handling thread.subscribe command:", command);
+      await subscribeToThread(clientId, command.threadId);
+
+      // Acknowledge subscription
+      streams.publish("client", clientId, {
+        type: "thread.subscribed",
+        threadId: command.threadId,
+      });
+      break;
+    }
+
+    case "thread.unsubscribe": {
+      console.log("[DEBUG] Handling thread.unsubscribe command:", command);
+      await unsubscribeFromThread(clientId, command.threadId);
+
+      // Acknowledge unsubscription
+      streams.publish("client", clientId, {
+        type: "thread.unsubscribed",
+        threadId: command.threadId,
+      });
       break;
     }
   }

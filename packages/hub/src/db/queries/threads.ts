@@ -169,3 +169,24 @@ export async function getThreadsBySource(
 
   return result.rows.map(rowToThread);
 }
+
+/**
+ * Update thread status only
+ * Convenience function for status transitions (active -> completed/cancelled/error)
+ */
+export async function updateThreadStatus(
+  id: string,
+  status: ThreadStatus,
+): Promise<Thread | null> {
+  const db = await getDatabase();
+
+  const result = await db.query<ThreadRow>(
+    `UPDATE threads
+     SET status = $1, updated_at = NOW()
+     WHERE id = $2
+     RETURNING *`,
+    [status, id],
+  );
+
+  return result.rows.length > 0 ? rowToThread(result.rows[0]!) : null;
+}

@@ -16,7 +16,7 @@ import { AgentRunner } from '@remy/hub'
 const db = await createDatabase() // undefined = in-memory
 const runner = new AgentRunner(db, {
   apiKey: process.env.ANTHROPIC_API_KEY!,
-  model: 'claude-3-5-sonnet-20241022',
+  model: 'claude-haiku-4-5-20251001',
 })
 
 // Run agent for a thread
@@ -87,10 +87,10 @@ The agent loop follows this pattern:
 
 ```typescript
 interface AgentConfig {
-  apiKey: string // Anthropic API key (required)
-  model?: string // Model ID (default: claude-3-5-sonnet-20241022)
-  maxTokens?: number // Max tokens per response (default: 4096)
-  systemPrompt?: string // System prompt (default: helpful assistant)
+  apiKey: string; // Anthropic API key (required)
+  model?: string; // Model ID (default: claude-haiku-4-5-20251001)
+  maxTokens?: number; // Max tokens per response (default: 4096)
+  systemPrompt?: string; // System prompt (default: helpful assistant)
 }
 ```
 
