@@ -8,19 +8,20 @@ import { events, getStore, tables } from '../client'
 
 /**
  * Database row type from LiveStore (snake_case)
+ * LiveStore stores dates as ISO strings in SQLite text columns
  */
 interface ToolCallRow {
-  id: string
-  thread_id: string
-  tool: string
-  arguments: unknown
-  worker_id: string | null
-  status: string
-  result: unknown | null
-  error: unknown | null
-  started_at: Date | null
-  completed_at: Date | null
-  created_at: Date
+  readonly id: string
+  readonly thread_id: string
+  readonly tool: string
+  readonly arguments: string
+  readonly worker_id: string | null
+  readonly status: string
+  readonly result: string | null
+  readonly error: string | null
+  readonly started_at: string | null
+  readonly completed_at: string | null
+  readonly created_at: string
 }
 
 /**
@@ -31,14 +32,14 @@ function rowToToolCall(row: ToolCallRow): ToolCall {
     id: row.id,
     threadId: row.thread_id,
     tool: row.tool,
-    arguments: row.arguments,
+    arguments: row.arguments ? JSON.parse(row.arguments) : {},
     workerId: row.worker_id || null,
     status: row.status as ToolCallStatus,
-    result: row.result || null,
-    error: row.error || null,
-    startedAt: row.started_at,
-    completedAt: row.completed_at,
-    createdAt: row.created_at,
+    result: row.result ? JSON.parse(row.result) : null,
+    error: row.error ? JSON.parse(row.error) : null,
+    startedAt: row.started_at ? new Date(row.started_at) : null,
+    completedAt: row.completed_at ? new Date(row.completed_at) : null,
+    createdAt: new Date(row.created_at),
   }
 }
 
@@ -197,14 +198,11 @@ export async function deleteToolCall(id: string): Promise<boolean> {
 /**
  * Get pending tool calls (oldest first)
  */
-export async function getPendingToolCalls(limit?: number): Promise<ToolCall[]> {
+export async function getPendingToolCalls(limitCount?: number): Promise<ToolCall[]> {
   const store = await getStore()
 
-  let query = tables.tool_calls.where({ status: 'pending' }).orderBy('created_at', 'asc')
-
-  if (limit) {
-    query = query.limit(limit)
-  }
+  const baseQuery = tables.tool_calls.where({ status: 'pending' }).orderBy('created_at', 'asc')
+  const query = limitCount ? baseQuery.limit(limitCount) : baseQuery
 
   const results = await store.query(query)
 

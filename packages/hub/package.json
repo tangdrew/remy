@@ -18,6 +18,7 @@
     "@opencode-ai/sdk": "1.0.186",
     "@remy/core": "workspace:*",
     "cron-parser": "5.4.0",
+    "effect": "3.15.5",
     "hono": "4.11.1"
   }
 }

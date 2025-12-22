@@ -4,10 +4,11 @@
 
 import type { CreateThreadInput, Thread, ThreadStatus, UpdateThreadInput } from '@remy/core'
 import { generateThreadId } from '@remy/core'
-import { events, getCurrentStore, tables } from '../client'
+import { events, firstOrNull, getCurrentStore, tables } from '../client'
 
 /**
  * Database row type for threads (snake_case from LiveStore)
+ * LiveStore stores dates as ISO strings in SQLite text columns
  */
 interface ThreadRow {
   readonly id: string
@@ -15,8 +16,8 @@ interface ThreadRow {
   readonly status: string
   readonly source_type: string
   readonly source_id: string | null
-  readonly created_at: Date
-  readonly updated_at: Date
+  readonly created_at: string
+  readonly updated_at: string
 }
 
 /**
@@ -29,8 +30,8 @@ function rowToThread(row: ThreadRow): Thread {
     status: row.status as ThreadStatus,
     sourceType: row.source_type as Thread['sourceType'],
     sourceId: row.source_id,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    createdAt: new Date(row.created_at),
+    updatedAt: new Date(row.updated_at),
   }
 }
 
@@ -56,7 +57,8 @@ export function createThread(input: CreateThreadInput): Thread {
   )
 
   // Query and return the created thread
-  const row = store.query(tables.threads.where({ id }).first())
+  const rows = store.query(tables.threads.where({ id }).limit(1))
+  const row = firstOrNull(rows)
 
   if (!row) {
     throw new Error('Failed to create thread')
@@ -70,7 +72,8 @@ export function createThread(input: CreateThreadInput): Thread {
  */
 export function getThread(id: string): Thread | null {
   const store = getCurrentStore()
-  const row = store.query(tables.threads.where({ id }).first())
+  const rows = store.query(tables.threads.where({ id }).limit(1))
+  const row = firstOrNull(rows)
   return row ? rowToThread(row) : null
 }
 
@@ -111,7 +114,8 @@ export function updateThread(id: string, input: UpdateThreadInput): Thread | nul
   )
 
   // Query and return the updated thread
-  const row = store.query(tables.threads.where({ id }).first())
+  const rows = store.query(tables.threads.where({ id }).limit(1))
+  const row = firstOrNull(rows)
   return row ? rowToThread(row) : null
 }
 
@@ -122,7 +126,8 @@ export function deleteThread(id: string): boolean {
   const store = getCurrentStore()
 
   // Check if thread exists
-  const exists = store.query(tables.threads.where({ id }).first())
+  const existsRows = store.query(tables.threads.where({ id }).limit(1))
+  const exists = firstOrNull(existsRows)
 
   if (!exists) {
     return false
@@ -167,6 +172,7 @@ export function updateThreadStatus(id: string, status: ThreadStatus): Thread | n
   )
 
   // Query and return the updated thread
-  const row = store.query(tables.threads.where({ id }).first())
+  const rows = store.query(tables.threads.where({ id }).limit(1))
+  const row = firstOrNull(rows)
   return row ? rowToThread(row) : null
 }

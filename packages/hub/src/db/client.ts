@@ -32,7 +32,11 @@ export async function createStore(dataDir?: string): Promise<Store> {
   })
 
   // Create and initialize the store
-  const store = await createStorePromise({ schema, adapter })
+  const store = await createStorePromise({
+    schema,
+    adapter,
+    storeId: 'remy-hub',
+  })
 
   return store
 }
@@ -69,4 +73,15 @@ export function getCurrentStore(): Store {
     throw new Error('Store not initialized. Call getStore() first.')
   }
   return defaultInstance
+}
+
+/**
+ * Safely get the first element from a query result array
+ * Use this instead of .first() which throws on empty results
+ *
+ * @param rows - Query result array
+ * @returns First element or null if empty
+ */
+export function firstOrNull<T>(rows: readonly T[]): T | null {
+  return rows.length > 0 ? (rows[0] as T) : null
 }

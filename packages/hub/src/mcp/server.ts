@@ -10,7 +10,7 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import type { ToolDefinition } from '@remy/core/types/tool'
-import type { Worker } from '@remy/core/types/worker'
+import type { Worker, WorkerStatus } from '@remy/core/types/worker'
 import type { ApprovalManager } from '../approval/manager.js'
 import type { Store } from '../db/client.js'
 import type { StreamManager } from '../streams/index.js'
@@ -55,7 +55,7 @@ export async function createRemyMcpServer(config: RemyMcpServerConfig): Promise<
    * Tools are dynamically queried from the worker registry.
    */
   server.setRequestHandler(ListToolsRequestSchema, async (_request) => {
-    const tools = await getAvailableTools(config.db)
+    const tools = await getAvailableTools(config.store)
 
     return {
       tools: tools.map((tool) => ({
@@ -97,7 +97,7 @@ export async function createRemyMcpServer(config: RemyMcpServerConfig): Promise<
     const { workerId, toolName } = parsed
 
     // Get worker to find tool definition
-    const worker = await getWorkerById(config.db, workerId)
+    const worker = await getWorkerById(config.store, workerId)
     if (!worker) {
       return {
         content: [
@@ -231,28 +231,23 @@ export async function createRemyMcpServer(config: RemyMcpServerConfig): Promise<
  * @returns Worker or null if not found
  */
 async function getWorkerById(store: Store, workerId: string): Promise<Worker | null> {
-  const result = await store.query<any>(
-    "SELECT * FROM workers WHERE id = $1 AND status = 'online'",
-    [workerId]
-  )
+  // Import tables from schema for query building
+  const { tables } = await import('../db/schema.js')
 
-  if (result.rows.length === 0 || !result.rows[0]) {
+  const row = store.query(tables.workers.where({ id: workerId, status: 'online' }).first())
+
+  if (!row) {
     return null
   }
 
-  const row = result.rows[0]
   return {
     id: row.id,
     name: row.name ?? null,
     secretHash: row.secret_hash,
-    platform: row.platform
-      ? typeof row.platform === 'string'
-        ? JSON.parse(row.platform)
-        : row.platform
-      : null,
-    capabilities: row.capabilities ?? [],
-    tools: row.tools ? (typeof row.tools === 'string' ? JSON.parse(row.tools) : row.tools) : null,
-    status: row.status,
+    platform: row.platform ? JSON.parse(row.platform) : null,
+    capabilities: row.capabilities ? JSON.parse(row.capabilities) : [],
+    tools: row.tools ? JSON.parse(row.tools) : null,
+    status: row.status as WorkerStatus,
     lastHeartbeat: row.last_heartbeat ? new Date(row.last_heartbeat) : null,
     createdAt: new Date(row.created_at),
   }

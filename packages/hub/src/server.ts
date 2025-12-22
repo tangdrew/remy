@@ -18,7 +18,7 @@ import { Hono } from 'hono'
 import { createOpencodeAdapter, type OpencodeAdapter } from './adapter'
 import { ApprovalManager } from './approval/manager'
 import type { Store } from './db/client'
-import { events } from './db/client'
+import { events, tables } from './db/client'
 import {
   cancelThreadToolCalls,
   createMessage,
@@ -195,7 +195,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
 
       return c.json({ success: true })
     } catch (error) {
-      log(`Error handling worker event: ${error}`)
+      console.error(`Error handling worker event:`, error)
       return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
     }
   })
@@ -314,20 +314,44 @@ async function handleWorkerEvent(
       const secretHash = event.secretHash || 'placeholder'
       const now = new Date().toISOString()
 
-      // Use workerRegistered event (handles both insert and update via materializer)
-      await store.commit(
-        events.workerRegistered({
-          id: workerId,
-          name: event.name,
-          secret_hash: secretHash,
-          platform: event.platform ? JSON.stringify(event.platform) : undefined,
-          capabilities: event.capabilities ? JSON.stringify(event.capabilities) : undefined,
-          tools: event.tools ? JSON.stringify(event.tools) : undefined,
-          status: 'online',
-          last_heartbeat: now,
-          created_at: now,
-        })
-      )
+      try {
+        // Check if worker already exists
+        // Use where().limit(1) instead of first() which throws on empty results
+        const existingRows = store.query(tables.workers.where({ id: workerId }).limit(1))
+        const existing = existingRows.length > 0 ? existingRows[0] : null
+
+        if (existing) {
+          // Update existing worker
+          await store.commit(
+            events.workerUpdated({
+              id: workerId,
+              platform: event.platform ? JSON.stringify(event.platform) : undefined,
+              capabilities: event.capabilities ? JSON.stringify(event.capabilities) : undefined,
+              tools: event.tools ? JSON.stringify(event.tools) : undefined,
+              status: 'online',
+              last_heartbeat: now,
+            })
+          )
+        } else {
+          // Register new worker
+          await store.commit(
+            events.workerRegistered({
+              id: workerId,
+              name: undefined,
+              secret_hash: secretHash,
+              platform: event.platform ? JSON.stringify(event.platform) : undefined,
+              capabilities: event.capabilities ? JSON.stringify(event.capabilities) : undefined,
+              tools: event.tools ? JSON.stringify(event.tools) : undefined,
+              status: 'online',
+              last_heartbeat: now,
+              created_at: now,
+            })
+          )
+        }
+      } catch (err) {
+        console.error('Worker registration error:', err)
+        throw err
+      }
       break
     }
 

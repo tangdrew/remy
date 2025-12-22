@@ -39,15 +39,13 @@ export async function linkSessionToThread(
     await store.commit(events.sessionUnlinked({ id: existing.id }))
 
     // Then create new one with updated thread_id
-    const createdAt =
-      existing.created_at instanceof Date ? existing.created_at.toISOString() : existing.created_at
-
+    // Dates are stored as ISO strings in LiveStore
     await store.commit(
       events.sessionLinked({
         id: existing.id,
         thread_id: threadId,
         opencode_session_id: sessionId,
-        created_at: createdAt,
+        created_at: existing.created_at,
         updated_at: now,
       })
     )
@@ -56,8 +54,7 @@ export async function linkSessionToThread(
       id: existing.id,
       threadId,
       opencodeSessionId: sessionId,
-      createdAt:
-        existing.created_at instanceof Date ? existing.created_at : new Date(existing.created_at),
+      createdAt: new Date(existing.created_at),
       updatedAt: new Date(now),
     }
   } else {

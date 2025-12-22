@@ -11,7 +11,7 @@ import { Events, makeSchema, Schema, State } from '@livestore/livestore'
 // EVENTS
 // ============================================================================
 
-const events = {
+export const events = {
   // Thread Events
   threadCreated: Events.synced({
     name: 'v1.ThreadCreated',
@@ -270,7 +270,7 @@ const events = {
 // STATE (SQLite Tables)
 // ============================================================================
 
-const tables = {
+export const tables = {
   threads: State.SQLite.table({
     name: 'threads',
     columns: {
@@ -279,8 +279,8 @@ const tables = {
       status: State.SQLite.text({ default: 'active' }),
       source_type: State.SQLite.text(),
       source_id: State.SQLite.text({ nullable: true }),
-      created_at: State.SQLite.datetime({ defaultSql: 'CURRENT_TIMESTAMP' }),
-      updated_at: State.SQLite.datetime({ defaultSql: 'CURRENT_TIMESTAMP' }),
+      created_at: State.SQLite.text(),
+      updated_at: State.SQLite.text(),
     },
   }),
 
@@ -288,48 +288,45 @@ const tables = {
     name: 'messages',
     columns: {
       id: State.SQLite.text({ primaryKey: true }),
-      thread_id: State.SQLite.text({ references: { table: 'threads', column: 'id' } }),
+      thread_id: State.SQLite.text(),
       role: State.SQLite.text(),
       content: State.SQLite.text(),
-      created_at: State.SQLite.datetime({ defaultSql: 'CURRENT_TIMESTAMP' }),
+      created_at: State.SQLite.text(),
     },
-    indexes: [{ columns: ['thread_id'] }],
   }),
 
   tool_calls: State.SQLite.table({
     name: 'tool_calls',
     columns: {
       id: State.SQLite.text({ primaryKey: true }),
-      thread_id: State.SQLite.text({ references: { table: 'threads', column: 'id' } }),
+      thread_id: State.SQLite.text(),
       tool: State.SQLite.text(),
-      arguments: State.SQLite.json(),
+      arguments: State.SQLite.text(), // JSON string
       worker_id: State.SQLite.text({ nullable: true }),
       status: State.SQLite.text({ default: 'pending' }),
-      result: State.SQLite.json({ nullable: true }),
-      error: State.SQLite.json({ nullable: true }),
-      started_at: State.SQLite.datetime({ nullable: true }),
-      completed_at: State.SQLite.datetime({ nullable: true }),
-      created_at: State.SQLite.datetime({ defaultSql: 'CURRENT_TIMESTAMP' }),
+      result: State.SQLite.text({ nullable: true }), // JSON string
+      error: State.SQLite.text({ nullable: true }), // JSON string
+      started_at: State.SQLite.text({ nullable: true }),
+      completed_at: State.SQLite.text({ nullable: true }),
+      created_at: State.SQLite.text(),
     },
-    indexes: [{ columns: ['thread_id'] }, { columns: ['status'] }, { columns: ['worker_id'] }],
   }),
 
   approvals: State.SQLite.table({
     name: 'approvals',
     columns: {
       id: State.SQLite.text({ primaryKey: true }),
-      thread_id: State.SQLite.text({ references: { table: 'threads', column: 'id' } }),
-      call_id: State.SQLite.text({ references: { table: 'tool_calls', column: 'id' } }),
+      thread_id: State.SQLite.text(),
+      call_id: State.SQLite.text(),
       tool: State.SQLite.text(),
-      arguments: State.SQLite.json(),
+      arguments: State.SQLite.text(), // JSON string
       summary: State.SQLite.text({ nullable: true }),
       status: State.SQLite.text({ default: 'pending' }),
       decided_by: State.SQLite.text({ nullable: true }),
-      decided_at: State.SQLite.datetime({ nullable: true }),
-      expires_at: State.SQLite.datetime({ nullable: true }),
-      created_at: State.SQLite.datetime({ defaultSql: 'CURRENT_TIMESTAMP' }),
+      decided_at: State.SQLite.text({ nullable: true }),
+      expires_at: State.SQLite.text({ nullable: true }),
+      created_at: State.SQLite.text(),
     },
-    indexes: [{ columns: ['thread_id'] }, { columns: ['call_id'] }, { columns: ['status'] }],
   }),
 
   workers: State.SQLite.table({
@@ -338,14 +335,13 @@ const tables = {
       id: State.SQLite.text({ primaryKey: true }),
       name: State.SQLite.text({ nullable: true }),
       secret_hash: State.SQLite.text(),
-      platform: State.SQLite.json({ nullable: true }),
-      capabilities: State.SQLite.json({ nullable: true }), // JSON array
-      tools: State.SQLite.json({ nullable: true }),
+      platform: State.SQLite.text({ nullable: true }), // JSON string
+      capabilities: State.SQLite.text({ nullable: true }), // JSON string array
+      tools: State.SQLite.text({ nullable: true }), // JSON string
       status: State.SQLite.text({ default: 'offline' }),
-      last_heartbeat: State.SQLite.datetime({ nullable: true }),
-      created_at: State.SQLite.datetime({ defaultSql: 'CURRENT_TIMESTAMP' }),
+      last_heartbeat: State.SQLite.text({ nullable: true }),
+      created_at: State.SQLite.text(),
     },
-    indexes: [{ columns: ['status'] }],
   }),
 
   schedules: State.SQLite.table({
@@ -357,12 +353,11 @@ const tables = {
       enabled: State.SQLite.boolean({ default: true }),
       prompt: State.SQLite.text(),
       thread_title_template: State.SQLite.text({ nullable: true }),
-      allowed_tools: State.SQLite.json({ nullable: true }), // JSON array
-      next_run_at: State.SQLite.datetime({ nullable: true }),
-      last_run_at: State.SQLite.datetime({ nullable: true }),
-      created_at: State.SQLite.datetime({ defaultSql: 'CURRENT_TIMESTAMP' }),
+      allowed_tools: State.SQLite.text({ nullable: true }), // JSON string array
+      next_run_at: State.SQLite.text({ nullable: true }),
+      last_run_at: State.SQLite.text({ nullable: true }),
+      created_at: State.SQLite.text(),
     },
-    indexes: [{ columns: ['enabled'] }, { columns: ['next_run_at'] }],
   }),
 
   clients: State.SQLite.table({
@@ -371,37 +366,28 @@ const tables = {
       id: State.SQLite.text({ primaryKey: true }),
       name: State.SQLite.text({ nullable: true }),
       secret_hash: State.SQLite.text(),
-      created_at: State.SQLite.datetime({ defaultSql: 'CURRENT_TIMESTAMP' }),
+      created_at: State.SQLite.text(),
     },
   }),
 
   client_subscriptions: State.SQLite.table({
     name: 'client_subscriptions',
     columns: {
-      client_id: State.SQLite.text({
-        references: { table: 'clients', column: 'id', onDelete: 'CASCADE' },
-      }),
-      thread_id: State.SQLite.text({
-        references: { table: 'threads', column: 'id', onDelete: 'CASCADE' },
-      }),
-      subscribed_at: State.SQLite.datetime({ defaultSql: 'CURRENT_TIMESTAMP' }),
+      client_id: State.SQLite.text({ primaryKey: true }),
+      thread_id: State.SQLite.text(),
+      subscribed_at: State.SQLite.text(),
     },
-    primaryKey: ['client_id', 'thread_id'],
-    indexes: [{ columns: ['client_id'] }, { columns: ['thread_id'] }],
   }),
 
   session_mappings: State.SQLite.table({
     name: 'session_mappings',
     columns: {
       id: State.SQLite.text({ primaryKey: true }),
-      thread_id: State.SQLite.text({
-        references: { table: 'threads', column: 'id', onDelete: 'CASCADE' },
-      }),
-      opencode_session_id: State.SQLite.text({ unique: true }),
-      created_at: State.SQLite.datetime({ defaultSql: 'CURRENT_TIMESTAMP' }),
-      updated_at: State.SQLite.datetime({ defaultSql: 'CURRENT_TIMESTAMP' }),
+      thread_id: State.SQLite.text(),
+      opencode_session_id: State.SQLite.text(),
+      created_at: State.SQLite.text(),
+      updated_at: State.SQLite.text(),
     },
-    indexes: [{ columns: ['thread_id'] }, { columns: ['opencode_session_id'] }],
   }),
 }
 
@@ -411,60 +397,46 @@ const tables = {
 
 const materializers = State.SQLite.materializers(events, {
   // Thread Materializers
-  threadCreated: (payload) => tables.threads.insert(payload),
-
-  threadUpdated: ({ id, ...updates }) => tables.threads.update(updates).where({ id }),
-
-  threadDeleted: ({ id }) => tables.threads.delete().where({ id }),
+  'v1.ThreadCreated': (payload) => tables.threads.insert(payload),
+  'v1.ThreadUpdated': ({ id, ...updates }) => tables.threads.update(updates).where({ id }),
+  'v1.ThreadDeleted': ({ id }) => tables.threads.delete().where({ id }),
 
   // Message Materializers
-  messageCreated: (payload) => tables.messages.insert(payload),
-
-  messageDeleted: ({ id }) => tables.messages.delete().where({ id }),
+  'v1.MessageCreated': (payload) => tables.messages.insert(payload),
+  'v1.MessageDeleted': ({ id }) => tables.messages.delete().where({ id }),
 
   // Tool Call Materializers
-  toolCallCreated: (payload) => tables.tool_calls.insert(payload),
-
-  toolCallUpdated: ({ id, ...updates }) => tables.tool_calls.update(updates).where({ id }),
-
-  toolCallDeleted: ({ id }) => tables.tool_calls.delete().where({ id }),
+  'v1.ToolCallCreated': (payload) => tables.tool_calls.insert(payload),
+  'v1.ToolCallUpdated': ({ id, ...updates }) => tables.tool_calls.update(updates).where({ id }),
+  'v1.ToolCallDeleted': ({ id }) => tables.tool_calls.delete().where({ id }),
 
   // Approval Materializers
-  approvalCreated: (payload) => tables.approvals.insert(payload),
-
-  approvalUpdated: ({ id, ...updates }) => tables.approvals.update(updates).where({ id }),
-
-  approvalDeleted: ({ id }) => tables.approvals.delete().where({ id }),
+  'v1.ApprovalCreated': (payload) => tables.approvals.insert(payload),
+  'v1.ApprovalUpdated': ({ id, ...updates }) => tables.approvals.update(updates).where({ id }),
+  'v1.ApprovalDeleted': ({ id }) => tables.approvals.delete().where({ id }),
 
   // Worker Materializers
-  workerRegistered: (payload) => tables.workers.insert(payload),
-
-  workerUpdated: ({ id, ...updates }) => tables.workers.update(updates).where({ id }),
-
-  workerDeleted: ({ id }) => tables.workers.delete().where({ id }),
+  'v1.WorkerRegistered': (payload) => tables.workers.insert(payload),
+  'v1.WorkerUpdated': ({ id, ...updates }) => tables.workers.update(updates).where({ id }),
+  'v1.WorkerDeleted': ({ id }) => tables.workers.delete().where({ id }),
 
   // Schedule Materializers
-  scheduleCreated: (payload) => tables.schedules.insert(payload),
-
-  scheduleUpdated: ({ id, ...updates }) => tables.schedules.update(updates).where({ id }),
-
-  scheduleDeleted: ({ id }) => tables.schedules.delete().where({ id }),
+  'v1.ScheduleCreated': (payload) => tables.schedules.insert(payload),
+  'v1.ScheduleUpdated': ({ id, ...updates }) => tables.schedules.update(updates).where({ id }),
+  'v1.ScheduleDeleted': ({ id }) => tables.schedules.delete().where({ id }),
 
   // Client Materializers
-  clientRegistered: (payload) => tables.clients.insert(payload),
-
-  clientDeleted: ({ id }) => tables.clients.delete().where({ id }),
+  'v1.ClientRegistered': (payload) => tables.clients.insert(payload),
+  'v1.ClientDeleted': ({ id }) => tables.clients.delete().where({ id }),
 
   // Client Subscription Materializers
-  clientSubscriptionCreated: (payload) => tables.client_subscriptions.insert(payload),
-
-  clientSubscriptionDeleted: ({ client_id, thread_id }) =>
+  'v1.ClientSubscriptionCreated': (payload) => tables.client_subscriptions.insert(payload),
+  'v1.ClientSubscriptionDeleted': ({ client_id, thread_id }) =>
     tables.client_subscriptions.delete().where({ client_id, thread_id }),
 
   // Session Mapping Materializers
-  sessionLinked: (payload) => tables.session_mappings.insert(payload),
-
-  sessionUnlinked: ({ id }) => tables.session_mappings.delete().where({ id }),
+  'v1.SessionLinked': (payload) => tables.session_mappings.insert(payload),
+  'v1.SessionUnlinked': ({ id }) => tables.session_mappings.delete().where({ id }),
 })
 
 // ============================================================================
@@ -474,9 +446,6 @@ const materializers = State.SQLite.materializers(events, {
 const state = State.SQLite.makeState({ tables, materializers })
 
 export const schema = makeSchema({ events, state })
-
-// Export events and tables for use in queries
-export { events, tables }
 
 // Export types for use in queries
 export type HubSchema = typeof schema
