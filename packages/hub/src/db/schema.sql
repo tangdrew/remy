@@ -111,3 +111,15 @@ CREATE TABLE IF NOT EXISTS client_subscriptions (
 
 CREATE INDEX IF NOT EXISTS idx_client_subscriptions_client ON client_subscriptions(client_id);
 CREATE INDEX IF NOT EXISTS idx_client_subscriptions_thread ON client_subscriptions(thread_id);
+
+-- Session Mappings (for OpenCode integration)
+CREATE TABLE IF NOT EXISTS session_mappings (
+  id TEXT PRIMARY KEY,
+  thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+  opencode_session_id TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_session_mappings_thread ON session_mappings(thread_id);
+CREATE INDEX IF NOT EXISTS idx_session_mappings_opencode ON session_mappings(opencode_session_id);
