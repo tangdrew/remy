@@ -8,7 +8,7 @@ import { createCliRenderer, TextAttributes } from "@opentui/core";
 import { createRoot, useKeyboard } from "@opentui/react";
 import { useCallback, useEffect, useState } from "react";
 import { ApprovalModal } from "./components/ApprovalModal";
-import { ChatView } from "./components/ChatView";
+import { ChatView, handleChatViewKey } from "./components/ChatView";
 import {
   ThreadList,
   handleThreadListNavigation,
@@ -19,6 +19,7 @@ import type { State } from "./store";
 import type { Message } from "@remy/core";
 import {
   clearError,
+  deleteThread,
   getState,
   setFocusedPanel,
   setLoadingMessages,
@@ -153,7 +154,7 @@ function App() {
 
   /**
    * Handle keyboard events for approval modal
-   * To be implemented by worker handling ApprovalModal
+   * Note: handleApprove and handleDeny are defined later, so we can't use them in deps
    */
   const handleApprovalKey = useCallback(
     (key: {
@@ -162,10 +163,34 @@ function App() {
       ctrl?: boolean;
       meta?: boolean;
     }) => {
-      // Placeholder for approval modal keyboard handler
-      // Worker implementing ApprovalModal will add A/D shortcuts here
+      // Get the first pending approval from current state
+      const currentState = getState();
+      const firstApproval = currentState.pendingApprovals[0];
+      if (!firstApproval) {
+        return;
+      }
+
+      // Route 'a' key to approve, 'd' key to deny
+      // We'll send the command directly since handleApprove/handleDeny aren't available yet
+      if (key.name === "a" && !key.ctrl && !key.meta) {
+        send({
+          type: "approval.resolve",
+          approvalId: firstApproval.id,
+          decision: "approved",
+        }).catch((error) => {
+          console.error("Failed to approve:", error);
+        });
+      } else if (key.name === "d" && !key.ctrl && !key.meta) {
+        send({
+          type: "approval.resolve",
+          approvalId: firstApproval.id,
+          decision: "denied",
+        }).catch((error) => {
+          console.error("Failed to deny:", error);
+        });
+      }
     },
-    [],
+    [send],
   );
 
   /**
@@ -185,7 +210,6 @@ function App() {
 
   /**
    * Handle keyboard events for ChatView
-   * To be implemented by worker handling ChatView
    */
   const handleChatKey = useCallback(
     (key: {
@@ -194,8 +218,7 @@ function App() {
       ctrl?: boolean;
       meta?: boolean;
     }) => {
-      // Placeholder for ChatView keyboard handler
-      // Worker implementing ChatView will add text input, Enter to send, Esc, etc.
+      handleChatViewKey(key);
     },
     [],
   );
@@ -249,6 +272,27 @@ function App() {
         });
     },
     [send, state.currentThreadId],
+  );
+
+  /**
+   * Handle thread deletion
+   */
+  const handleDeleteThread = useCallback(
+    async (threadId: string) => {
+      try {
+        const url = `${connectionOptions.hubUrl}/threads/${threadId}`;
+        await fetch(url, {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${connectionOptions.clientSecret}`,
+          },
+        });
+        deleteThread(threadId);
+      } catch (error) {
+        console.error("Failed to delete thread:", error);
+      }
+    },
+    [connectionOptions],
   );
 
   /**
@@ -311,7 +355,10 @@ function App() {
       <box flexDirection="row" flexGrow={1}>
         {/* Sidebar */}
         <box width={35} borderStyle="single" flexDirection="column">
-          <ThreadList onNewThread={handleNewConversation} />
+          <ThreadList
+            onNewThread={handleNewConversation}
+            onDeleteThread={handleDeleteThread}
+          />
           <WorkerStatus />
         </box>
 
