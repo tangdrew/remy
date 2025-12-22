@@ -73,7 +73,11 @@ function getStatusIndicator(status: string): string {
   }
 }
 
-export function ThreadList() {
+export interface ThreadListProps {
+  onNewThread?: () => void;
+}
+
+export function ThreadList({ onNewThread }: ThreadListProps = {}) {
   const [state, setState] = useState<State>(getState());
   const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -132,6 +136,20 @@ export function ThreadList() {
         <text attributes={TextAttributes.BOLD}>Threads</text>
         <text attributes={TextAttributes.DIM}> ({threads.length})</text>
       </box>
+
+      {/* New Thread button */}
+      {onNewThread && (
+        <box
+          paddingLeft={1}
+          paddingRight={1}
+          marginBottom={1}
+          onMouseDown={onNewThread}
+        >
+          <text attributes={TextAttributes.BOLD} fg="green">
+            [ + New Thread ]
+          </text>
+        </box>
+      )}
 
       {/* Thread list */}
       <box flexDirection="column" flexGrow={1} overflow="scroll">
