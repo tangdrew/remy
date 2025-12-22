@@ -163,6 +163,20 @@ export function selectThread(threadId: string | null) {
 }
 
 /**
+ * Delete a thread
+ */
+export function deleteThread(threadId: string) {
+  const threads = state.threads.filter((t) => t.id !== threadId);
+  const currentThreadId =
+    state.currentThreadId === threadId ? null : state.currentThreadId;
+  setState({
+    threads,
+    currentThreadId,
+    messages: currentThreadId === null ? [] : state.messages,
+  });
+}
+
+/**
  * Set messages for current thread
  */
 export function setMessages(messages: Message[]) {

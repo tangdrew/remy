@@ -10,13 +10,23 @@ import { getState, type State, selectThread, subscribe } from "../store";
 
 // Module-level state for keyboard navigation
 // This allows the parent's global keyboard handler to control navigation
-let navigationCallback: ((action: "up" | "down" | "select") => void) | null =
-  null;
+let navigationCallback:
+  | ((action: "up" | "down" | "select" | "delete") => void)
+  | null = null;
+
+// Module-level state for filter mode
+let filterModeCallback: ((action: "start" | "stop") => void) | null = null;
 
 export function setThreadListNavigationCallback(
   callback: typeof navigationCallback,
 ) {
   navigationCallback = callback;
+}
+
+export function setThreadListFilterCallback(
+  callback: typeof filterModeCallback,
+) {
+  filterModeCallback = callback;
 }
 
 export function handleThreadListNavigation(key: {
@@ -27,12 +37,27 @@ export function handleThreadListNavigation(key: {
 }) {
   if (!navigationCallback) return;
 
-  if (key.name === "j" && !key.ctrl && !key.meta) {
+  if ((key.name === "j" || key.name === "down") && !key.ctrl && !key.meta) {
     navigationCallback("down");
-  } else if (key.name === "k" && !key.ctrl && !key.meta) {
+  } else if (
+    (key.name === "k" || key.name === "up") &&
+    !key.ctrl &&
+    !key.meta
+  ) {
     navigationCallback("up");
   } else if (key.name === "return" && !key.ctrl && !key.meta) {
     navigationCallback("select");
+  } else if (key.name === "d" && !key.ctrl && !key.meta) {
+    navigationCallback("delete");
+  } else if (key.name === "/" && !key.ctrl && !key.meta && filterModeCallback) {
+    filterModeCallback("start");
+  } else if (
+    key.name === "escape" &&
+    !key.ctrl &&
+    !key.meta &&
+    filterModeCallback
+  ) {
+    filterModeCallback("stop");
   }
 }
 
@@ -77,11 +102,17 @@ function getStatusIndicator(status: string): string {
 
 export interface ThreadListProps {
   onNewThread?: () => void;
+  onDeleteThread?: (threadId: string) => void;
 }
 
-export function ThreadList({ onNewThread }: ThreadListProps = {}) {
+export function ThreadList({
+  onNewThread,
+  onDeleteThread,
+}: ThreadListProps = {}) {
   const [state, setState] = useState<State>(getState());
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [filterText, setFilterText] = useState("");
+  const [isFiltering, setIsFiltering] = useState(false);
 
   // Subscribe to store changes
   useEffect(() => {
@@ -91,26 +122,48 @@ export function ThreadList({ onNewThread }: ThreadListProps = {}) {
   const { threads, currentThreadId, focusedPanel } = state;
   const isFocused = focusedPanel === "threads";
 
+  // Filter threads based on filterText
+  const filteredThreads = filterText
+    ? threads.filter((t) =>
+        (t.title || t.id).toLowerCase().includes(filterText.toLowerCase()),
+      )
+    : threads;
+
   // Handle selection
   const handleSelect = useCallback(
     (index: number) => {
-      const thread = threads[index];
+      const thread = filteredThreads[index];
       if (thread) {
         selectThread(thread.id);
       }
     },
-    [threads],
+    [filteredThreads],
+  );
+
+  // Handle deletion
+  const handleDelete = useCallback(
+    (index: number) => {
+      const thread = filteredThreads[index];
+      if (thread && onDeleteThread) {
+        onDeleteThread(thread.id);
+      }
+    },
+    [filteredThreads, onDeleteThread],
   );
 
   // Register navigation callback for parent's keyboard handler
   useEffect(() => {
-    const callback = (action: "up" | "down" | "select") => {
+    const callback = (action: "up" | "down" | "select" | "delete") => {
       if (action === "down") {
-        setSelectedIndex((prev) => Math.min(prev + 1, threads.length - 1));
+        setSelectedIndex((prev) =>
+          Math.min(prev + 1, filteredThreads.length - 1),
+        );
       } else if (action === "up") {
         setSelectedIndex((prev) => Math.max(prev - 1, 0));
       } else if (action === "select") {
         handleSelect(selectedIndex);
+      } else if (action === "delete") {
+        handleDelete(selectedIndex);
       }
     };
 
@@ -119,24 +172,51 @@ export function ThreadList({ onNewThread }: ThreadListProps = {}) {
     return () => {
       setThreadListNavigationCallback(null);
     };
-  }, [threads.length, selectedIndex, handleSelect]);
+  }, [filteredThreads.length, selectedIndex, handleSelect, handleDelete]);
+
+  // Register filter mode callback for parent's keyboard handler
+  useEffect(() => {
+    const callback = (action: "start" | "stop") => {
+      if (action === "start") {
+        setIsFiltering(true);
+      } else if (action === "stop") {
+        setIsFiltering(false);
+        setFilterText("");
+      }
+    };
+
+    setThreadListFilterCallback(callback);
+
+    return () => {
+      setThreadListFilterCallback(null);
+    };
+  }, []);
 
   // Update selected index when threads change
   useEffect(() => {
     if (currentThreadId) {
-      const index = threads.findIndex((t) => t.id === currentThreadId);
+      const index = filteredThreads.findIndex((t) => t.id === currentThreadId);
       if (index !== -1) {
         setSelectedIndex(index);
       }
     }
-  }, [currentThreadId, threads]);
+  }, [currentThreadId, filteredThreads]);
+
+  // Reset selected index when filter changes
+  useEffect(() => {
+    setSelectedIndex(0);
+  }, [filterText]);
 
   return (
     <box flexDirection="column" flexGrow={1}>
       {/* Header */}
       <box paddingLeft={1} paddingRight={1} marginBottom={1}>
         <text attributes={TextAttributes.BOLD}>Threads</text>
-        <text attributes={TextAttributes.DIM}> ({threads.length})</text>
+        <text attributes={TextAttributes.DIM}>
+          {" "}
+          ({filteredThreads.length}
+          {filterText && `/${threads.length}`})
+        </text>
       </box>
 
       {/* New Thread button */}
@@ -153,14 +233,29 @@ export function ThreadList({ onNewThread }: ThreadListProps = {}) {
         </box>
       )}
 
+      {/* Filter input */}
+      {isFiltering && (
+        <box paddingLeft={1} paddingRight={1} marginBottom={1}>
+          <text fg="cyan">/</text>
+          <input
+            value={filterText}
+            onInput={setFilterText}
+            onSubmit={() => setIsFiltering(false)}
+            focused={isFiltering}
+          />
+        </box>
+      )}
+
       {/* Thread list */}
       <box flexDirection="column" flexGrow={1} overflow="scroll">
-        {threads.length === 0 ? (
+        {filteredThreads.length === 0 ? (
           <box paddingLeft={1} paddingRight={1}>
-            <text attributes={TextAttributes.DIM}>No threads yet</text>
+            <text attributes={TextAttributes.DIM}>
+              {filterText ? "No matching threads" : "No threads yet"}
+            </text>
           </box>
         ) : (
-          threads.map((thread, index) => {
+          filteredThreads.map((thread, index) => {
             const isSelected = index === selectedIndex;
             const isCurrent = thread.id === currentThreadId;
 
@@ -199,7 +294,9 @@ export function ThreadList({ onNewThread }: ThreadListProps = {}) {
       {isFocused && (
         <box paddingLeft={1} paddingRight={1} marginTop={1}>
           <text attributes={TextAttributes.DIM}>
-            j/k: navigate | Enter: select | n: new
+            {isFiltering
+              ? "Type to filter | Esc: clear filter"
+              : "j/k/↑/↓: navigate | Enter: select | d: delete | /: filter | n: new"}
           </text>
         </box>
       )}
