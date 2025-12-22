@@ -16,13 +16,16 @@ import { existsSync } from 'fs'
  * Error thrown when plugin loading fails
  */
 export class PluginLoadError extends Error {
+  override readonly cause?: Error
+
   constructor(
     message: string,
     public readonly pluginRef: string,
-    public readonly cause?: Error
+    cause?: Error
   ) {
     super(message)
     this.name = 'PluginLoadError'
+    this.cause = cause
   }
 }
 
@@ -105,12 +108,13 @@ export async function loadPlugins(configs: PluginConfig[]): Promise<ToolPlugin[]
   const errors: PluginLoadError[] = []
 
   for (let i = 0; i < results.length; i++) {
-    const result = results[i]
+    const result = results[i]!
+    const config = enabledConfigs[i]!
+    const pluginRef = config.package || config.path || 'unknown'
+
     if (result.status === 'fulfilled') {
       plugins.push(result.value)
     } else {
-      const config = enabledConfigs[i]
-      const pluginRef = config.package || config.path || 'unknown'
       errors.push(
         new PluginLoadError(
           `Failed to load plugin: ${result.reason}`,

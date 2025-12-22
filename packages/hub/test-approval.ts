@@ -19,8 +19,7 @@ async function testApprovalManager() {
   // Create test thread (required by FK constraint)
   await createThread({
     id: 'th_test123',
-    sourceType: 'test',
-    status: 'active',
+    sourceType: 'user',
   })
   console.log('✓ Test thread created')
 

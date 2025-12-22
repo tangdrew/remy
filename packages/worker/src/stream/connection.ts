@@ -157,13 +157,17 @@ export class HubConnection {
     // Create EventSource with auth via URL param (SSE doesn't support custom headers)
     url.searchParams.set('auth', this.workerSecret)
 
-    this.eventSource = new EventSource(url.toString())
+    this.eventSource = new (EventSource as unknown as new (url: string) => EventSource)(
+      url.toString()
+    )
 
     // Wait for initial connection or error
     await new Promise<void>((resolve, reject) => {
+      const eventSource = this.eventSource!
+
       const onOpen = () => {
-        this.eventSource?.removeEventListener('open', onOpen)
-        this.eventSource?.removeEventListener('error', onError)
+        eventSource.removeEventListener('open', onOpen)
+        eventSource.removeEventListener('error', onError)
 
         this.state = 'connected'
         this.reconnectAttempts = 0
@@ -175,18 +179,18 @@ export class HubConnection {
         resolve()
       }
 
-      const onError = (event: Event) => {
-        this.eventSource?.removeEventListener('open', onOpen)
-        this.eventSource?.removeEventListener('error', onError)
+      const onError = () => {
+        eventSource.removeEventListener('open', onOpen)
+        eventSource.removeEventListener('error', onError)
 
-        this.eventSource?.close()
+        eventSource.close()
         this.eventSource = null
 
         reject(new Error('Failed to establish SSE connection'))
       }
 
-      this.eventSource.addEventListener('open', onOpen)
-      this.eventSource.addEventListener('error', onError)
+      eventSource.addEventListener('open', onOpen)
+      eventSource.addEventListener('error', onError)
     })
   }
 
@@ -197,14 +201,14 @@ export class HubConnection {
     if (!this.eventSource) return
 
     // Command messages
-    this.eventSource.addEventListener('message', (event: MessageEvent) => {
+    this.eventSource.addEventListener('message', ((event: MessageEvent) => {
       try {
-        const command = JSON.parse(event.data) as WorkerCommand
+        const command = JSON.parse(event.data as string) as WorkerCommand
         this.onCommand(command)
       } catch (error) {
         this.onError(new Error(`Failed to parse command: ${error}`))
       }
-    })
+    }) as EventListener)
 
     // Connection errors
     this.eventSource.addEventListener('error', () => {
