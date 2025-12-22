@@ -6,10 +6,10 @@
  * - Routing tool calls to appropriate workers
  */
 
-import type { ToolDefinition } from "@remy/core/types/tool";
-import type { Worker } from "@remy/core/types/worker";
-import type { Database } from "../db/client.js";
-import { getOnlineWorkers, getWorkerByTool } from "../registry/workers.js";
+import type { ToolDefinition } from '@remy/core/types/tool'
+import type { Worker } from '@remy/core/types/worker'
+import type { Store } from '../db/client.js'
+import { getOnlineWorkers, getWorkerByTool } from '../registry/workers.js'
 
 /**
  * Get all available tools from online workers
@@ -19,23 +19,21 @@ import { getOnlineWorkers, getWorkerByTool } from "../registry/workers.js";
  * @param db - Database instance
  * @returns Array of tools in MCP format
  */
-export async function getAvailableTools(
-  db: Database,
-): Promise<ToolDefinition[]> {
-  const workers = await getOnlineWorkers(db);
-  const tools: ToolDefinition[] = [];
+export async function getAvailableTools(store: Store): Promise<ToolDefinition[]> {
+  const workers = await getOnlineWorkers(store)
+  const tools: ToolDefinition[] = []
 
   for (const worker of workers) {
     if (!worker.tools || !Array.isArray(worker.tools)) {
-      continue;
+      continue
     }
 
     for (const tool of worker.tools as ToolDefinition[]) {
-      tools.push(tool);
+      tools.push(tool)
     }
   }
 
-  return tools;
+  return tools
 }
 
 /**
@@ -48,11 +46,8 @@ export async function getAvailableTools(
  * @param toolName - Name of the tool to route
  * @returns Worker that can handle the tool, or null if none found
  */
-export async function routeToolCall(
-  db: Database,
-  toolName: string,
-): Promise<Worker | null> {
-  return await getWorkerByTool(db, toolName);
+export async function routeToolCall(store: Store, toolName: string): Promise<Worker | null> {
+  return await getWorkerByTool(store, toolName)
 }
 
 /**
@@ -64,11 +59,8 @@ export async function routeToolCall(
  * @param toolName - Name of the tool to find
  * @returns Worker that provides the tool, or null if not found
  */
-export async function findWorkerForTool(
-  db: Database,
-  toolName: string,
-): Promise<Worker | null> {
-  return await routeToolCall(db, toolName);
+export async function findWorkerForTool(store: Store, toolName: string): Promise<Worker | null> {
+  return await routeToolCall(db, toolName)
 }
 
 /**
@@ -78,7 +70,7 @@ export async function findWorkerForTool(
  * @returns True if the tool requires approval
  */
 export function requiresApproval(tool: ToolDefinition): boolean {
-  return tool.annotations?.destructiveHint === true;
+  return tool.annotations?.destructiveHint === true
 }
 
 /**
@@ -88,16 +80,11 @@ export function requiresApproval(tool: ToolDefinition): boolean {
  * @param toolName - Name of the tool to find
  * @returns Tool definition if found, null otherwise
  */
-export function getToolFromWorker(
-  worker: Worker,
-  toolName: string,
-): ToolDefinition | null {
+export function getToolFromWorker(worker: Worker, toolName: string): ToolDefinition | null {
   if (!worker.tools || !Array.isArray(worker.tools)) {
-    return null;
+    return null
   }
 
-  const tool = (worker.tools as ToolDefinition[]).find(
-    (t) => t.name === toolName,
-  );
-  return tool || null;
+  const tool = (worker.tools as ToolDefinition[]).find((t) => t.name === toolName)
+  return tool || null
 }

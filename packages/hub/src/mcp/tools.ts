@@ -7,28 +7,28 @@
  * - Preserving tool annotations for approval decisions
  */
 
-import type { Database } from "../db/client.js";
-import type { ToolDefinition } from "@remy/core/types/tool";
-import { getOnlineWorkers } from "../registry/workers.js";
+import type { ToolDefinition } from '@remy/core/types/tool'
+import type { Store } from '../db/client.js'
+import { getOnlineWorkers } from '../registry/workers.js'
 
 /**
  * MCP Tool format (Model Context Protocol)
  */
 export interface McpTool {
-  name: string;
-  description: string;
+  name: string
+  description: string
   inputSchema: {
-    type: "object";
-    properties?: Record<string, unknown>;
-    required?: string[];
-    [key: string]: unknown;
-  };
+    type: 'object'
+    properties?: Record<string, unknown>
+    required?: string[]
+    [key: string]: unknown
+  }
   annotations?: {
-    destructiveHint?: boolean;
-    readOnlyHint?: boolean;
-    idempotentHint?: boolean;
-    approvalTimeoutMs?: number;
-  };
+    destructiveHint?: boolean
+    readOnlyHint?: boolean
+    idempotentHint?: boolean
+    approvalTimeoutMs?: number
+  }
 }
 
 /**
@@ -40,13 +40,13 @@ export interface McpTool {
  * @param db - Database instance
  * @returns Array of MCP-formatted tools
  */
-export async function getAvailableTools(db: Database): Promise<McpTool[]> {
-  const workers = await getOnlineWorkers(db);
-  const tools: McpTool[] = [];
+export async function getAvailableTools(store: Store): Promise<McpTool[]> {
+  const workers = await getOnlineWorkers(store)
+  const tools: McpTool[] = []
 
   for (const worker of workers) {
     if (!worker.tools || !Array.isArray(worker.tools)) {
-      continue;
+      continue
     }
 
     for (const tool of worker.tools as ToolDefinition[]) {
@@ -54,18 +54,18 @@ export async function getAvailableTools(db: Database): Promise<McpTool[]> {
         name: `remy:${worker.id}:${tool.name}`,
         description: tool.description,
         inputSchema: {
-          type: "object",
+          type: 'object',
           properties: tool.inputSchema.properties,
           required: tool.inputSchema.required,
           ...(tool.inputSchema as Record<string, unknown>),
         },
         // Preserve annotations for approval flow
         annotations: tool.annotations,
-      });
+      })
     }
   }
 
-  return tools;
+  return tools
 }
 
 /**
@@ -75,19 +75,19 @@ export async function getAvailableTools(db: Database): Promise<McpTool[]> {
  * @returns Parsed components or null if invalid format
  */
 export function parseToolName(fullName: string): {
-  prefix: string;
-  workerId: string;
-  toolName: string;
+  prefix: string
+  workerId: string
+  toolName: string
 } | null {
-  const parts = fullName.split(":");
+  const parts = fullName.split(':')
   if (parts.length !== 3) {
-    return null;
+    return null
   }
 
-  const [prefix, workerId, toolName] = parts;
-  if (prefix !== "remy" || !workerId || !toolName) {
-    return null;
+  const [prefix, workerId, toolName] = parts
+  if (prefix !== 'remy' || !workerId || !toolName) {
+    return null
   }
 
-  return { prefix, workerId, toolName };
+  return { prefix, workerId, toolName }
 }

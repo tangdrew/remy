@@ -15,7 +15,7 @@ export {
   unsubscribeFromAllThreads,
   unsubscribeFromThread,
   validateClient,
-} from "./clients.js";
+} from './clients.js'
 export {
   checkWorkerTimeouts,
   getOnlineWorkers,
@@ -23,4 +23,4 @@ export {
   registerWorker,
   updateHeartbeat,
   validateWorkerSecret,
-} from "./workers.js";
+} from './workers.js'

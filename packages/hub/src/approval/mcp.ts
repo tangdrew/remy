@@ -7,14 +7,14 @@
  * 2. Create synthetic ToolCall objects for approval system
  */
 
-import type { ToolCall, ToolDefinition } from "@remy/core";
-import { generateToolCallId } from "@remy/core/utils/id";
+import type { ToolCall, ToolDefinition } from '@remy/core'
+import { generateToolCallId } from '@remy/core/utils/id'
 
 /**
  * Result of an MCP approval request
  */
 export interface McpApprovalResult {
-  status: "approved" | "denied" | "expired";
+  status: 'approved' | 'denied' | 'expired'
 }
 
 /**
@@ -33,7 +33,7 @@ export function createSyntheticToolCall(
   workerId: string,
   toolName: string,
   args: unknown,
-  threadId: string,
+  threadId: string
 ): ToolCall {
   return {
     id: generateToolCallId(),
@@ -41,13 +41,13 @@ export function createSyntheticToolCall(
     tool: toolName,
     arguments: args,
     workerId,
-    status: "pending",
+    status: 'pending',
     result: null,
     error: null,
     startedAt: null,
     completedAt: null,
     createdAt: new Date(),
-  };
+  }
 }
 
 /**
@@ -59,5 +59,5 @@ export function createSyntheticToolCall(
  * @returns true if tool needs approval
  */
 export function toolNeedsApproval(tool: ToolDefinition): boolean {
-  return tool.annotations?.destructiveHint === true;
+  return tool.annotations?.destructiveHint === true
 }

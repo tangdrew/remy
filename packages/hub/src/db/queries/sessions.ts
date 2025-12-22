@@ -3,125 +3,165 @@
  * Maps OpenCode session IDs to Remy thread IDs
  */
 
-import { generateId } from "@remy/core";
-import { getDatabase } from "../client";
-
-/**
- * Database row type for session_mappings (snake_case from SQL)
- */
-interface SessionMappingRow {
-  id: string;
-  thread_id: string;
-  opencode_session_id: string;
-  created_at: string;
-  updated_at: string;
-}
+import { generateId } from '@remy/core'
+import { events, getCurrentStore, tables } from '../client'
 
 /**
  * Session mapping type
  */
 export interface SessionMapping {
-  id: string;
-  threadId: string;
-  opencodeSessionId: string;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-/**
- * Convert database row to SessionMapping type
- */
-function rowToSessionMapping(row: SessionMappingRow): SessionMapping {
-  return {
-    id: row.id,
-    threadId: row.thread_id,
-    opencodeSessionId: row.opencode_session_id,
-    createdAt: new Date(row.created_at),
-    updatedAt: new Date(row.updated_at),
-  };
+  id: string
+  threadId: string
+  opencodeSessionId: string
+  createdAt: Date
+  updatedAt: Date
 }
 
 /**
  * Link an OpenCode session to a Remy thread
+ * Implements upsert: if session already linked, updates the thread_id
  */
 export async function linkSessionToThread(
   threadId: string,
-  sessionId: string,
+  sessionId: string
 ): Promise<SessionMapping> {
-  const db = await getDatabase();
-  const id = generateId("sm_" as any); // Session mapping ID prefix
+  const store = getCurrentStore()
 
-  const result = await db.query<SessionMappingRow>(
-    `INSERT INTO session_mappings (id, thread_id, opencode_session_id)
-     VALUES ($1, $2, $3)
-     ON CONFLICT (opencode_session_id) 
-     DO UPDATE SET thread_id = $2, updated_at = NOW()
-     RETURNING *`,
-    [id, threadId, sessionId],
-  );
+  // Check if a mapping already exists for this session
+  const existing = await store.query(
+    tables.session_mappings.where({ opencode_session_id: sessionId }).first()
+  )
 
-  if (result.rows.length === 0) {
-    throw new Error("Failed to link session to thread");
+  const now = new Date().toISOString()
+
+  if (existing) {
+    // Delete existing mapping first
+    await store.commit(events.sessionUnlinked({ id: existing.id }))
+
+    // Then create new one with updated thread_id
+    const createdAt =
+      existing.created_at instanceof Date ? existing.created_at.toISOString() : existing.created_at
+
+    await store.commit(
+      events.sessionLinked({
+        id: existing.id,
+        thread_id: threadId,
+        opencode_session_id: sessionId,
+        created_at: createdAt,
+        updated_at: now,
+      })
+    )
+
+    return {
+      id: existing.id,
+      threadId,
+      opencodeSessionId: sessionId,
+      createdAt:
+        existing.created_at instanceof Date ? existing.created_at : new Date(existing.created_at),
+      updatedAt: new Date(now),
+    }
+  } else {
+    // Create new mapping
+    const id = generateId('sm_') // Session mapping ID prefix
+
+    await store.commit(
+      events.sessionLinked({
+        id,
+        thread_id: threadId,
+        opencode_session_id: sessionId,
+        created_at: now,
+        updated_at: now,
+      })
+    )
+
+    return {
+      id,
+      threadId,
+      opencodeSessionId: sessionId,
+      createdAt: new Date(now),
+      updatedAt: new Date(now),
+    }
   }
-
-  return rowToSessionMapping(result.rows[0]!);
 }
 
 /**
  * Get session mapping for a thread
  */
-export async function getSessionForThread(
-  threadId: string,
-): Promise<SessionMapping | null> {
-  const db = await getDatabase();
+export async function getSessionForThread(threadId: string): Promise<SessionMapping | null> {
+  const store = getCurrentStore()
 
-  const result = await db.query<SessionMappingRow>(
-    `SELECT * FROM session_mappings WHERE thread_id = $1`,
-    [threadId],
-  );
+  const result = await store.query(tables.session_mappings.where({ thread_id: threadId }).first())
 
-  return result.rows.length > 0 ? rowToSessionMapping(result.rows[0]!) : null;
+  if (!result) {
+    return null
+  }
+
+  return {
+    id: result.id,
+    threadId: result.thread_id,
+    opencodeSessionId: result.opencode_session_id,
+    createdAt: new Date(result.created_at),
+    updatedAt: new Date(result.updated_at),
+  }
 }
 
 /**
  * Get thread ID for an OpenCode session
  */
-export async function getThreadForSession(
-  sessionId: string,
-): Promise<SessionMapping | null> {
-  const db = await getDatabase();
+export async function getThreadForSession(sessionId: string): Promise<SessionMapping | null> {
+  const store = getCurrentStore()
 
-  const result = await db.query<SessionMappingRow>(
-    `SELECT * FROM session_mappings WHERE opencode_session_id = $1`,
-    [sessionId],
-  );
+  const result = await store.query(
+    tables.session_mappings.where({ opencode_session_id: sessionId }).first()
+  )
 
-  return result.rows.length > 0 ? rowToSessionMapping(result.rows[0]!) : null;
+  if (!result) {
+    return null
+  }
+
+  return {
+    id: result.id,
+    threadId: result.thread_id,
+    opencodeSessionId: result.opencode_session_id,
+    createdAt: new Date(result.created_at),
+    updatedAt: new Date(result.updated_at),
+  }
 }
 
 /**
  * Unlink a session mapping
  */
 export async function unlinkSession(sessionId: string): Promise<boolean> {
-  const db = await getDatabase();
+  const store = getCurrentStore()
 
-  const result = await db.query(
-    `DELETE FROM session_mappings WHERE opencode_session_id = $1 RETURNING id`,
-    [sessionId],
-  );
+  // Find the session mapping first
+  const result = await store.query(
+    tables.session_mappings.where({ opencode_session_id: sessionId }).first()
+  )
 
-  return result.rows.length > 0;
+  if (!result) {
+    return false
+  }
+
+  // Delete it
+  await store.commit(events.sessionUnlinked({ id: result.id }))
+
+  return true
 }
 
 /**
  * List all session mappings
  */
 export async function listSessionMappings(): Promise<SessionMapping[]> {
-  const db = await getDatabase();
+  const store = getCurrentStore()
 
-  const result = await db.query<SessionMappingRow>(
-    `SELECT * FROM session_mappings ORDER BY created_at DESC`,
-  );
+  const results = await store.query(tables.session_mappings.orderBy('created_at', 'desc'))
 
-  return result.rows.map(rowToSessionMapping);
+  return results.map((row) => ({
+    id: row.id,
+    threadId: row.thread_id,
+    opencodeSessionId: row.opencode_session_id,
+    createdAt: new Date(row.created_at),
+    updatedAt: new Date(row.updated_at),
+  }))
 }

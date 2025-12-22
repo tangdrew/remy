@@ -4,17 +4,18 @@
 
 import type { CreateMessageInput, Message, MessageRole } from '@remy/core'
 import { generateMessageId } from '@remy/core'
-import { getDatabase } from '../client'
+import { events, getStore, tables } from '../client'
 
 /**
  * Database row type for messages (snake_case from SQL)
+ * LiveStore returns Date objects for datetime columns
  */
 interface MessageRow {
   id: string
   thread_id: string
-  role: MessageRole
+  role: string
   content: string
-  created_at: string
+  created_at: Date
 }
 
 /**
@@ -24,9 +25,9 @@ function rowToMessage(row: MessageRow): Message {
   return {
     id: row.id,
     threadId: row.thread_id,
-    role: row.role,
+    role: row.role as MessageRole,
     content: row.content,
-    createdAt: new Date(row.created_at),
+    createdAt: row.created_at,
   }
 }
 
@@ -34,48 +35,52 @@ function rowToMessage(row: MessageRow): Message {
  * Create a new message
  */
 export async function createMessage(input: CreateMessageInput): Promise<Message> {
-  const db = await getDatabase()
+  const store = await getStore()
   const id = input.id || generateMessageId()
 
-  const result = await db.query<MessageRow>(
-    `INSERT INTO messages (id, thread_id, role, content)
-     VALUES ($1, $2, $3, $4)
-     RETURNING *`,
-    [id, input.threadId, input.role, input.content]
+  // Commit the event
+  await store.commit(
+    events.messageCreated({
+      id,
+      thread_id: input.threadId,
+      role: input.role,
+      content: input.content,
+      created_at: new Date().toISOString(),
+    })
   )
 
-  if (result.rows.length === 0) {
+  // Query to get the created message
+  const result = await store.query(tables.messages.where({ id }).first())
+
+  if (!result) {
     throw new Error('Failed to create message')
   }
 
-  return rowToMessage(result.rows[0]!)
+  return rowToMessage(result)
 }
 
 /**
  * Get a message by ID
  */
 export async function getMessage(id: string): Promise<Message | null> {
-  const db = await getDatabase()
+  const store = await getStore()
 
-  const result = await db.query<MessageRow>(`SELECT * FROM messages WHERE id = $1`, [id])
+  const result = await store.query(tables.messages.where({ id }).first())
 
-  return result.rows.length > 0 ? rowToMessage(result.rows[0]!) : null
+  return result ? rowToMessage(result) : null
 }
 
 /**
  * List messages in a thread
  */
 export async function listMessages(threadId: string): Promise<Message[]> {
-  const db = await getDatabase()
+  const store = await getStore()
 
-  const result = await db.query<MessageRow>(
-    `SELECT * FROM messages 
-     WHERE thread_id = $1 
-     ORDER BY created_at ASC`,
-    [threadId]
+  const results = await store.query(
+    tables.messages.where({ thread_id: threadId }).orderBy('created_at', 'asc')
   )
 
-  return result.rows.map(rowToMessage)
+  return results.map(rowToMessage)
 }
 
 /**
@@ -85,55 +90,64 @@ export async function listMessagesPaginated(
   threadId: string,
   options?: { limit?: number; offset?: number }
 ): Promise<Message[]> {
-  const db = await getDatabase()
+  const store = await getStore()
   const limit = options?.limit ?? 50
   const offset = options?.offset ?? 0
 
-  const result = await db.query<MessageRow>(
-    `SELECT * FROM messages 
-     WHERE thread_id = $1 
-     ORDER BY created_at ASC
-     LIMIT $2 OFFSET $3`,
-    [threadId, limit, offset]
+  // Get all messages for the thread
+  const allResults = await store.query(
+    tables.messages.where({ thread_id: threadId }).orderBy('created_at', 'asc')
   )
 
-  return result.rows.map(rowToMessage)
+  // Apply pagination in memory (LiveStore query builder doesn't support offset)
+  const paginated = allResults.slice(offset, offset + limit)
+
+  return paginated.map(rowToMessage)
 }
 
 /**
  * Delete a message
  */
 export async function deleteMessage(id: string): Promise<boolean> {
-  const db = await getDatabase()
+  const store = await getStore()
 
-  const result = await db.query(`DELETE FROM messages WHERE id = $1 RETURNING id`, [id])
+  // Check if message exists before deleting
+  const existing = await store.query(tables.messages.where({ id }).first())
 
-  return result.rows.length > 0
+  if (!existing) {
+    return false
+  }
+
+  // Commit delete event
+  await store.commit(events.messageDeleted({ id }))
+
+  return true
 }
 
 /**
  * Delete all messages in a thread
  */
 export async function deleteThreadMessages(threadId: string): Promise<number> {
-  const db = await getDatabase()
+  const store = await getStore()
 
-  const result = await db.query(`DELETE FROM messages WHERE thread_id = $1 RETURNING id`, [
-    threadId,
-  ])
+  // Get all messages for the thread
+  const messages = await store.query(tables.messages.where({ thread_id: threadId }))
 
-  return result.rows.length
+  // Commit delete event for each message
+  for (const message of messages) {
+    await store.commit(events.messageDeleted({ id: message.id }))
+  }
+
+  return messages.length
 }
 
 /**
  * Get message count for a thread
  */
 export async function getMessageCount(threadId: string): Promise<number> {
-  const db = await getDatabase()
+  const store = await getStore()
 
-  const result = await db.query<{ count: string }>(
-    `SELECT COUNT(*) as count FROM messages WHERE thread_id = $1`,
-    [threadId]
-  )
+  const count = await store.query(tables.messages.where({ thread_id: threadId }).count())
 
-  return result.rows.length > 0 ? parseInt(result.rows[0]!.count, 10) : 0
+  return count
 }

@@ -16,15 +16,15 @@
 export function isLocalConnection(req: Request): boolean {
   // In browser/edge environments, we don't have direct socket access
   // This is a placeholder - actual implementation depends on server context
-  const url = new URL(req.url);
-  const hostname = url.hostname;
+  const url = new URL(req.url)
+  const hostname = url.hostname
 
   return (
-    hostname === "localhost" ||
-    hostname === "127.0.0.1" ||
-    hostname === "::1" ||
-    hostname === "[::1]"
-  );
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname === '::1' ||
+    hostname === '[::1]'
+  )
 }
 
 /**
@@ -36,31 +36,31 @@ export function isLocalConnection(req: Request): boolean {
  * @returns Object with type and id if valid, null otherwise
  */
 export async function validateBearerToken(
-  token: string,
-): Promise<{ type: "worker" | "client"; id: string } | null> {
+  token: string
+): Promise<{ type: 'worker' | 'client'; id: string } | null> {
   // Remove "Bearer " prefix if present
-  const cleanToken = token.startsWith("Bearer ") ? token.substring(7) : token;
+  const cleanToken = token.startsWith('Bearer ') ? token.substring(7) : token
 
   // Parse token format: type:id:secret
-  const parts = cleanToken.split(":");
+  const parts = cleanToken.split(':')
   if (parts.length !== 3) {
-    return null;
+    return null
   }
 
-  const [type, id, _secret] = parts;
+  const [type, id, _secret] = parts
 
   // Validate type
-  if (type !== "worker" && type !== "client") {
-    return null;
+  if (type !== 'worker' && type !== 'client') {
+    return null
   }
 
   // Ensure id is present
   if (!id) {
-    return null;
+    return null
   }
 
   // Return parsed token info (actual validation against DB happens in registry)
-  return { type, id };
+  return { type, id }
 }
 
 /**
@@ -71,13 +71,13 @@ export async function validateBearerToken(
  */
 export function hashSecret(secret: string): string {
   // Use Web Crypto API (available in Bun)
-  const encoder = new TextEncoder();
-  const data = encoder.encode(secret);
+  const encoder = new TextEncoder()
+  const data = encoder.encode(secret)
 
   // Synchronous SHA-256 using Bun's crypto
-  const hasher = new Bun.CryptoHasher("sha256");
-  hasher.update(data);
-  return hasher.digest("hex");
+  const hasher = new Bun.CryptoHasher('sha256')
+  hasher.update(data)
+  return hasher.digest('hex')
 }
 
 /**
@@ -88,13 +88,13 @@ export function hashSecret(secret: string): string {
  */
 export function generateSecret(): string {
   // Generate 32 random bytes
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
+  const bytes = new Uint8Array(32)
+  crypto.getRandomValues(bytes)
 
   // Convert to hex string
   return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
 }
 
 /**
@@ -107,8 +107,8 @@ export function generateSecret(): string {
  * @returns Complete worker secret string
  */
 export function generateWorkerSecret(workerId: string): string {
-  const secret = generateSecret();
-  return `worker:${workerId}:${secret}`;
+  const secret = generateSecret()
+  return `worker:${workerId}:${secret}`
 }
 
 /**
@@ -124,24 +124,24 @@ export function generateWorkerSecret(workerId: string): string {
 export function timingSafeEqual(a: string, b: string): boolean {
   // If lengths differ, comparison is not constant-time anyway,
   // but we still perform a dummy comparison to avoid early return
-  const aBuffer = Buffer.from(a, "utf8");
-  const bBuffer = Buffer.from(b, "utf8");
+  const aBuffer = Buffer.from(a, 'utf8')
+  const bBuffer = Buffer.from(b, 'utf8')
 
   // crypto.timingSafeEqual requires buffers of equal length
   if (aBuffer.length !== bBuffer.length) {
     // Perform a dummy comparison to maintain constant time
-    const dummyBuffer = Buffer.alloc(aBuffer.length);
+    const dummyBuffer = Buffer.alloc(aBuffer.length)
     try {
-      crypto.timingSafeEqual(aBuffer, dummyBuffer);
+      crypto.timingSafeEqual(aBuffer, dummyBuffer)
     } catch {
       // Ignore - we're just burning time
     }
-    return false;
+    return false
   }
 
   try {
-    return crypto.timingSafeEqual(aBuffer, bBuffer);
+    return crypto.timingSafeEqual(aBuffer, bBuffer)
   } catch {
-    return false;
+    return false
   }
 }

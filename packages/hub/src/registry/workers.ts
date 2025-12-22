@@ -5,12 +5,13 @@
  * and are marked offline if no heartbeat received for 90s.
  */
 
-import type { WorkerRegisterEvent } from "@remy/core/protocol/worker";
-import type { Worker } from "@remy/core/types/worker";
-import type { Database } from "../db/client.js";
-import { hashSecret, timingSafeEqual } from "../auth.js";
+import type { WorkerRegisterEvent } from '@remy/core/protocol/worker'
+import type { Worker } from '@remy/core/types/worker'
+import { hashSecret, timingSafeEqual } from '../auth.js'
+import type { Store } from '../db/client.js'
+import { events, tables } from '../db/client.js'
 
-const DEFAULT_TIMEOUT_MS = 90_000; // 90 seconds
+const DEFAULT_TIMEOUT_MS = 90_000 // 90 seconds
 
 /**
  * Validate a worker's secret against the stored hash
@@ -23,27 +24,27 @@ const DEFAULT_TIMEOUT_MS = 90_000; // 90 seconds
  * @returns true if secret matches, false otherwise
  */
 export async function validateWorkerSecret(
-  db: Database,
+  store: Store,
   workerId: string,
-  secret: string,
+  secret: string
 ): Promise<boolean> {
   // Fetch the worker's stored secret hash
-  const result = await db.query<{ secret_hash: string }>(
-    "SELECT secret_hash FROM workers WHERE id = $1",
-    [workerId],
-  );
+  const result = await store.query<{ secret_hash: string }>(
+    'SELECT secret_hash FROM workers WHERE id = $1',
+    [workerId]
+  )
 
   if (result.rows.length === 0 || !result.rows[0]) {
     // Worker doesn't exist - hash a dummy value to prevent timing attacks
-    hashSecret("dummy-secret-to-prevent-timing-attack");
-    return false;
+    hashSecret('dummy-secret-to-prevent-timing-attack')
+    return false
   }
 
-  const storedHash = result.rows[0].secret_hash;
-  const providedHash = hashSecret(secret);
+  const storedHash = result.rows[0].secret_hash
+  const providedHash = hashSecret(secret)
 
   // Use timing-safe comparison
-  return timingSafeEqual(storedHash, providedHash);
+  return timingSafeEqual(storedHash, providedHash)
 }
 
 /**
@@ -55,21 +56,20 @@ export async function validateWorkerSecret(
  * @returns Registered worker entity
  */
 export async function registerWorker(
-  db: Database,
+  store: Store,
   event: WorkerRegisterEvent,
-  secretHash: string,
+  secretHash: string
 ): Promise<Worker> {
-  const now = new Date();
+  const now = new Date()
 
   // Check if worker already exists
-  const existing = await db.query<Worker>(
-    "SELECT * FROM workers WHERE id = $1",
-    [event.workerId],
-  );
+  const existing = await store.query<Worker>('SELECT * FROM workers WHERE id = $1', [
+    event.workerId,
+  ])
 
   if (existing.rows.length > 0) {
     // Update existing worker
-    const result = await db.query<Worker>(
+    const result = await store.query<Worker>(
       `UPDATE workers 
        SET capabilities = $1,
            tools = $2,
@@ -78,34 +78,21 @@ export async function registerWorker(
            secret_hash = $4
        WHERE id = $5
        RETURNING *`,
-      [
-        event.capabilities,
-        JSON.stringify(event.tools),
-        now,
-        secretHash,
-        event.workerId,
-      ],
-    );
+      [event.capabilities, JSON.stringify(event.tools), now, secretHash, event.workerId]
+    )
 
-    return mapWorkerRow(result.rows[0]);
+    return mapWorkerRow(result.rows[0])
   }
 
   // Insert new worker
-  const result = await db.query<Worker>(
+  const result = await store.query<Worker>(
     `INSERT INTO workers (id, secret_hash, capabilities, tools, status, last_heartbeat, created_at)
      VALUES ($1, $2, $3, $4, 'online', $5, $6)
      RETURNING *`,
-    [
-      event.workerId,
-      secretHash,
-      event.capabilities,
-      JSON.stringify(event.tools),
-      now,
-      now,
-    ],
-  );
+    [event.workerId, secretHash, event.capabilities, JSON.stringify(event.tools), now, now]
+  )
 
-  return mapWorkerRow(result.rows[0]);
+  return mapWorkerRow(result.rows[0])
 }
 
 /**
@@ -114,19 +101,16 @@ export async function registerWorker(
  * @param db - Database instance
  * @param workerId - Worker ID
  */
-export async function updateHeartbeat(
-  db: Database,
-  workerId: string,
-): Promise<void> {
-  const now = new Date();
+export async function updateHeartbeat(store: Store, workerId: string): Promise<void> {
+  const now = new Date()
 
-  await db.query(
+  await store.query(
     `UPDATE workers 
      SET last_heartbeat = $1,
          status = 'online'
      WHERE id = $2`,
-    [now, workerId],
-  );
+    [now, workerId]
+  )
 }
 
 /**
@@ -135,12 +119,12 @@ export async function updateHeartbeat(
  * @param db - Database instance
  * @returns List of online workers
  */
-export async function getOnlineWorkers(db: Database): Promise<Worker[]> {
-  const result = await db.query<Worker>(
-    `SELECT * FROM workers WHERE status = 'online' ORDER BY created_at`,
-  );
+export async function getOnlineWorkers(store: Store): Promise<Worker[]> {
+  const result = await store.query<Worker>(
+    `SELECT * FROM workers WHERE status = 'online' ORDER BY created_at`
+  )
 
-  return result.rows.map(mapWorkerRow);
+  return result.rows.map(mapWorkerRow)
 }
 
 /**
@@ -150,24 +134,21 @@ export async function getOnlineWorkers(db: Database): Promise<Worker[]> {
  * @param toolName - Name of the tool to find
  * @returns Worker that provides the tool, or null if not found
  */
-export async function getWorkerByTool(
-  db: Database,
-  toolName: string,
-): Promise<Worker | null> {
+export async function getWorkerByTool(store: Store, toolName: string): Promise<Worker | null> {
   // Query workers with JSONB contains check for tool name
-  const result = await db.query<Worker>(
+  const result = await store.query<Worker>(
     `SELECT * FROM workers 
      WHERE status = 'online' 
      AND tools::jsonb @> $1::jsonb
      LIMIT 1`,
-    [JSON.stringify([{ name: toolName }])],
-  );
+    [JSON.stringify([{ name: toolName }])]
+  )
 
   if (result.rows.length === 0) {
-    return null;
+    return null
   }
 
-  return mapWorkerRow(result.rows[0]);
+  return mapWorkerRow(result.rows[0])
 }
 
 /**
@@ -178,21 +159,21 @@ export async function getWorkerByTool(
  * @returns Array of worker IDs that were marked offline
  */
 export async function checkWorkerTimeouts(
-  db: Database,
-  timeoutMs: number = DEFAULT_TIMEOUT_MS,
+  store: Store,
+  timeoutMs: number = DEFAULT_TIMEOUT_MS
 ): Promise<string[]> {
-  const cutoffTime = new Date(Date.now() - timeoutMs);
+  const cutoffTime = new Date(Date.now() - timeoutMs)
 
-  const result = await db.query<{ id: string }>(
+  const result = await store.query<{ id: string }>(
     `UPDATE workers
      SET status = 'offline'
      WHERE status = 'online'
      AND (last_heartbeat IS NULL OR last_heartbeat < $1)
      RETURNING id`,
-    [cutoffTime],
-  );
+    [cutoffTime]
+  )
 
-  return result.rows.map((row) => row.id);
+  return result.rows.map((row) => row.id)
 }
 
 /**
@@ -204,18 +185,14 @@ function mapWorkerRow(row: any): Worker {
     name: row.name ?? null,
     secretHash: row.secret_hash,
     platform: row.platform
-      ? typeof row.platform === "string"
+      ? typeof row.platform === 'string'
         ? JSON.parse(row.platform)
         : row.platform
       : null,
     capabilities: row.capabilities ?? [],
-    tools: row.tools
-      ? typeof row.tools === "string"
-        ? JSON.parse(row.tools)
-        : row.tools
-      : null,
+    tools: row.tools ? (typeof row.tools === 'string' ? JSON.parse(row.tools) : row.tools) : null,
     status: row.status,
     lastHeartbeat: row.last_heartbeat ? new Date(row.last_heartbeat) : null,
     createdAt: new Date(row.created_at),
-  };
+  }
 }

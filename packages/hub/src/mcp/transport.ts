@@ -6,7 +6,7 @@
  * and communicate via stdin/stdout.
  */
 
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 
 /**
  * Create a stdio transport for MCP server
@@ -14,14 +14,14 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
  * @returns StdioServerTransport instance
  */
 export function createStdioTransport(): StdioServerTransport {
-  return new StdioServerTransport();
+  return new StdioServerTransport()
 }
 
 /**
  * Transport configuration options
  */
 export interface TransportConfig {
-  type: "stdio";
+  type: 'stdio'
   // Future: could add HTTP transport options here
 }
 
@@ -32,9 +32,9 @@ export interface TransportConfig {
  * @returns Transport instance
  */
 export function createTransport(config: TransportConfig): StdioServerTransport {
-  if (config.type === "stdio") {
-    return createStdioTransport();
+  if (config.type === 'stdio') {
+    return createStdioTransport()
   }
 
-  throw new Error(`Unsupported transport type: ${config.type}`);
+  throw new Error(`Unsupported transport type: ${config.type}`)
 }

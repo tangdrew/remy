@@ -3,7 +3,7 @@
  */
 
 import type { Schedule } from '@remy/core/types'
-import type { Database } from '../db/client.js'
+import type { Store } from '../db/client.js'
 import { expandTemplate, getNextRunTime } from './cron.js'
 
 export interface SchedulerOptions {
@@ -28,14 +28,14 @@ export interface SchedulerOptions {
  * - Update next_run_at timestamps after execution
  */
 export class Scheduler {
-  private db: Database
+  private store: Store
   private running = false
   private tickInterval: number
   private intervalId: NodeJS.Timeout | null = null
   private onScheduleTrigger?: (schedule: Schedule) => Promise<void>
 
-  constructor(db: Database, options: SchedulerOptions = {}) {
-    this.db = db
+  constructor(store: Store, options: SchedulerOptions = {}) {
+    this.store = db
     this.tickInterval = options.tickInterval || 60000 // 1 minute default
     this.onScheduleTrigger = options.onScheduleTrigger
   }
@@ -95,7 +95,7 @@ export class Scheduler {
     const now = new Date()
 
     // Find all enabled schedules where next_run_at is null or in the past
-    const result = await this.db.query<Schedule>(
+    const result = await this.store.query<Schedule>(
       `
       SELECT 
         id, name, cron, enabled, prompt, 
@@ -144,7 +144,7 @@ export class Scheduler {
       const nextRunAt = getNextRunTime(schedule.cron, now)
 
       // Update schedule in database
-      await this.db.query(
+      await this.store.query(
         `
         UPDATE schedules
         SET 

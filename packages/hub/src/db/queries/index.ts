@@ -16,7 +16,7 @@ export {
   listApprovalsByStatus,
   markExpiredApprovals,
   updateApproval,
-} from "../../approval/queries";
+} from '../../approval/queries'
 
 // Message queries
 export {
@@ -27,7 +27,8 @@ export {
   getMessageCount,
   listMessages,
   listMessagesPaginated,
-} from "./messages";
+} from './messages'
+export type { SessionMapping } from './sessions'
 // Session mapping queries
 export {
   getSessionForThread,
@@ -35,8 +36,7 @@ export {
   linkSessionToThread,
   listSessionMappings,
   unlinkSession,
-} from "./sessions";
-export type { SessionMapping } from "./sessions";
+} from './sessions'
 // Thread queries
 export {
   createThread,
@@ -46,7 +46,7 @@ export {
   listThreads,
   updateThread,
   updateThreadStatus,
-} from "./threads";
+} from './threads'
 // Tool call queries
 export {
   cancelThreadToolCalls,
@@ -61,4 +61,4 @@ export {
   listToolCallsByStatus,
   listToolCallsByWorker,
   updateToolCall,
-} from "./tool-calls";
+} from './tool-calls'

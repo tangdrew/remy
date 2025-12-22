@@ -131,38 +131,27 @@ function App() {
   /**
    * Global keyboard handler
    * Routes key events to appropriate components based on focus state
+   *
+   * KEY DESIGN: When in "input mode" (chat panel focused), we skip all
+   * single-character hotkeys so they go to the input field. Only allow:
+   * - Tab (panel switching)
+   * - Escape (handled by input component)
+   * - Modifier-based shortcuts (Ctrl+X, etc.)
    */
   useKeyboard((key) => {
-    // Global shortcuts that work regardless of focus
-    if (key.name === "q" && !key.ctrl && !key.meta) {
-      // Quit application (only if not in approval mode)
-      if (focusedPanel !== "approval") {
-        process.exit(0);
-      }
-      return;
-    }
+    // Determine if we're in "input mode" - when user is typing in chat
+    const isInputMode = focusedPanel === "chat";
 
     // Clear error on any key if error is showing
     if (error) {
       clearError();
     }
 
-    if (key.name === "n" && !key.ctrl && !key.meta) {
-      // New conversation (global shortcut)
-      // To be implemented: create new thread and switch to it
-      if (focusedPanel !== "approval") {
-        handleNewConversation();
-      }
-      return;
-    }
-
+    // Tab: cycle through panels - works in all modes except approval
     if (key.name === "tab" && !key.shift) {
-      // Tab: cycle through panels (threads -> chat -> threads)
       if (focusedPanel === "approval") {
-        // Don't allow panel switching when approval modal is open
         return;
       }
-
       if (focusedPanel === "threads") {
         setFocusedPanel("chat");
       } else if (focusedPanel === "chat") {
@@ -171,17 +160,38 @@ function App() {
       return;
     }
 
-    // Route key events to focused component
-    // Components will implement their own handlers in future tasks
+    // When in input mode, skip all single-character hotkeys
+    // Let them pass through to the input component
+    if (isInputMode) {
+      // Only handle special keys that make sense in input mode
+      // (Escape is handled by the input component directly)
+      handleChatKey(key);
+      return;
+    }
+
+    // === Normal mode hotkeys (not typing in input) ===
+
+    if (key.name === "q" && !key.ctrl && !key.meta) {
+      // Quit application
+      if (focusedPanel !== "approval") {
+        process.exit(0);
+      }
+      return;
+    }
+
+    if (key.name === "n" && !key.ctrl && !key.meta) {
+      // New conversation
+      if (focusedPanel !== "approval") {
+        handleNewConversation();
+      }
+      return;
+    }
+
+    // Route remaining key events to focused component
     if (focusedPanel === "approval") {
-      // Approval modal has focus - route to approval handler
       handleApprovalKey(key);
     } else if (focusedPanel === "threads") {
-      // ThreadList has focus - route to its handler (j/k navigation, Enter to select)
       handleThreadListKey(key);
-    } else if (focusedPanel === "chat") {
-      // ChatView has focus - route to its handler (text input, Enter to send, Esc to cancel)
-      handleChatKey(key);
     }
   });
 
