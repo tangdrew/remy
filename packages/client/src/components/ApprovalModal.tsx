@@ -6,7 +6,8 @@
 
 import { TextAttributes } from "@opentui/core";
 import { useEffect, useState } from "react";
-import { getState, removeApproval, type State, subscribe } from "../store";
+import { getState, type State, subscribe, setFocusedPanel } from "../store";
+import { useApprovals } from "../hooks/useLiveStore";
 
 interface ApprovalModalProps {
   onApprove?: (approvalId: string) => void;
@@ -24,12 +25,16 @@ export function ApprovalModal({
     "deny",
   );
 
-  // Subscribe to store changes
+  // Subscribe to store changes for UI state only
   useEffect(() => {
     return subscribe(() => setState(getState()));
   }, []);
 
-  const { pendingApprovals, focusedPanel } = state;
+  const { focusedPanel } = state;
+
+  // Get pending approvals from LiveStore (reactive)
+  const pendingApprovals = useApprovals({ status: "pending" });
+
   const isFocused = focusedPanel === "approval";
 
   // No pending approvals
@@ -42,25 +47,34 @@ export function ApprovalModal({
 
   const handleApprove = () => {
     onApprove?.(approval.id);
-    removeApproval(approval.id);
+    // LiveStore will automatically update approval status
     // Reset to deny for next approval
     setSelectedButton("deny");
+    // If no more approvals, return focus to chat
+    if (pendingApprovals.length <= 1) {
+      setFocusedPanel("chat");
+    }
   };
 
   const handleDeny = () => {
     onDeny?.(approval.id);
-    removeApproval(approval.id);
+    // LiveStore will automatically update approval status
     // Reset to deny for next approval
     setSelectedButton("deny");
+    // If no more approvals, return focus to chat
+    if (pendingApprovals.length <= 1) {
+      setFocusedPanel("chat");
+    }
   };
 
   const handleDenyAll = () => {
     // Deny all pending approvals
     for (const pendingApproval of pendingApprovals) {
       onDeny?.(pendingApproval.id);
-      removeApproval(pendingApproval.id);
     }
     setSelectedButton("deny");
+    // Return focus to chat
+    setFocusedPanel("chat");
   };
 
   // Keyboard handler

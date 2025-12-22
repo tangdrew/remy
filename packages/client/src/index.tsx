@@ -51,17 +51,9 @@ import {
 } from "./components/ThreadList";
 import { WorkerStatus } from "./components/WorkerStatus";
 import { useConnection } from "./hooks/useConnection";
+import { useApprovals } from "./hooks/useLiveStore";
 import type { State } from "./store";
-import type { Message } from "@remy/core";
-import {
-  clearError,
-  deleteThread,
-  getState,
-  setFocusedPanel,
-  setLoadingMessages,
-  setMessages,
-  subscribe,
-} from "./store";
+import { clearError, getState, setFocusedPanel, subscribe } from "./store";
 
 /**
  * Get connection options from environment
@@ -87,49 +79,10 @@ function App() {
     return subscribe(() => setState(getState()));
   }, []);
 
-  // Fetch messages when thread is selected
-  useEffect(() => {
-    const fetchMessages = async () => {
-      if (!state.currentThreadId) {
-        return;
-      }
+  const { focusedPanel, connectionState, connectionError, error } = state;
 
-      setLoadingMessages(true);
-      try {
-        const url = `${connectionOptions.hubUrl}/threads/${state.currentThreadId}/messages`;
-        const response = await fetch(url, {
-          headers: {
-            Authorization: `Bearer ${connectionOptions.clientSecret}`,
-          },
-        });
-
-        if (response.ok) {
-          const data = (await response.json()) as { messages: Message[] };
-          setMessages(data.messages);
-        } else {
-          console.error("Failed to fetch messages:", response.statusText);
-        }
-      } catch (error) {
-        console.error("Error fetching messages:", error);
-      } finally {
-        setLoadingMessages(false);
-      }
-    };
-
-    fetchMessages();
-  }, [
-    state.currentThreadId,
-    connectionOptions.hubUrl,
-    connectionOptions.clientSecret,
-  ]);
-
-  const {
-    pendingApprovals,
-    focusedPanel,
-    connectionState,
-    connectionError,
-    error,
-  } = state;
+  // Get pending approvals from LiveStore
+  const pendingApprovals = useApprovals({ status: "pending" });
 
   /**
    * Global keyboard handler
@@ -209,9 +162,8 @@ function App() {
       ctrl?: boolean;
       meta?: boolean;
     }) => {
-      // Get the first pending approval from current state
-      const currentState = getState();
-      const firstApproval = currentState.pendingApprovals[0];
+      // Get the first pending approval
+      const firstApproval = pendingApprovals[0];
       if (!firstApproval) {
         return;
       }
@@ -236,7 +188,7 @@ function App() {
         });
       }
     },
-    [send],
+    [send, pendingApprovals],
   );
 
   /**
@@ -333,7 +285,7 @@ function App() {
             Authorization: `Bearer ${connectionOptions.clientSecret}`,
           },
         });
-        deleteThread(threadId);
+        // LiveStore will automatically sync the deletion
       } catch (error) {
         console.error("Failed to delete thread:", error);
       }
