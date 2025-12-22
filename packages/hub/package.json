@@ -1,0 +1,20 @@
+{
+  "name": "@remy/hub",
+  "version": "0.1.0",
+  "module": "src/index.ts",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./db": "./src/db/client.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "0.71.2",
+    "@electric-sql/pglite": "^0.2.13",
+    "@remy/core": "workspace:*",
+    "cron-parser": "5.4.0"
+  }
+}
