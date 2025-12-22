@@ -85,15 +85,24 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   const streams = new StreamManager();
   const approvalManager = new ApprovalManager(streams);
 
-  // Create OpenCode adapter if client factory is provided
+  // Create OpenCode adapter if URL is provided
   let adapter: OpencodeAdapter | undefined;
-  if (createOpencodeClient) {
-    adapter = await createOpencodeAdapter(
-      db,
-      streams,
-      { baseUrl: opencodeUrl, verbose },
-      createOpencodeClient,
-    );
+  if (opencodeUrl) {
+    try {
+      adapter = await createOpencodeAdapter(
+        db,
+        streams,
+        { baseUrl: opencodeUrl, verbose },
+        createOpencodeClient, // Uses built-in HTTP client if not provided
+      );
+      if (verbose) {
+        console.log(`[server] OpenCode adapter created for ${opencodeUrl}`);
+      }
+    } catch (error) {
+      console.warn(
+        `[server] Failed to create OpenCode adapter: ${error}. LLM processing disabled.`,
+      );
+    }
   }
 
   // Create MCP server for OpenCode integration
