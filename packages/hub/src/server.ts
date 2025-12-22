@@ -24,7 +24,6 @@ import {
   listMessages,
 } from "./db/queries";
 import { StreamManager } from "./streams";
-import { AgentRunner } from "./agent/runner";
 import { ApprovalManager } from "./approval/manager";
 import { validateWorkerSecret } from "./registry/workers";
 import {
@@ -33,6 +32,8 @@ import {
   getClientsForThread,
 } from "./registry/clients";
 import { updateThreadStatus, cancelThreadToolCalls } from "./db/queries";
+import { createOpencodeAdapter, type OpencodeAdapter } from "./adapter";
+import { createRemyMcpServer } from "./mcp";
 
 export interface ServerOptions {
   /** Database instance */
@@ -43,8 +44,10 @@ export interface ServerOptions {
   hostname?: string;
   /** Enable verbose logging */
   verbose?: boolean;
-  /** Anthropic API key for AgentRunner */
-  anthropicApiKey?: string;
+  /** OpenCode backend URL (default: http://localhost:4096) */
+  opencodeUrl?: string;
+  /** Factory function for creating OpenCode client */
+  createOpencodeClient?: (config: { baseUrl: string }) => any;
 }
 
 export interface Server {
@@ -56,8 +59,8 @@ export interface Server {
   stop: () => Promise<void>;
   /** Get stream manager */
   streams: StreamManager;
-  /** Get agent runner */
-  agentRunner?: AgentRunner;
+  /** Get OpenCode adapter */
+  adapter?: OpencodeAdapter;
   /** Get approval manager */
   approvalManager: ApprovalManager;
   /** Underlying Bun server */
@@ -75,20 +78,33 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     port = 3000,
     hostname = "localhost",
     verbose = false,
-    anthropicApiKey,
+    opencodeUrl = process.env.OPENCODE_URL || "http://localhost:4096",
+    createOpencodeClient,
   } = options;
 
   const streams = new StreamManager();
   const approvalManager = new ApprovalManager(streams);
 
-  // Create AgentRunner if API key is provided
-  let agentRunner: AgentRunner | undefined;
-  if (anthropicApiKey) {
-    agentRunner = new AgentRunner(db, {
-      apiKey: anthropicApiKey,
+  // Create OpenCode adapter if client factory is provided
+  let adapter: OpencodeAdapter | undefined;
+  if (createOpencodeClient) {
+    adapter = await createOpencodeAdapter(
+      db,
+      streams,
+      { baseUrl: opencodeUrl, verbose },
+      createOpencodeClient,
+    );
+  }
+
+  // Create MCP server for OpenCode integration
+  if (adapter) {
+    const mcpServer = await createRemyMcpServer({
+      db,
       streamManager: streams,
-      approvalManager: approvalManager,
+      approvalManager,
     });
+    // TODO: Wire MCP server transport to OpenCode
+    // This will be connected via stdio or other transport mechanism
   }
 
   const log = (message: string, ...args: unknown[]) => {
@@ -175,7 +191,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       log(`Worker event: ${workerId} -> ${event.type}`);
 
       // Handle worker events
-      await handleWorkerEvent(db, streams, agentRunner, workerId, event);
+      await handleWorkerEvent(db, streams, adapter, workerId, event);
 
       return c.json({ success: true });
     } catch (error) {
@@ -205,7 +221,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
         db,
         streams,
         approvalManager,
-        agentRunner,
+        adapter,
         clientId,
         command,
       );
@@ -291,7 +307,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     hostname,
     server,
     streams,
-    agentRunner,
+    adapter,
     approvalManager,
     async stop() {
       log("Stopping server...");
@@ -306,7 +322,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
 async function handleWorkerEvent(
   db: Database,
   streams: StreamManager,
-  agentRunner: AgentRunner | undefined,
+  adapter: OpencodeAdapter | undefined,
   workerId: string,
   event: WorkerEvent,
 ): Promise<void> {
@@ -368,10 +384,8 @@ async function handleWorkerEvent(
         ],
       );
 
-      // Notify AgentRunner about tool completion
-      if (agentRunner) {
-        agentRunner.handleToolResult(event);
-      }
+      // Note: OpenCode adapter handles tool results via MCP executor
+      // No direct notification needed here
 
       // Notify clients about tool completion - lookup thread, find subscribers, send event
       const toolCallResult = await db.query<{ thread_id: string }>(
@@ -405,7 +419,7 @@ async function handleClientCommand(
   db: Database,
   streams: StreamManager,
   approvalManager: ApprovalManager,
-  agentRunner: AgentRunner | undefined,
+  adapter: OpencodeAdapter | undefined,
   clientId: string,
   command: ClientCommand,
 ): Promise<void> {
@@ -456,12 +470,15 @@ async function handleClientCommand(
           message,
         });
 
-        // Trigger AgentRunner.run() for LLM processing (async execution)
-        if (agentRunner) {
-          console.log("[DEBUG] Triggering AgentRunner for thread:", threadId);
+        // Trigger OpenCode adapter for LLM processing (async execution)
+        if (adapter) {
+          console.log(
+            "[DEBUG] Triggering OpenCode adapter for thread:",
+            threadId,
+          );
           // Run asynchronously without blocking the command response
-          agentRunner.run(threadId, command.content).catch((error) => {
-            console.error("[ERROR] AgentRunner failed:", error);
+          adapter.runConversation(threadId, command.content).catch((error) => {
+            console.error("[ERROR] OpenCode adapter failed:", error);
             // Publish error event to client
             streams.publish("client", clientId, {
               type: "error",
@@ -471,7 +488,7 @@ async function handleClientCommand(
           });
         } else {
           console.log(
-            "[DEBUG] No AgentRunner configured, skipping LLM processing",
+            "[DEBUG] No OpenCode adapter configured, skipping LLM processing",
           );
         }
       } else {
@@ -500,9 +517,13 @@ async function handleClientCommand(
       // Set thread status to cancelled
       await updateThreadStatus(command.threadId, "cancelled");
 
-      // Cancel AgentRunner if it's running for this thread
-      if (agentRunner) {
-        agentRunner.cancel();
+      // Cancel OpenCode conversation if adapter is available
+      if (adapter) {
+        try {
+          await adapter.cancelConversation(command.threadId);
+        } catch (error) {
+          console.error("[ERROR] Failed to cancel conversation:", error);
+        }
       }
 
       // Cancel all pending tool calls for this thread
