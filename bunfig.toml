@@ -1,0 +1,15 @@
+# Bun configuration for Remy monorepo
+
+[install]
+# Enable workspace features
+workspaces = true
+
+# Faster installs with cache
+cache = true
+
+# Use exact versions for reproducibility
+exact = true
+
+[test]
+# Test configuration
+preload = ["./test-setup.ts"]
