@@ -97,6 +97,7 @@ export function subscribe(listener: Listener): () => void {
  * Notify listeners of state change
  */
 function notify() {
+  console.log(`[STORE] notify() called, ${listeners.size} listeners`);
   for (const listener of listeners) {
     listener();
   }
@@ -106,7 +107,15 @@ function notify() {
  * Update state
  */
 export function setState(partial: Partial<State>) {
+  console.log("[STORE] setState called with keys:", Object.keys(partial));
+  const oldMessageCount = state.messages.length;
   state = { ...state, ...partial };
+  const newMessageCount = state.messages.length;
+  if (oldMessageCount !== newMessageCount) {
+    console.log(
+      `[STORE] Messages count changed: ${oldMessageCount} -> ${newMessageCount}`,
+    );
+  }
   notify();
 }
 
@@ -184,11 +193,36 @@ export function setMessages(messages: Message[]) {
 }
 
 /**
- * Add a message
+ * Add a message (with deduplication)
  */
 export function addMessage(message: Message) {
+  const now = new Date().toISOString();
+  console.log(`[STORE ${now}] addMessage called:`, {
+    messageId: message.id,
+    messageThreadId: message.threadId,
+    currentThreadId: state.currentThreadId,
+    role: message.role,
+  });
+
   if (message.threadId === state.currentThreadId) {
-    setState({ messages: [...state.messages, message] });
+    // Check if message already exists (prevent duplicates)
+    const exists = state.messages.some((m) => m.id === message.id);
+    console.log(
+      `[STORE ${now}] Message exists check: ${exists}, current message count: ${state.messages.length}`,
+    );
+    if (!exists) {
+      const newMessages = [...state.messages, message];
+      console.log(
+        `[STORE ${now}] Adding message, new count: ${newMessages.length}`,
+      );
+      setState({ messages: newMessages });
+    } else {
+      console.log(`[STORE ${now}] Message already exists, skipping`);
+    }
+  } else {
+    console.log(
+      `[STORE ${now}] Skipping message - threadId mismatch: "${message.threadId}" !== "${state.currentThreadId}"`,
+    );
   }
 }
 

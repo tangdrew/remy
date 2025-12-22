@@ -79,7 +79,15 @@ export function ChatView({ sendMessage }: ChatViewProps) {
 
   // Subscribe to store changes
   useEffect(() => {
-    return subscribe(() => setState(getState()));
+    console.log("[ChatView] Subscribing to store changes");
+    return subscribe(() => {
+      const newState = getState();
+      console.log(
+        "[ChatView] Store changed, messages count:",
+        newState.messages.length,
+      );
+      setState(newState);
+    });
   }, []);
 
   const {

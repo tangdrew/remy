@@ -16,7 +16,7 @@ export {
   listApprovalsByStatus,
   markExpiredApprovals,
   updateApproval,
-} from '../../approval/queries'
+} from "../../approval/queries";
 
 // Message queries
 export {
@@ -27,7 +27,7 @@ export {
   getMessageCount,
   listMessages,
   listMessagesPaginated,
-} from './messages'
+} from "./messages";
 // Thread queries
 export {
   createThread,
@@ -36,9 +36,11 @@ export {
   getThreadsBySource,
   listThreads,
   updateThread,
-} from './threads'
+  updateThreadStatus,
+} from "./threads";
 // Tool call queries
 export {
+  cancelThreadToolCalls,
   claimToolCall,
   completeToolCall,
   createToolCall,
@@ -50,4 +52,4 @@ export {
   listToolCallsByStatus,
   listToolCallsByWorker,
   updateToolCall,
-} from './tool-calls'
+} from "./tool-calls";

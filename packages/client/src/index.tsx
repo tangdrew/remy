@@ -4,6 +4,39 @@
  * Terminal-based UI for interacting with Remy PACS hub
  */
 
+// Setup file-based logging for debugging (logs go to client-debug.log)
+const debugLogEnabled = process.env.DEBUG_LOG === "1";
+if (debugLogEnabled) {
+  const logFile = Bun.file("client-debug.log");
+  const writer = logFile.writer();
+  const originalLog = console.log;
+  const originalError = console.error;
+
+  console.log = (...args: unknown[]) => {
+    const timestamp = new Date().toISOString();
+    const message = args
+      .map((a) =>
+        typeof a === "object" ? JSON.stringify(a, null, 2) : String(a),
+      )
+      .join(" ");
+    writer.write(`${timestamp} [LOG] ${message}\n`);
+    writer.flush();
+  };
+
+  console.error = (...args: unknown[]) => {
+    const timestamp = new Date().toISOString();
+    const message = args
+      .map((a) =>
+        typeof a === "object" ? JSON.stringify(a, null, 2) : String(a),
+      )
+      .join(" ");
+    writer.write(`${timestamp} [ERR] ${message}\n`);
+    writer.flush();
+  };
+
+  console.log("=== Debug logging started ===");
+}
+
 import { createCliRenderer, TextAttributes } from "@opentui/core";
 import { createRoot, useKeyboard } from "@opentui/react";
 import { useCallback, useEffect, useState } from "react";

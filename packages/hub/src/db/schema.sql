@@ -100,3 +100,14 @@ CREATE TABLE IF NOT EXISTS clients (
   secret_hash TEXT NOT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Client Thread Subscriptions
+CREATE TABLE IF NOT EXISTS client_subscriptions (
+  client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+  thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+  subscribed_at TIMESTAMPTZ DEFAULT NOW(),
+  PRIMARY KEY (client_id, thread_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_client_subscriptions_client ON client_subscriptions(client_id);
+CREATE INDEX IF NOT EXISTS idx_client_subscriptions_thread ON client_subscriptions(thread_id);

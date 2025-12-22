@@ -7,14 +7,20 @@ export {
   type ClientRegistration,
   deleteClient,
   getClient,
+  getClientsForThread,
+  getThreadsForClient,
   listClients,
   registerClient,
+  subscribeToThread,
+  unsubscribeFromAllThreads,
+  unsubscribeFromThread,
   validateClient,
-} from './clients.js'
+} from "./clients.js";
 export {
   checkWorkerTimeouts,
   getOnlineWorkers,
   getWorkerByTool,
   registerWorker,
   updateHeartbeat,
-} from './workers.js'
+  validateWorkerSecret,
+} from "./workers.js";
