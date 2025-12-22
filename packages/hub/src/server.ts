@@ -13,33 +13,33 @@
  * - Hides: routing, SSE details, connection management, error handling
  */
 
-import type { ClientCommand, WorkerEvent } from '@remy/core/protocol'
-import { Hono } from 'hono'
-import type { Database } from './db/client'
-import { StreamManager } from './streams'
+import type { ClientCommand, WorkerEvent } from "@remy/core/protocol";
+import { Hono } from "hono";
+import type { Database } from "./db/client";
+import { StreamManager } from "./streams";
 
 export interface ServerOptions {
   /** Database instance */
-  db: Database
+  db: Database;
   /** Port to listen on (default: 3000) */
-  port?: number
+  port?: number;
   /** Hostname to bind to (default: 'localhost') */
-  hostname?: string
+  hostname?: string;
   /** Enable verbose logging */
-  verbose?: boolean
+  verbose?: boolean;
 }
 
 export interface Server {
   /** Server port */
-  port: number
+  port: number;
   /** Server hostname */
-  hostname: string
+  hostname: string;
   /** Stop the server */
-  stop: () => Promise<void>
+  stop: () => Promise<void>;
   /** Get stream manager */
-  streams: StreamManager
+  streams: StreamManager;
   /** Underlying Bun server */
-  server: ReturnType<typeof Bun.serve>
+  server: ReturnType<typeof Bun.serve>;
 }
 
 /**
@@ -48,141 +48,149 @@ export interface Server {
  * Deep module: Simple interface, hides all routing and SSE complexity
  */
 export async function createServer(options: ServerOptions): Promise<Server> {
-  const { db, port = 3000, hostname = 'localhost', verbose = false } = options
+  const { db, port = 3000, hostname = "localhost", verbose = false } = options;
 
-  const streams = new StreamManager()
+  const streams = new StreamManager();
 
   const log = (message: string, ...args: unknown[]) => {
     if (verbose) {
-      console.log(`[server] ${message}`, ...args)
+      console.log(`[server] ${message}`, ...args);
     }
-  }
+  };
 
   // Create Hono app
-  const app = new Hono()
+  const app = new Hono();
 
   // Logging middleware
-  app.use('*', async (c, next) => {
-    log(`${c.req.method} ${c.req.path}`)
-    await next()
-  })
+  app.use("*", async (c, next) => {
+    log(`${c.req.method} ${c.req.path}`);
+    await next();
+  });
 
   // ============================================================
   // Health Check
   // ============================================================
-  app.get('/health', (c) => {
+  app.get("/health", (c) => {
     return c.json({
-      status: 'ok',
+      status: "ok",
       timestamp: new Date().toISOString(),
       connections: streams.getSubscriptionCount(),
-    })
-  })
+    });
+  });
 
   // ============================================================
   // Worker SSE Connection (GET /workers/:id/commands)
   // ============================================================
-  app.get('/workers/:workerId/commands', (c) => {
-    const workerId = c.req.param('workerId')
+  app.get("/workers/:workerId/commands", (c) => {
+    const workerId = c.req.param("workerId");
     if (!workerId) {
-      return c.text('Missing worker ID', 400)
+      return c.text("Missing worker ID", 400);
     }
 
-    log(`Worker connecting: ${workerId}`)
+    log(`Worker connecting: ${workerId}`);
 
-    const stream = streams.subscribe('worker', workerId)
+    const stream = streams.subscribe("worker", workerId);
 
     return new Response(stream, {
       headers: {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
-        Connection: 'keep-alive',
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+        Connection: "keep-alive",
       },
-    })
-  })
+    });
+  });
 
   // ============================================================
   // Client SSE Connection (GET /clients/:id/events)
   // ============================================================
-  app.get('/clients/:clientId/events', (c) => {
-    const clientId = c.req.param('clientId')
+  app.get("/clients/:clientId/events", (c) => {
+    const clientId = c.req.param("clientId");
     if (!clientId) {
-      return c.text('Missing client ID', 400)
+      return c.text("Missing client ID", 400);
     }
 
-    log(`Client connecting: ${clientId}`)
+    log(`Client connecting: ${clientId}`);
 
-    const stream = streams.subscribe('client', clientId)
+    const stream = streams.subscribe("client", clientId);
 
     return new Response(stream, {
       headers: {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
-        Connection: 'keep-alive',
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+        Connection: "keep-alive",
       },
-    })
-  })
+    });
+  });
 
   // ============================================================
   // Worker Events (Worker → Hub) POST /workers/:id/events
   // ============================================================
-  app.post('/workers/:workerId/events', async (c) => {
-    const workerId = c.req.param('workerId')
+  app.post("/workers/:workerId/events", async (c) => {
+    const workerId = c.req.param("workerId");
     if (!workerId) {
-      return c.text('Missing worker ID', 400)
+      return c.text("Missing worker ID", 400);
     }
 
     try {
-      const event = (await c.req.json()) as WorkerEvent
-      log(`Worker event: ${workerId} -> ${event.type}`)
+      const event = (await c.req.json()) as WorkerEvent;
+      log(`Worker event: ${workerId} -> ${event.type}`);
 
       // Handle worker events
-      await handleWorkerEvent(db, streams, workerId, event)
+      await handleWorkerEvent(db, streams, workerId, event);
 
-      return c.json({ success: true })
+      return c.json({ success: true });
     } catch (error) {
-      log(`Error handling worker event: ${error}`)
-      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+      log(`Error handling worker event: ${error}`);
+      return c.json(
+        { error: error instanceof Error ? error.message : "Unknown error" },
+        500,
+      );
     }
-  })
+  });
 
   // ============================================================
   // Client Commands (Client → Hub) POST /clients/:id/commands
   // ============================================================
-  app.post('/clients/:clientId/commands', async (c) => {
-    const clientId = c.req.param('clientId')
+  app.post("/clients/:clientId/commands", async (c) => {
+    const clientId = c.req.param("clientId");
     if (!clientId) {
-      return c.text('Missing client ID', 400)
+      return c.text("Missing client ID", 400);
     }
 
     try {
-      const command = (await c.req.json()) as ClientCommand
-      log(`Client command: ${clientId} -> ${command.type}`)
+      const command = (await c.req.json()) as ClientCommand;
+      log(`Client command: ${clientId} -> ${command.type}`);
 
       // Handle client commands
-      await handleClientCommand(db, streams, clientId, command)
+      await handleClientCommand(db, streams, clientId, command);
 
-      return c.json({ success: true })
+      return c.json({ success: true });
     } catch (error) {
-      log(`Error handling client command: ${error}`)
-      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+      log(`Error handling client command: ${error}`);
+      return c.json(
+        { error: error instanceof Error ? error.message : "Unknown error" },
+        500,
+      );
     }
-  })
+  });
 
   // ============================================================
   // 404 Handler
   // ============================================================
   app.notFound((c) => {
-    return c.text('Not Found', 404)
-  })
+    return c.text("Not Found", 404);
+  });
 
   // Start server with Hono app
   const server = Bun.serve({
     hostname,
     port,
     fetch: app.fetch,
-  })
+    // Disable idle timeout for SSE connections (they're long-lived)
+    idleTimeout: 255, // Max value in seconds (Bun limit)
+  });
 
-  log(`Server started on http://${hostname}:${port}`)
+  log(`Server started on http://${hostname}:${port}`);
 
   return {
     port,
@@ -190,10 +198,10 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     server,
     streams,
     async stop() {
-      log('Stopping server...')
-      server.stop()
+      log("Stopping server...");
+      server.stop();
     },
-  }
+  };
 }
 
 /**
@@ -203,10 +211,10 @@ async function handleWorkerEvent(
   db: Database,
   _streams: StreamManager,
   workerId: string,
-  event: WorkerEvent
+  event: WorkerEvent,
 ): Promise<void> {
   switch (event.type) {
-    case 'register': {
+    case "register": {
       // Update worker registration in database
       // Note: secret_hash is required - in production this would come from auth
       // For now, use a placeholder since SSE connections don't have auth headers
@@ -223,16 +231,16 @@ async function handleWorkerEvent(
       `,
         [
           workerId,
-          'placeholder', // TODO: Implement proper auth
+          "placeholder", // TODO: Implement proper auth
           JSON.stringify({}),
           event.capabilities,
           JSON.stringify(event.tools),
-        ]
-      )
-      break
+        ],
+      );
+      break;
     }
 
-    case 'heartbeat': {
+    case "heartbeat": {
       // Update worker heartbeat
       await db.query(
         `
@@ -240,12 +248,12 @@ async function handleWorkerEvent(
         SET last_heartbeat = NOW(), status = 'online'
         WHERE id = $1
       `,
-        [workerId]
-      )
-      break
+        [workerId],
+      );
+      break;
     }
 
-    case 'tool.result': {
+    case "tool.result": {
       // Update tool call with result
       await db.query(
         `
@@ -254,15 +262,15 @@ async function handleWorkerEvent(
         WHERE id = $4
       `,
         [
-          event.error ? 'failed' : 'completed',
+          event.error ? "failed" : "completed",
           event.result ? JSON.stringify(event.result) : null,
           event.error ? JSON.stringify(event.error) : null,
           event.callId,
-        ]
-      )
+        ],
+      );
 
       // TODO: Notify clients about tool completion
-      break
+      break;
     }
   }
 }
@@ -274,22 +282,22 @@ async function handleClientCommand(
   _db: Database,
   _streams: StreamManager,
   _clientId: string,
-  command: ClientCommand
+  command: ClientCommand,
 ): Promise<void> {
   switch (command.type) {
-    case 'message.send': {
+    case "message.send": {
       // TODO: Create thread if needed, add message, trigger LLM
-      break
+      break;
     }
 
-    case 'approval.resolve': {
+    case "approval.resolve": {
       // TODO: Update approval status, resume tool execution
-      break
+      break;
     }
 
-    case 'thread.cancel': {
+    case "thread.cancel": {
       // TODO: Cancel running thread, notify workers
-      break
+      break;
     }
   }
 }
