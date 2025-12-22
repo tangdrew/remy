@@ -8,8 +8,8 @@
  * - Automatic reconnection with exponential backoff
  */
 
-import { EventSource as EventSourcePolyfill } from 'eventsource'
 import type { WorkerCommand, WorkerEvent } from '@remy/core/protocol'
+import { EventSource as EventSourcePolyfill } from 'eventsource'
 
 // Use polyfill for Node/Bun environments
 const EventSourceImpl =
@@ -239,7 +239,7 @@ export class HubConnection {
     this.reconnectAttempts++
 
     const delay = Math.min(
-      this.currentBackoff * Math.pow(this.backoffMultiplier, this.reconnectAttempts - 1),
+      this.currentBackoff * this.backoffMultiplier ** (this.reconnectAttempts - 1),
       this.maxBackoff
     )
 
@@ -260,7 +260,7 @@ export class HubConnection {
 
     try {
       await this.establishConnection()
-    } catch (error) {
+    } catch (_error) {
       // Connection failed, handleDisconnect will schedule another attempt
       this.handleDisconnect()
     }

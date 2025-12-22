@@ -2,9 +2,9 @@
  * Database queries for messages
  */
 
-import { getDatabase } from '../client'
-import type { Message, CreateMessageInput, MessageRole } from '@remy/core'
+import type { CreateMessageInput, Message, MessageRole } from '@remy/core'
 import { generateMessageId } from '@remy/core'
+import { getDatabase } from '../client'
 
 /**
  * Database row type for messages (snake_case from SQL)

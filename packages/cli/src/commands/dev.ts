@@ -13,10 +13,10 @@
  * - Shared logging
  */
 
-import { Command } from 'commander'
-import { createDatabase } from '@remy/hub/db'
 import { createServer } from '@remy/hub'
+import { createDatabase } from '@remy/hub/db'
 import { WorkerRuntime } from '@remy/worker'
+import { Command } from 'commander'
 
 interface DevOptions {
   port?: string

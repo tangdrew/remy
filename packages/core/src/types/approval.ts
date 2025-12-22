@@ -2,7 +2,7 @@
  * Approval entity - represents a pending approval for a tool call
  */
 
-export type ApprovalStatus = "pending" | "approved" | "denied" | "expired"
+export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'expired'
 
 export interface Approval {
   id: string
@@ -36,6 +36,6 @@ export interface UpdateApprovalInput {
 
 export interface ApprovalDecision {
   approvalId: string
-  decision: "approved" | "denied"
+  decision: 'approved' | 'denied'
   decidedBy?: string
 }

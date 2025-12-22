@@ -2,7 +2,7 @@
  * Tool entities - tool calls, definitions, and plugin system
  */
 
-export type ToolCallStatus = "pending" | "running" | "completed" | "failed" | "cancelled"
+export type ToolCallStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled'
 
 export interface ToolCall {
   id: string
@@ -74,16 +74,16 @@ export interface ToolError {
 export interface ToolPlugin {
   /** Unique namespace for this plugin's tools */
   namespace: string
-  
+
   /** Tool definitions (MCP-compatible schema) */
   tools: ToolDefinition[]
-  
+
   /** Initialize plugin (called once on load) */
   init?(config: unknown): Promise<void>
-  
+
   /** Execute a tool call */
   execute(toolName: string, args: unknown): Promise<ToolResult>
-  
+
   /** Cleanup on shutdown */
   destroy?(): Promise<void>
 }

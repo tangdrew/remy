@@ -7,10 +7,10 @@
  * - ESM and CommonJS modules
  */
 
-import type { PluginConfig } from '../config'
+import { existsSync } from 'node:fs'
+import { isAbsolute, resolve } from 'node:path'
 import type { ToolPlugin } from '@remy/core'
-import { join, isAbsolute, resolve } from 'path'
-import { existsSync } from 'fs'
+import type { PluginConfig } from '../config'
 
 /**
  * Error thrown when plugin loading fails

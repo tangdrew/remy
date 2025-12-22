@@ -15,20 +15,20 @@
  */
 
 import type {
-  ToolCall,
-  ToolDefinition,
   Approval,
   ApprovalDecision,
   ApprovalStatus,
+  ToolCall,
+  ToolDefinition,
 } from '@remy/core'
-import type { StreamManager } from '../streams'
 import type { ApprovalRequestedEvent } from '@remy/core/protocol'
+import type { StreamManager } from '../streams'
 import {
   createApproval,
-  updateApproval,
   getApproval,
-  markExpiredApprovals,
   getApprovalByCallId,
+  markExpiredApprovals,
+  updateApproval,
 } from './queries'
 
 /**
@@ -274,7 +274,7 @@ export class ApprovalManager {
    */
   async destroy(): Promise<void> {
     // Reject all pending approvals
-    for (const [id, resolver] of this.pendingResolvers.entries()) {
+    for (const [_id, resolver] of this.pendingResolvers.entries()) {
       clearTimeout(resolver.timeoutId)
       resolver.reject(new Error('ApprovalManager shutting down'))
     }

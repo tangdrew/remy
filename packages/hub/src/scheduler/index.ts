@@ -2,9 +2,9 @@
  * Scheduler - manages cron-based scheduled tasks
  */
 
-import type { Database } from '../db/client.js'
 import type { Schedule } from '@remy/core/types'
-import { getNextRunTime, expandTemplate } from './cron.js'
+import type { Database } from '../db/client.js'
+import { expandTemplate, getNextRunTime } from './cron.js'
 
 export interface SchedulerOptions {
   /**
@@ -189,4 +189,4 @@ export function createThreadFromSchedule(schedule: Schedule): {
 }
 
 // Re-export cron utilities
-export { getNextRunTime, expandTemplate } from './cron.js'
+export { expandTemplate, getNextRunTime } from './cron.js'

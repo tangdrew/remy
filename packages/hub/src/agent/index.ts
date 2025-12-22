@@ -6,12 +6,12 @@
  * - Tool utilities: Functions for tool routing and management
  */
 
-export { AgentRunner, type AgentConfig } from './runner.js'
+export { type AgentConfig, AgentRunner } from './runner.js'
 export {
-  getAvailableTools,
-  routeToolCall,
-  findWorkerForTool,
-  requiresApproval,
-  getToolFromWorker,
   type AnthropicTool,
+  findWorkerForTool,
+  getAvailableTools,
+  getToolFromWorker,
+  requiresApproval,
+  routeToolCall,
 } from './tools.js'

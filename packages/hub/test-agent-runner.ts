@@ -7,20 +7,20 @@
  * 3. Tool routing works
  */
 
-import { createDatabase } from './src/db/client.js'
 import { AgentRunner, getAvailableTools, routeToolCall } from './src/agent/index.js'
+import { createDatabase } from './src/db/client.js'
 
 async function test() {
   console.log('🧪 Testing AgentRunner integration...\n')
 
-  // 1. Create database
+  // 1. Create database (pass undefined for in-memory, not ':memory:')
   console.log('1. Creating in-memory database...')
-  const db = await createDatabase(':memory:')
+  const db = await createDatabase()
   console.log('   ✅ Database created\n')
 
   // 2. Test AgentRunner instantiation
   console.log('2. Creating AgentRunner...')
-  const runner = new AgentRunner(db, {
+  const _runner = new AgentRunner(db, {
     apiKey: process.env.ANTHROPIC_API_KEY || 'test-key',
     model: 'claude-3-5-sonnet-20241022',
   })

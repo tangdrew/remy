@@ -4,9 +4,9 @@
  * Displays list of conversation threads in sidebar
  */
 
-import { useState, useEffect, useCallback } from 'react'
 import { TextAttributes } from '@opentui/core'
-import { getState, subscribe, selectThread, type State } from '../store'
+import { useCallback, useEffect, useState } from 'react'
+import { getState, type State, selectThread, subscribe } from '../store'
 
 /**
  * Format date for display
@@ -58,7 +58,7 @@ export function ThreadList() {
   const isFocused = focusedPanel === 'threads'
 
   // Handle selection
-  const handleSelect = useCallback(
+  const _handleSelect = useCallback(
     (index: number) => {
       const thread = threads[index]
       if (thread) {

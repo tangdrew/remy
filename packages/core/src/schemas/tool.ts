@@ -2,9 +2,15 @@
  * Tool Zod schemas - runtime validation for tool call and definition entities
  */
 
-import { z } from "zod"
+import { z } from 'zod'
 
-export const ToolCallStatusSchema = z.enum(["pending", "running", "completed", "failed", "cancelled"])
+export const ToolCallStatusSchema = z.enum([
+  'pending',
+  'running',
+  'completed',
+  'failed',
+  'cancelled',
+])
 
 export const ToolCallSchema = z.object({
   id: z.string(),
@@ -39,26 +45,30 @@ export const UpdateToolCallInputSchema = z.object({
 
 // Tool plugin system schemas
 export const JsonSchemaSchema: z.ZodType<any> = z.lazy(() =>
-  z.object({
-    type: z.string().optional(),
-    properties: z.record(z.string(), JsonSchemaSchema).optional(),
-    items: JsonSchemaSchema.optional(),
-    required: z.array(z.string()).optional(),
-    description: z.string().optional(),
-    enum: z.array(z.unknown()).optional(),
-  }).passthrough()
+  z
+    .object({
+      type: z.string().optional(),
+      properties: z.record(z.string(), JsonSchemaSchema).optional(),
+      items: JsonSchemaSchema.optional(),
+      required: z.array(z.string()).optional(),
+      description: z.string().optional(),
+      enum: z.array(z.unknown()).optional(),
+    })
+    .passthrough()
 )
 
 export const ToolDefinitionSchema = z.object({
   name: z.string(),
   description: z.string(),
   inputSchema: JsonSchemaSchema,
-  annotations: z.object({
-    destructiveHint: z.boolean().optional(),
-    readOnlyHint: z.boolean().optional(),
-    idempotentHint: z.boolean().optional(),
-    approvalTimeoutMs: z.number().optional(),
-  }).optional(),
+  annotations: z
+    .object({
+      destructiveHint: z.boolean().optional(),
+      readOnlyHint: z.boolean().optional(),
+      idempotentHint: z.boolean().optional(),
+      approvalTimeoutMs: z.number().optional(),
+    })
+    .optional(),
 })
 
 export const ToolResultSchema = z.record(z.string(), z.unknown())

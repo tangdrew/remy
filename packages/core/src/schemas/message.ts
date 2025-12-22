@@ -2,9 +2,9 @@
  * Message Zod schemas - runtime validation for message entities
  */
 
-import { z } from "zod"
+import { z } from 'zod'
 
-export const MessageRoleSchema = z.enum(["user", "assistant", "system"])
+export const MessageRoleSchema = z.enum(['user', 'assistant', 'system'])
 
 export const MessageSchema = z.object({
   id: z.string(),

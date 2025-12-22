@@ -4,16 +4,16 @@
  * Terminal-based UI for interacting with Remy PACS hub
  */
 
-import { createCliRenderer, TextAttributes } from '@opentui/core'
+import { createCliRenderer } from '@opentui/core'
 import { createRoot } from '@opentui/react'
-import { ThreadList } from './components/ThreadList'
-import { ChatView } from './components/ChatView'
-import { WorkerStatus } from './components/WorkerStatus'
+import { useCallback, useEffect, useState } from 'react'
 import { ApprovalModal } from './components/ApprovalModal'
+import { ChatView } from './components/ChatView'
+import { ThreadList } from './components/ThreadList'
+import { WorkerStatus } from './components/WorkerStatus'
 import { useConnection } from './hooks/useConnection'
-import { getState, subscribe, setInputValue, setFocusedPanel, selectThread } from './store'
-import { useState, useEffect, useCallback } from 'react'
 import type { State } from './store'
+import { getState, subscribe } from './store'
 
 /**
  * Get connection options from environment

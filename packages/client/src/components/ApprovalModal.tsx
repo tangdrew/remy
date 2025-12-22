@@ -4,9 +4,9 @@
  * Modal overlay for approving/denying destructive tool calls
  */
 
-import { useState, useEffect } from 'react'
 import { TextAttributes } from '@opentui/core'
-import { getState, subscribe, removeApproval, type State } from '../store'
+import { useEffect, useState } from 'react'
+import { getState, removeApproval, type State, subscribe } from '../store'
 
 interface ApprovalModalProps {
   onApprove?: (approvalId: string) => void
@@ -15,7 +15,7 @@ interface ApprovalModalProps {
 
 export function ApprovalModal({ onApprove, onDeny }: ApprovalModalProps) {
   const [state, setState] = useState<State>(getState())
-  const [selectedButton, setSelectedButton] = useState<'approve' | 'deny'>('deny')
+  const [selectedButton, _setSelectedButton] = useState<'approve' | 'deny'>('deny')
 
   // Subscribe to store changes
   useEffect(() => {
@@ -33,12 +33,12 @@ export function ApprovalModal({ onApprove, onDeny }: ApprovalModalProps) {
   // Get the first pending approval
   const approval = pendingApprovals[0]!
 
-  const handleApprove = () => {
+  const _handleApprove = () => {
     onApprove?.(approval.id)
     removeApproval(approval.id)
   }
 
-  const handleDeny = () => {
+  const _handleDeny = () => {
     onDeny?.(approval.id)
     removeApproval(approval.id)
   }

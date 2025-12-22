@@ -2,9 +2,9 @@
  * Test for plugin loader with file-based loading
  */
 
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { loadPlugin, loadPlugins, PluginRegistry } from './src/plugins'
-import { writeFileSync, mkdirSync, rmSync } from 'fs'
-import { join } from 'path'
 
 // Create temporary test plugin file
 const testDir = join(process.cwd(), 'test-plugins')

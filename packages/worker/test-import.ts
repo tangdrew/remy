@@ -2,12 +2,14 @@
  * Test that exports work correctly
  */
 import {
-  loadConfig,
   getDefaultConfigPath,
-  type WorkerConfig,
+  loadConfig,
+  loadPlugin,
+  loadPlugins,
   type PluginConfig,
+  PluginRegistry,
+  type WorkerConfig,
 } from '@remy/worker'
-import { loadPlugin, loadPlugins, PluginRegistry } from '@remy/worker'
 
 console.log('✓ All exports available:')
 console.log('  - loadConfig:', typeof loadConfig)

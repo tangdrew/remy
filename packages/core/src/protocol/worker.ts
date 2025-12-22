@@ -1,11 +1,11 @@
 /**
  * Worker Protocol - Messages between Hub and Worker
- * 
+ *
  * Hub → Worker: Commands (tool calls, cancellations)
  * Worker → Hub: Events (registration, heartbeats, results)
  */
 
-import type { ToolDefinition, ToolError } from "../types"
+import type { ToolDefinition, ToolError } from '../types'
 
 // ============================================================================
 // Hub → Worker Commands
@@ -15,7 +15,7 @@ import type { ToolDefinition, ToolError } from "../types"
  * Command to execute a tool call
  */
 export interface ToolCallCommand {
-  type: "tool.call"
+  type: 'tool.call'
   callId: string
   tool: string
   arguments: unknown
@@ -25,7 +25,7 @@ export interface ToolCallCommand {
  * Command to cancel an in-progress tool call
  */
 export interface ToolCancelCommand {
-  type: "tool.cancel"
+  type: 'tool.cancel'
   callId: string
 }
 
@@ -42,7 +42,7 @@ export type WorkerCommand = ToolCallCommand | ToolCancelCommand
  * Event sent when worker first connects to register its capabilities
  */
 export interface WorkerRegisterEvent {
-  type: "register"
+  type: 'register'
   workerId: string
   tools: ToolDefinition[]
   capabilities: string[]
@@ -52,7 +52,7 @@ export interface WorkerRegisterEvent {
  * Periodic event to indicate worker is still alive
  */
 export interface WorkerHeartbeatEvent {
-  type: "heartbeat"
+  type: 'heartbeat'
   timestamp: string
 }
 
@@ -60,7 +60,7 @@ export interface WorkerHeartbeatEvent {
  * Event sent when a tool call completes (success or failure)
  */
 export interface ToolResultEvent {
-  type: "tool.result"
+  type: 'tool.result'
   callId: string
   result?: unknown
   error?: ToolError
@@ -69,31 +69,28 @@ export interface ToolResultEvent {
 /**
  * All events that can be sent from Worker to Hub
  */
-export type WorkerEvent = 
-  | WorkerRegisterEvent
-  | WorkerHeartbeatEvent
-  | ToolResultEvent
+export type WorkerEvent = WorkerRegisterEvent | WorkerHeartbeatEvent | ToolResultEvent
 
 // ============================================================================
 // Type Guards
 // ============================================================================
 
 export function isToolCallCommand(cmd: WorkerCommand): cmd is ToolCallCommand {
-  return cmd.type === "tool.call"
+  return cmd.type === 'tool.call'
 }
 
 export function isToolCancelCommand(cmd: WorkerCommand): cmd is ToolCancelCommand {
-  return cmd.type === "tool.cancel"
+  return cmd.type === 'tool.cancel'
 }
 
 export function isWorkerRegisterEvent(event: WorkerEvent): event is WorkerRegisterEvent {
-  return event.type === "register"
+  return event.type === 'register'
 }
 
 export function isWorkerHeartbeatEvent(event: WorkerEvent): event is WorkerHeartbeatEvent {
-  return event.type === "heartbeat"
+  return event.type === 'heartbeat'
 }
 
 export function isToolResultEvent(event: WorkerEvent): event is ToolResultEvent {
-  return event.type === "tool.result"
+  return event.type === 'tool.result'
 }

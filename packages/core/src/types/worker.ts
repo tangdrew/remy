@@ -2,7 +2,7 @@
  * Worker entity - represents a connected tool executor
  */
 
-export type WorkerStatus = "online" | "offline"
+export type WorkerStatus = 'online' | 'offline'
 
 export interface WorkerPlatform {
   os?: string

@@ -9,9 +9,9 @@
  * - Orchestrates LLM conversations with tool use
  */
 
-export { Database, createDatabase, getDatabase } from './db/client.js'
+export * from './agent/index.js'
+export * from './approval/index.js'
+export { createDatabase, Database, getDatabase } from './db/client.js'
 export * from './registry/index.js'
 export { createServer, type Server, type ServerOptions } from './server.js'
 export { StreamManager } from './streams/index.js'
-export * from './agent/index.js'
-export * from './approval/index.js'

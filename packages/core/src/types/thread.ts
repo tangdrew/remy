@@ -2,8 +2,8 @@
  * Thread entity - represents a conversation thread
  */
 
-export type ThreadStatus = "active" | "completed" | "error" | "cancelled"
-export type ThreadSourceType = "user" | "schedule"
+export type ThreadStatus = 'active' | 'completed' | 'error' | 'cancelled'
+export type ThreadSourceType = 'user' | 'schedule'
 
 export interface Thread {
   id: string

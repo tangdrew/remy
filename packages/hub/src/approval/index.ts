@@ -10,13 +10,13 @@ export { ApprovalManager } from './manager'
 
 export {
   createApproval,
+  deleteApproval,
   getApproval,
   getApprovalByCallId,
+  getExpiredApprovals,
+  getPendingApprovals,
   listApprovals,
   listApprovalsByStatus,
-  updateApproval,
-  deleteApproval,
-  getPendingApprovals,
-  getExpiredApprovals,
   markExpiredApprovals,
+  updateApproval,
 } from './queries'

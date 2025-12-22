@@ -4,9 +4,9 @@
  * Displays messages and input for the current thread
  */
 
-import { useState, useEffect } from 'react'
 import { TextAttributes } from '@opentui/core'
-import { getState, subscribe, type State } from '../store'
+import { useEffect, useState } from 'react'
+import { getState, type State, subscribe } from '../store'
 
 /**
  * Format role for display

@@ -9,7 +9,7 @@
  * - Connection status
  */
 
-import type { Thread, Message, Worker, Approval } from '@remy/core'
+import type { Approval, Message, Thread, Worker } from '@remy/core'
 
 /**
  * Connection state

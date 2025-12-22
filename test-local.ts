@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+
 /**
  * Local Test Script for Remy
  *
@@ -13,11 +14,11 @@
  * Or use Claude Max via the API (same key format)
  */
 
+import { AgentRunner } from './packages/hub/src/agent/runner'
 import { createDatabase } from './packages/hub/src/db/client'
+import { createThread } from './packages/hub/src/db/queries/threads'
 import { createServer } from './packages/hub/src/server'
 import { WorkerRuntime } from './packages/worker/src/runtime'
-import { AgentRunner } from './packages/hub/src/agent/runner'
-import { createThread } from './packages/hub/src/db/queries/threads'
 
 async function main() {
   // Check for API key

@@ -2,12 +2,12 @@
  * Test approval manager functionality
  */
 
+import type { ToolDefinition } from '@remy/core'
 import { ApprovalManager } from './src/approval/manager'
-import { StreamManager } from './src/streams'
 import { createDatabase } from './src/db/client'
 import { createThread } from './src/db/queries/threads'
 import { createToolCall } from './src/db/queries/tool-calls'
-import type { ToolCall, ToolDefinition } from '@remy/core'
+import { StreamManager } from './src/streams'
 
 async function testApprovalManager() {
   console.log('Testing ApprovalManager...')

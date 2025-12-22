@@ -1,7 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
-import { readFileSync } from 'fs'
-import { join, dirname } from 'path'
-import { fileURLToPath } from 'url'
 
 /**
  * PGlite database client for Remy Hub
@@ -16,6 +16,10 @@ export class Database {
   private db: PGlite | null = null
   private initialized = false
 
+  /**
+   * Create a database instance
+   * @param dataDir - Directory for persistent storage, or undefined for in-memory
+   */
   constructor(private dataDir?: string) {}
 
   /**
@@ -26,7 +30,8 @@ export class Database {
       return
     }
 
-    // Initialize PGlite with optional data directory
+    // Initialize PGlite - undefined means truly in-memory (no persistence)
+    // A path means persistent storage to that directory
     this.db = new PGlite(this.dataDir)
 
     // Load and execute schema
@@ -76,6 +81,9 @@ export class Database {
 
 /**
  * Create and initialize a new database instance
+ * @param dataDir - Directory for persistent storage, or undefined for in-memory.
+ *                  NOTE: Do NOT pass ':memory:' - PGLite treats that as a literal
+ *                  directory path. Pass undefined for true in-memory mode.
  */
 export async function createDatabase(dataDir?: string): Promise<Database> {
   const db = new Database(dataDir)

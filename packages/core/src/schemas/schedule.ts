@@ -2,7 +2,7 @@
  * Schedule Zod schemas - runtime validation for schedule entities
  */
 
-import { z } from "zod"
+import { z } from 'zod'
 
 export const ScheduleSchema = z.object({
   id: z.string(),
