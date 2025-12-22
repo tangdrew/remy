@@ -8,7 +8,12 @@
  * - Automatic reconnection with exponential backoff
  */
 
+import { EventSource as EventSourcePolyfill } from 'eventsource'
 import type { WorkerCommand, WorkerEvent } from '@remy/core/protocol'
+
+// Use polyfill for Node/Bun environments
+const EventSourceImpl =
+  typeof globalThis.EventSource !== 'undefined' ? globalThis.EventSource : EventSourcePolyfill
 
 /**
  * Connection options
@@ -157,9 +162,7 @@ export class HubConnection {
     // Create EventSource with auth via URL param (SSE doesn't support custom headers)
     url.searchParams.set('auth', this.workerSecret)
 
-    this.eventSource = new (EventSource as unknown as new (url: string) => EventSource)(
-      url.toString()
-    )
+    this.eventSource = new EventSourceImpl(url.toString()) as EventSource
 
     // Wait for initial connection or error
     await new Promise<void>((resolve, reject) => {
