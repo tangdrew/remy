@@ -1,0 +1,24 @@
+{
+  "name": "@remy/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "remy": "./src/index.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "dev": "bun run src/index.ts dev"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "@remy/core": "workspace:*",
+    "@remy/hub": "workspace:*",
+    "@remy/worker": "workspace:*",
+    "commander": "14.0.2"
+  }
+}
