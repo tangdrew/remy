@@ -3,10 +3,10 @@
  *
  * Provides SSE endpoints for worker/client connections:
  * - GET /health - Health check
- * - POST /worker/:workerId/connect - Worker SSE stream
- * - POST /client/:clientId/connect - Client SSE stream
- * - POST /worker/:workerId/events - Worker sends events to hub
- * - POST /client/:clientId/commands - Client sends commands to hub
+ * - GET /workers/:workerId/commands - Worker SSE stream (receives commands)
+ * - GET /clients/:clientId/events - Client SSE stream (receives events)
+ * - POST /workers/:workerId/events - Worker sends events to hub
+ * - POST /clients/:clientId/commands - Client sends commands to hub
  *
  * Design: Deep module
  * - Simple interface: createServer(options)
@@ -83,10 +83,10 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       }
 
       // ============================================================
-      // Worker SSE Connection
+      // Worker SSE Connection (GET /workers/:id/commands)
       // ============================================================
-      const workerConnectMatch = url.pathname.match(/^\/worker\/([^/]+)\/connect$/)
-      if (method === 'POST' && workerConnectMatch) {
+      const workerConnectMatch = url.pathname.match(/^\/workers\/([^/]+)\/commands$/)
+      if (method === 'GET' && workerConnectMatch) {
         const workerId = workerConnectMatch[1]
         if (!workerId) {
           return new Response('Missing worker ID', { status: 400 })
@@ -106,10 +106,10 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       }
 
       // ============================================================
-      // Client SSE Connection
+      // Client SSE Connection (GET /clients/:id/events)
       // ============================================================
-      const clientConnectMatch = url.pathname.match(/^\/client\/([^/]+)\/connect$/)
-      if (method === 'POST' && clientConnectMatch) {
+      const clientConnectMatch = url.pathname.match(/^\/clients\/([^/]+)\/events$/)
+      if (method === 'GET' && clientConnectMatch) {
         const clientId = clientConnectMatch[1]
         if (!clientId) {
           return new Response('Missing client ID', { status: 400 })
@@ -129,9 +129,9 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       }
 
       // ============================================================
-      // Worker Events (Worker → Hub)
+      // Worker Events (Worker → Hub) POST /workers/:id/events
       // ============================================================
-      const workerEventsMatch = url.pathname.match(/^\/worker\/([^/]+)\/events$/)
+      const workerEventsMatch = url.pathname.match(/^\/workers\/([^/]+)\/events$/)
       if (method === 'POST' && workerEventsMatch) {
         const workerId = workerEventsMatch[1]
         if (!workerId) {
@@ -161,9 +161,9 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       }
 
       // ============================================================
-      // Client Commands (Client → Hub)
+      // Client Commands (Client → Hub) POST /clients/:id/commands
       // ============================================================
-      const clientCommandsMatch = url.pathname.match(/^\/client\/([^/]+)\/commands$/)
+      const clientCommandsMatch = url.pathname.match(/^\/clients\/([^/]+)\/commands$/)
       if (method === 'POST' && clientCommandsMatch) {
         const clientId = clientCommandsMatch[1]
         if (!clientId) {
