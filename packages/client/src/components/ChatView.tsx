@@ -103,22 +103,22 @@ export function ChatView({ sendMessage }: ChatViewProps) {
   return (
     <box flexDirection="column" flexGrow={1} width="100%">
       {/* Messages area */}
-      <box flexDirection="column" flexGrow={1} overflow="scroll" padding={1}>
-        {messages.length === 0 ? (
-          <box
-            flexDirection="column"
-            alignItems="center"
-            justifyContent="center"
-            flexGrow={1}
-            width="100%"
-          >
-            <text attributes={TextAttributes.DIM}>No messages yet</text>
-            <text attributes={TextAttributes.DIM}>
-              Type a message below to start the conversation
-            </text>
-          </box>
-        ) : (
-          messages.map((message) => (
+      {messages.length === 0 ? (
+        <box
+          flexDirection="column"
+          alignItems="center"
+          justifyContent="center"
+          flexGrow={1}
+          width="100%"
+        >
+          <text attributes={TextAttributes.DIM}>No messages yet</text>
+          <text attributes={TextAttributes.DIM}>
+            Type a message below to start the conversation
+          </text>
+        </box>
+      ) : (
+        <box flexDirection="column" flexGrow={1} overflow="scroll" padding={1}>
+          {messages.map((message) => (
             <box key={message.id} flexDirection="column" marginBottom={1}>
               {/* Message header */}
               <box>
@@ -141,18 +141,18 @@ export function ChatView({ sendMessage }: ChatViewProps) {
                 <text>{message.content}</text>
               </box>
             </box>
-          ))
-        )}
+          ))}
 
-        {/* Streaming indicator */}
-        {isStreaming && (
-          <box marginTop={1}>
-            <text fg="yellow" attributes={TextAttributes.DIM}>
-              Remy is thinking...
-            </text>
-          </box>
-        )}
-      </box>
+          {/* Streaming indicator */}
+          {isStreaming && (
+            <box marginTop={1}>
+              <text fg="yellow" attributes={TextAttributes.DIM}>
+                Remy is thinking...
+              </text>
+            </box>
+          )}
+        </box>
+      )}
 
       {/* Input area */}
       <box
