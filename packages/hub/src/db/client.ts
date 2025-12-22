@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { PGlite } from '@electric-sql/pglite'
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { PGlite } from "@electric-sql/pglite";
 
 /**
  * PGlite database client for Remy Hub
@@ -13,8 +13,8 @@ import { PGlite } from '@electric-sql/pglite'
  * - Scheduled task definitions
  */
 export class Database {
-  private db: PGlite | null = null
-  private initialized = false
+  private db: PGlite | null = null;
+  private initialized = false;
 
   /**
    * Create a database instance
@@ -27,19 +27,22 @@ export class Database {
    */
   async init(): Promise<void> {
     if (this.initialized) {
-      return
+      return;
     }
 
     // Initialize PGlite - undefined means truly in-memory (no persistence)
     // A path means persistent storage to that directory
-    this.db = new PGlite(this.dataDir)
+    this.db = new PGlite(this.dataDir);
 
     // Load and execute schema
-    const schemaPath = join(dirname(fileURLToPath(import.meta.url)), 'schema.sql')
-    const schema = readFileSync(schemaPath, 'utf-8')
+    const schemaPath = join(
+      dirname(fileURLToPath(import.meta.url)),
+      "schema.sql",
+    );
+    const schema = readFileSync(schemaPath, "utf-8");
 
-    await this.db.exec(schema)
-    this.initialized = true
+    await this.db.exec(schema);
+    this.initialized = true;
   }
 
   /**
@@ -48,23 +51,26 @@ export class Database {
    */
   get client(): PGlite {
     if (!this.db) {
-      throw new Error('Database not initialized. Call init() first.')
+      throw new Error("Database not initialized. Call init() first.");
     }
-    return this.db
+    return this.db;
   }
 
   /**
    * Execute a query with parameters
    */
-  async query<T = any>(sql: string, params?: any[]): Promise<{ rows: T[]; fields: any[] }> {
-    return this.client.query<T>(sql, params)
+  async query<T = any>(
+    sql: string,
+    params?: any[],
+  ): Promise<{ rows: T[]; fields: any[] }> {
+    return this.client.query<T>(sql, params);
   }
 
   /**
    * Execute a SQL statement without returning results
    */
   async exec(sql: string): Promise<void> {
-    await this.client.exec(sql)
+    await this.client.exec(sql);
   }
 
   /**
@@ -72,9 +78,9 @@ export class Database {
    */
   async close(): Promise<void> {
     if (this.db) {
-      await this.db.close()
-      this.db = null
-      this.initialized = false
+      await this.db.close();
+      this.db = null;
+      this.initialized = false;
     }
   }
 }
@@ -86,22 +92,30 @@ export class Database {
  *                  directory path. Pass undefined for true in-memory mode.
  */
 export async function createDatabase(dataDir?: string): Promise<Database> {
-  const db = new Database(dataDir)
-  await db.init()
-  return db
+  const db = new Database(dataDir);
+  await db.init();
+  return db;
 }
 
 /**
  * Singleton instance for simple usage
  */
-let defaultInstance: Database | null = null
+let defaultInstance: Database | null = null;
 
 /**
  * Get or create the default database instance
  */
 export async function getDatabase(dataDir?: string): Promise<Database> {
   if (!defaultInstance) {
-    defaultInstance = await createDatabase(dataDir)
+    defaultInstance = await createDatabase(dataDir);
   }
-  return defaultInstance
+  return defaultInstance;
+}
+
+/**
+ * Set the default database instance
+ * Use this to ensure all query functions use the same database instance
+ */
+export function setDatabase(db: Database): void {
+  defaultInstance = db;
 }

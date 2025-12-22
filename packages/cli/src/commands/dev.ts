@@ -13,136 +13,139 @@
  * - Shared logging
  */
 
-import { createServer } from '@remy/hub'
-import { createDatabase } from '@remy/hub/db'
-import { WorkerRuntime } from '@remy/worker'
-import { Command } from 'commander'
+import { createServer } from "@remy/hub";
+import { createDatabase, setDatabase } from "@remy/hub/db";
+import { WorkerRuntime } from "@remy/worker";
+import { Command } from "commander";
 
 interface DevOptions {
-  port?: string
-  hubUrl?: string
-  verbose?: boolean
+  port?: string;
+  hubUrl?: string;
+  verbose?: boolean;
 }
 
 /**
  * Start all components in development mode
  */
 async function startDev(options: DevOptions): Promise<void> {
-  const port = options.port ? parseInt(options.port, 10) : 3000
-  const hubUrl = options.hubUrl ?? `http://localhost:${port}`
-  const verbose = options.verbose ?? false
+  const port = options.port ? parseInt(options.port, 10) : 3000;
+  const hubUrl = options.hubUrl ?? `http://localhost:${port}`;
+  const verbose = options.verbose ?? false;
 
-  console.log('🚀 Starting Remy in development mode...\n')
+  console.log("🚀 Starting Remy in development mode...\n");
 
   // Track components for graceful shutdown
-  let hubServer: Awaited<ReturnType<typeof createServer>> | null = null
-  let workerRuntime: WorkerRuntime | null = null
-  let isShuttingDown = false
+  let hubServer: Awaited<ReturnType<typeof createServer>> | null = null;
+  let workerRuntime: WorkerRuntime | null = null;
+  let isShuttingDown = false;
 
   /**
    * Graceful shutdown handler
    */
   const shutdown = async (signal: string) => {
     if (isShuttingDown) {
-      console.log('⚠️  Forced shutdown...')
-      process.exit(1)
+      console.log("⚠️  Forced shutdown...");
+      process.exit(1);
     }
 
-    isShuttingDown = true
-    console.log(`\n📡 Received ${signal}, shutting down gracefully...`)
+    isShuttingDown = true;
+    console.log(`\n📡 Received ${signal}, shutting down gracefully...`);
 
     try {
       // Stop worker first (so it can finish active tool calls)
       if (workerRuntime) {
-        console.log('🔧 Stopping worker...')
-        await workerRuntime.stop()
-        console.log('✅ Worker stopped')
+        console.log("🔧 Stopping worker...");
+        await workerRuntime.stop();
+        console.log("✅ Worker stopped");
       }
 
       // Then stop hub
       if (hubServer) {
-        console.log('🏢 Stopping hub...')
-        await hubServer.stop()
-        console.log('✅ Hub stopped')
+        console.log("🏢 Stopping hub...");
+        await hubServer.stop();
+        console.log("✅ Hub stopped");
       }
 
-      console.log('👋 Goodbye!\n')
-      process.exit(0)
+      console.log("👋 Goodbye!\n");
+      process.exit(0);
     } catch (error) {
-      console.error('❌ Error during shutdown:', error)
-      process.exit(1)
+      console.error("❌ Error during shutdown:", error);
+      process.exit(1);
     }
-  }
+  };
 
   // Setup signal handlers
-  process.on('SIGINT', () => shutdown('SIGINT'))
-  process.on('SIGTERM', () => shutdown('SIGTERM'))
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
 
   try {
     // 1. Start Hub Server
-    console.log('🏢 Starting hub server...')
-    const db = await createDatabase() // In-memory for dev (default)
+    console.log("🏢 Starting hub server...");
+    const db = await createDatabase(); // In-memory for dev (default)
+    setDatabase(db); // Set as global instance for query functions
     hubServer = await createServer({
       db,
       port,
-      hostname: 'localhost',
+      hostname: "localhost",
       verbose,
-    })
-    console.log(`✅ Hub server running on http://localhost:${port}\n`)
+    });
+    console.log(`✅ Hub server running on http://localhost:${port}\n`);
 
     // 2. Start Worker Runtime with dev defaults
-    console.log('🔧 Starting worker...')
+    console.log("🔧 Starting worker...");
     // Set dev defaults via environment if not already set
     if (!process.env.REMY_WORKER_ID) {
-      process.env.REMY_WORKER_ID = 'dev-worker-1'
+      process.env.REMY_WORKER_ID = "dev-worker-1";
     }
     if (!process.env.REMY_WORKER_SECRET) {
-      process.env.REMY_WORKER_SECRET = 'dev-secret-change-in-production'
+      process.env.REMY_WORKER_SECRET = "dev-secret-change-in-production";
     }
     if (!process.env.REMY_HUB_URL) {
-      process.env.REMY_HUB_URL = hubUrl
+      process.env.REMY_HUB_URL = hubUrl;
     }
 
-    workerRuntime = new WorkerRuntime()
-    await workerRuntime.start()
-    console.log('✅ Worker started\n')
+    workerRuntime = new WorkerRuntime();
+    await workerRuntime.start();
+    console.log("✅ Worker started\n");
 
     // 3. TODO: Start Client TUI (Phase 5)
     // console.log('🖥️  Starting client TUI...')
     // const client = await startClient({ hubUrl })
     // console.log('✅ Client started\n')
 
-    console.log('━'.repeat(50))
-    console.log('✨ Remy is ready!')
-    console.log('━'.repeat(50))
-    console.log(`Hub:    http://localhost:${port}`)
-    console.log(`Worker: Connected (${workerRuntime.getStats().toolCount} tools)`)
-    console.log('━'.repeat(50))
-    console.log('\nPress Ctrl+C to stop\n')
+    console.log("━".repeat(50));
+    console.log("✨ Remy is ready!");
+    console.log("━".repeat(50));
+    console.log(`Hub:    http://localhost:${port}`);
+    console.log(
+      `Worker: Connected (${workerRuntime.getStats().toolCount} tools)`,
+    );
+    console.log("━".repeat(50));
+    console.log("\nPress Ctrl+C to stop\n");
 
     // Keep process alive
-    await new Promise(() => {}) // Never resolves
+    await new Promise(() => {}); // Never resolves
   } catch (error) {
-    console.error('❌ Failed to start dev mode:', error)
+    console.error("❌ Failed to start dev mode:", error);
 
     // Clean up on error
     if (workerRuntime) {
-      await workerRuntime.stop().catch(console.error)
+      await workerRuntime.stop().catch(console.error);
     }
     if (hubServer) {
-      await hubServer.stop().catch(console.error)
+      await hubServer.stop().catch(console.error);
     }
 
-    process.exit(1)
+    process.exit(1);
   }
 }
 
 /**
  * Dev command definition
  */
-export const devCommand = new Command('dev')
-  .description('Start hub, worker, and client in development mode')
-  .option('-p, --port <port>', 'Hub server port', '3000')
-  .option('--hub-url <url>', 'Hub URL for worker connection')
-  .option('-v, --verbose', 'Enable verbose logging', false)
-  .action(startDev)
+export const devCommand = new Command("dev")
+  .description("Start hub, worker, and client in development mode")
+  .option("-p, --port <port>", "Hub server port", "3000")
+  .option("--hub-url <url>", "Hub URL for worker connection")
+  .option("-v, --verbose", "Enable verbose logging", false)
+  .action(startDev);
