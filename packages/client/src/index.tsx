@@ -285,8 +285,8 @@ function App() {
           <WorkerStatus />
         </box>
 
-        {/* Main content */}
-        <box flexGrow={1} flexDirection="column">
+        {/* Main content - Chat area */}
+        <box flexGrow={1} flexDirection="column" borderStyle="single">
           <ChatView />
         </box>
       </box>
