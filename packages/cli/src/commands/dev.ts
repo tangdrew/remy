@@ -13,6 +13,8 @@
  * - Shared logging
  */
 
+import { existsSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { createServer } from "@remy/hub";
 import { createDatabase, setDatabase } from "@remy/hub/db";
 import { WorkerRuntime } from "@remy/worker";
@@ -22,6 +24,8 @@ interface DevOptions {
   port?: string;
   hubUrl?: string;
   verbose?: boolean;
+  dataDir?: string;
+  inMemory?: boolean;
 }
 
 /**
@@ -31,6 +35,12 @@ async function startDev(options: DevOptions): Promise<void> {
   const port = options.port ? parseInt(options.port, 10) : 3000;
   const hubUrl = options.hubUrl ?? `http://localhost:${port}`;
   const verbose = options.verbose ?? false;
+
+  // Determine data directory for persistent storage
+  const defaultDataDir = join(process.cwd(), ".data");
+  const dataDir = options.inMemory
+    ? undefined
+    : (options.dataDir ?? defaultDataDir);
 
   console.log("🚀 Starting Remy in development mode...\n");
 
@@ -81,7 +91,18 @@ async function startDev(options: DevOptions): Promise<void> {
   try {
     // 1. Start Hub Server
     console.log("🏢 Starting hub server...");
-    const db = await createDatabase(); // In-memory for dev (default)
+
+    // Create data directory if using persistent storage
+    if (dataDir) {
+      if (!existsSync(dataDir)) {
+        mkdirSync(dataDir, { recursive: true });
+      }
+      console.log(`📁 Using persistent database at ${dataDir}`);
+    } else {
+      console.log("💾 Using in-memory database (data will not persist)");
+    }
+
+    const db = await createDatabase(dataDir);
     setDatabase(db); // Set as global instance for query functions
     hubServer = await createServer({
       db,
@@ -148,4 +169,10 @@ export const devCommand = new Command("dev")
   .option("-p, --port <port>", "Hub server port", "3000")
   .option("--hub-url <url>", "Hub URL for worker connection")
   .option("-v, --verbose", "Enable verbose logging", false)
+  .option(
+    "--data-dir <path>",
+    "Directory for persistent database storage",
+    ".data",
+  )
+  .option("--in-memory", "Use in-memory database (no persistence)", false)
   .action(startDev);
