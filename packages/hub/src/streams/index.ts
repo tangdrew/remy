@@ -12,16 +12,16 @@
  * - unsubscribe() - clean up when connection closes
  */
 
-import type { ClientEvent, WorkerCommand } from '@remy/core/protocol'
+import type { ClientEvent, WorkerCommand } from "@remy/core/protocol";
 
 /**
  * SSE message format
  */
 interface SSEMessage {
-  id?: string
-  event?: string
-  data: string
-  retry?: number
+  id?: string;
+  event?: string;
+  data: string;
+  retry?: number;
 }
 
 /**
@@ -29,15 +29,19 @@ interface SSEMessage {
  */
 interface StreamSubscription {
   /** Entity type (worker or client) */
-  type: 'worker' | 'client'
+  type: "worker" | "client";
   /** Unique subscription ID */
-  id: string
+  id: string;
   /** SSE controller for sending messages */
-  controller: ReadableStreamDefaultController
+  controller: ReadableStreamDefaultController;
   /** Connection timestamp */
-  connectedAt: Date
+  connectedAt: Date;
   /** Last message timestamp */
-  lastMessageAt: Date
+  lastMessageAt: Date;
+  /** Whether the controller is closed */
+  closed: boolean;
+  /** Keepalive interval ID */
+  keepaliveInterval?: ReturnType<typeof setInterval>;
 }
 
 /**
@@ -50,8 +54,8 @@ interface StreamSubscription {
  * - SSE protocol details
  */
 export class StreamManager {
-  private subscriptions = new Map<string, StreamSubscription>()
-  private messageQueues = new Map<string, Array<WorkerCommand | ClientEvent>>()
+  private subscriptions = new Map<string, StreamSubscription>();
+  private messageQueues = new Map<string, Array<WorkerCommand | ClientEvent>>();
 
   /**
    * Subscribe to a stream (creates SSE connection)
@@ -60,11 +64,14 @@ export class StreamManager {
    * @param entityId - Worker ID or Client ID
    * @returns ReadableStream for SSE response
    */
-  subscribe(type: 'worker' | 'client', entityId: string): ReadableStream<Uint8Array> {
-    const subscriptionId = `${type}:${entityId}`
+  subscribe(
+    type: "worker" | "client",
+    entityId: string,
+  ): ReadableStream<Uint8Array> {
+    const subscriptionId = `${type}:${entityId}`;
 
     // Clean up any existing subscription
-    this.unsubscribe(type, entityId)
+    this.unsubscribe(type, entityId);
 
     // Create SSE stream
     const stream = new ReadableStream<Uint8Array>({
@@ -76,46 +83,53 @@ export class StreamManager {
           controller,
           connectedAt: new Date(),
           lastMessageAt: new Date(),
-        }
-        this.subscriptions.set(subscriptionId, subscription)
-
-        // Send connection confirmation
-        this.sendSSE(controller, {
-          event: 'connected',
-          data: JSON.stringify({ type, entityId, timestamp: new Date().toISOString() }),
-        })
-
-        // Send any queued messages
-        const queue = this.messageQueues.get(subscriptionId)
-        if (queue && queue.length > 0) {
-          for (const message of queue) {
-            this.sendSSE(controller, {
-              event: message.type,
-              data: JSON.stringify(message),
-            })
-          }
-          this.messageQueues.delete(subscriptionId)
-        }
+          closed: false,
+        };
 
         // Send periodic keepalive (every 30 seconds)
-        const keepaliveInterval = setInterval(() => {
-          if (this.subscriptions.has(subscriptionId)) {
-            this.sendSSE(controller, {
-              event: 'ping',
+        subscription.keepaliveInterval = setInterval(() => {
+          const sub = this.subscriptions.get(subscriptionId);
+          if (sub && !sub.closed) {
+            this.sendSSE(sub, {
+              event: "ping",
               data: JSON.stringify({ timestamp: new Date().toISOString() }),
-            })
+            });
           } else {
-            clearInterval(keepaliveInterval)
+            clearInterval(subscription.keepaliveInterval);
           }
-        }, 30000)
+        }, 30000);
+
+        this.subscriptions.set(subscriptionId, subscription);
+
+        // Send connection confirmation
+        this.sendSSE(subscription, {
+          event: "connected",
+          data: JSON.stringify({
+            type,
+            entityId,
+            timestamp: new Date().toISOString(),
+          }),
+        });
+
+        // Send any queued messages
+        const queue = this.messageQueues.get(subscriptionId);
+        if (queue && queue.length > 0) {
+          for (const message of queue) {
+            this.sendSSE(subscription, {
+              event: message.type,
+              data: JSON.stringify(message),
+            });
+          }
+          this.messageQueues.delete(subscriptionId);
+        }
       },
       cancel: () => {
         // Clean up when client disconnects
-        this.unsubscribe(type, entityId)
+        this.unsubscribe(type, entityId);
       },
-    })
+    });
 
-    return stream
+    return stream;
   }
 
   /**
@@ -127,35 +141,43 @@ export class StreamManager {
    * @returns true if delivered, false if queued
    */
   publish(
-    type: 'worker' | 'client',
+    type: "worker" | "client",
     entityId: string,
-    message: WorkerCommand | ClientEvent
+    message: WorkerCommand | ClientEvent,
   ): boolean {
-    const subscriptionId = `${type}:${entityId}`
-    const subscription = this.subscriptions.get(subscriptionId)
+    const subscriptionId = `${type}:${entityId}`;
+    const subscription = this.subscriptions.get(subscriptionId);
 
     if (!subscription) {
       // Queue message for when they connect
-      const queue = this.messageQueues.get(subscriptionId) ?? []
-      queue.push(message)
-      this.messageQueues.set(subscriptionId, queue)
+      const queue = this.messageQueues.get(subscriptionId) ?? [];
+      queue.push(message);
+      this.messageQueues.set(subscriptionId, queue);
 
       // Limit queue size to prevent memory issues
       if (queue.length > 100) {
-        queue.shift() // Remove oldest message
+        queue.shift(); // Remove oldest message
       }
 
-      return false
+      return false;
     }
 
     // Send message via SSE
-    this.sendSSE(subscription.controller, {
+    if (subscription.closed) {
+      // Connection was closed, queue instead
+      const queue = this.messageQueues.get(subscriptionId) ?? [];
+      queue.push(message);
+      this.messageQueues.set(subscriptionId, queue);
+      return false;
+    }
+
+    this.sendSSE(subscription, {
       event: message.type,
       data: JSON.stringify(message),
-    })
+    });
 
-    subscription.lastMessageAt = new Date()
-    return true
+    subscription.lastMessageAt = new Date();
+    return true;
   }
 
   /**
@@ -164,17 +186,25 @@ export class StreamManager {
    * @param type - 'worker' or 'client'
    * @param entityId - Worker ID or Client ID
    */
-  unsubscribe(type: 'worker' | 'client', entityId: string): void {
-    const subscriptionId = `${type}:${entityId}`
-    const subscription = this.subscriptions.get(subscriptionId)
+  unsubscribe(type: "worker" | "client", entityId: string): void {
+    const subscriptionId = `${type}:${entityId}`;
+    const subscription = this.subscriptions.get(subscriptionId);
 
     if (subscription) {
+      // Mark as closed first to prevent any further writes
+      subscription.closed = true;
+
+      // Clear keepalive interval
+      if (subscription.keepaliveInterval) {
+        clearInterval(subscription.keepaliveInterval);
+      }
+
       try {
-        subscription.controller.close()
+        subscription.controller.close();
       } catch {
         // Controller might already be closed
       }
-      this.subscriptions.delete(subscriptionId)
+      this.subscriptions.delete(subscriptionId);
     }
   }
 
@@ -182,54 +212,68 @@ export class StreamManager {
    * Get active subscription count
    */
   getSubscriptionCount(): number {
-    return this.subscriptions.size
+    return this.subscriptions.size;
   }
 
   /**
    * Get list of connected entities
    */
-  getConnectedEntities(): Array<{ type: 'worker' | 'client'; id: string; connectedAt: Date }> {
+  getConnectedEntities(): Array<{
+    type: "worker" | "client";
+    id: string;
+    connectedAt: Date;
+  }> {
     return Array.from(this.subscriptions.values()).map((sub) => {
-      const [type, id] = sub.id.split(':') as ['worker' | 'client', string]
-      return { type, id, connectedAt: sub.connectedAt }
-    })
+      const [type, id] = sub.id.split(":") as ["worker" | "client", string];
+      return { type, id, connectedAt: sub.connectedAt };
+    });
   }
 
   /**
    * Check if an entity is connected
    */
-  isConnected(type: 'worker' | 'client', entityId: string): boolean {
-    return this.subscriptions.has(`${type}:${entityId}`)
+  isConnected(type: "worker" | "client", entityId: string): boolean {
+    return this.subscriptions.has(`${type}:${entityId}`);
   }
 
   /**
-   * Send SSE formatted message to controller
+   * Send SSE formatted message to subscription
    * (Internal helper - complexity hidden from interface)
    */
-  private sendSSE(controller: ReadableStreamDefaultController, message: SSEMessage): void {
-    const encoder = new TextEncoder()
-    let sseData = ''
+  private sendSSE(subscription: StreamSubscription, message: SSEMessage): void {
+    // Don't attempt to write to closed controller
+    if (subscription.closed) {
+      return;
+    }
+
+    const encoder = new TextEncoder();
+    let sseData = "";
 
     if (message.id) {
-      sseData += `id: ${message.id}\n`
+      sseData += `id: ${message.id}\n`;
     }
 
     if (message.event) {
-      sseData += `event: ${message.event}\n`
+      sseData += `event: ${message.event}\n`;
     }
 
     if (message.retry) {
-      sseData += `retry: ${message.retry}\n`
+      sseData += `retry: ${message.retry}\n`;
     }
 
     // Split data by lines for SSE format
-    const lines = message.data.split('\n')
+    const lines = message.data.split("\n");
     for (const line of lines) {
-      sseData += `data: ${line}\n`
+      sseData += `data: ${line}\n`;
     }
 
-    sseData += '\n' // End of message
+    sseData += "\n"; // End of message
 
-    controller.enqueue(encoder.encode(sseData))
+    try {
+      subscription.controller.enqueue(encoder.encode(sseData));
+    } catch {
+      // Controller was closed externally (e.g., by Bun timeout)
+      subscription.closed = true;
+    }
   }
 }
