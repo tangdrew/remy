@@ -101,12 +101,21 @@ export function ChatView({ sendMessage }: ChatViewProps) {
   }
 
   return (
-    <box flexDirection="column" flexGrow={1}>
+    <box flexDirection="column" flexGrow={1} width="100%">
       {/* Messages area */}
       <box flexDirection="column" flexGrow={1} overflow="scroll" padding={1}>
         {messages.length === 0 ? (
-          <box alignItems="center" justifyContent="center" flexGrow={1}>
+          <box
+            flexDirection="column"
+            alignItems="center"
+            justifyContent="center"
+            flexGrow={1}
+            width="100%"
+          >
             <text attributes={TextAttributes.DIM}>No messages yet</text>
+            <text attributes={TextAttributes.DIM}>
+              Type a message below to start the conversation
+            </text>
           </box>
         ) : (
           messages.map((message) => (
@@ -150,7 +159,7 @@ export function ChatView({ sendMessage }: ChatViewProps) {
         borderStyle="single"
         borderColor={isFocused ? "blue" : "gray"}
         padding={1}
-        marginTop={1}
+        width="100%"
       >
         <text fg="cyan">&gt; </text>
         <input
@@ -159,6 +168,7 @@ export function ChatView({ sendMessage }: ChatViewProps) {
           focused={isFocused}
           onInput={handleInputChange}
           onSubmit={handleSubmit}
+          flexGrow={1}
         />
       </box>
 
