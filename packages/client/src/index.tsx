@@ -4,16 +4,19 @@
  * Terminal-based UI for interacting with Remy PACS hub
  */
 
-import { createCliRenderer } from "@opentui/core";
+import { createCliRenderer, TextAttributes } from "@opentui/core";
 import { createRoot, useKeyboard } from "@opentui/react";
 import { useCallback, useEffect, useState } from "react";
 import { ApprovalModal } from "./components/ApprovalModal";
 import { ChatView } from "./components/ChatView";
-import { ThreadList } from "./components/ThreadList";
+import {
+  ThreadList,
+  handleThreadListNavigation,
+} from "./components/ThreadList";
 import { WorkerStatus } from "./components/WorkerStatus";
 import { useConnection } from "./hooks/useConnection";
 import type { State } from "./store";
-import { getState, setFocusedPanel, subscribe } from "./store";
+import { clearError, getState, setFocusedPanel, subscribe } from "./store";
 
 /**
  * Get connection options from environment
@@ -39,7 +42,13 @@ function App() {
     return subscribe(() => setState(getState()));
   }, []);
 
-  const { pendingApprovals, focusedPanel } = state;
+  const {
+    pendingApprovals,
+    focusedPanel,
+    connectionState,
+    connectionError,
+    error,
+  } = state;
 
   /**
    * Global keyboard handler
@@ -53,6 +62,11 @@ function App() {
         process.exit(0);
       }
       return;
+    }
+
+    // Clear error on any key if error is showing
+    if (error) {
+      clearError();
     }
 
     if (key.name === "n" && !key.ctrl && !key.meta) {
@@ -112,7 +126,6 @@ function App() {
 
   /**
    * Handle keyboard events for ThreadList
-   * To be implemented by worker handling ThreadList
    */
   const handleThreadListKey = useCallback(
     (key: {
@@ -121,8 +134,7 @@ function App() {
       ctrl?: boolean;
       meta?: boolean;
     }) => {
-      // Placeholder for ThreadList keyboard handler
-      // Worker implementing ThreadList will add j/k navigation, Enter to select
+      handleThreadListNavigation(key);
     },
     [],
   );
@@ -162,7 +174,10 @@ function App() {
         type: "approval.resolve",
         approvalId,
         decision: "approved",
-      }).catch(console.error);
+      }).catch((error) => {
+        // Error already set by send(), just log for debugging
+        console.error("Failed to approve:", error);
+      });
     },
     [send],
   );
@@ -173,23 +188,65 @@ function App() {
         type: "approval.resolve",
         approvalId,
         decision: "denied",
-      }).catch(console.error);
+      }).catch((error) => {
+        // Error already set by send(), just log for debugging
+        console.error("Failed to deny:", error);
+      });
     },
     [send],
   );
 
   return (
-    <box flexDirection="row" width="100%" height="100%">
-      {/* Sidebar */}
-      <box width={35} borderStyle="single" flexDirection="column">
-        <ThreadList />
-        <WorkerStatus />
+    <box flexDirection="column" width="100%" height="100%">
+      {/* Connection status bar */}
+      {(connectionState === "connecting" ||
+        connectionState === "reconnecting" ||
+        connectionError) && (
+        <box padding={1}>
+          {connectionState === "connecting" && (
+            <text fg="yellow" attributes={TextAttributes.BOLD}>
+              ⚡ Connecting to hub...
+            </text>
+          )}
+          {connectionState === "reconnecting" && (
+            <text fg="yellow" attributes={TextAttributes.BOLD}>
+              ⚡ {connectionError || "Reconnecting..."}
+            </text>
+          )}
+          {connectionError && connectionState === "connected" && (
+            <text fg="red" attributes={TextAttributes.BOLD}>
+              ⚠ {connectionError}
+            </text>
+          )}
+        </box>
+      )}
+
+      {/* Main content area */}
+      <box flexDirection="row" flexGrow={1}>
+        {/* Sidebar */}
+        <box width={35} borderStyle="single" flexDirection="column">
+          <ThreadList />
+          <WorkerStatus />
+        </box>
+
+        {/* Main content */}
+        <box flexGrow={1} flexDirection="column">
+          <ChatView />
+        </box>
       </box>
 
-      {/* Main content */}
-      <box flexGrow={1} flexDirection="column">
-        <ChatView />
-      </box>
+      {/* Error banner at bottom */}
+      {error && (
+        <box padding={1}>
+          <text fg="red" attributes={TextAttributes.BOLD}>
+            ✖ Error: {error}
+          </text>
+          <text attributes={TextAttributes.DIM}>
+            {" "}
+            (Press any key to dismiss)
+          </text>
+        </box>
+      )}
 
       {/* Approval modal overlay */}
       {pendingApprovals.length > 0 && (
