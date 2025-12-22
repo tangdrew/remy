@@ -8,6 +8,10 @@
  */
 
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import {
+  ListToolsRequestSchema,
+  CallToolRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js";
 import type { Database } from "../db/client.js";
 import type { StreamManager } from "../streams/index.js";
 import type { ApprovalManager } from "../approval/manager.js";
@@ -55,7 +59,7 @@ export async function createRemyMcpServer(
    * Returns all available tools from online workers.
    * Tools are dynamically queried from the worker registry.
    */
-  server.setRequestHandler("tools/list", async (_request) => {
+  server.setRequestHandler(ListToolsRequestSchema, async (_request) => {
     const tools = await getAvailableTools(config.db);
 
     return {
@@ -73,7 +77,7 @@ export async function createRemyMcpServer(
    * Routes tool calls to appropriate workers via StreamManager.
    * Handles approval flow for destructive operations.
    */
-  server.setRequestHandler("tools/call", async (request) => {
+  server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params;
 
     // Parse tool name: remy:workerId:toolName
