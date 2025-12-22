@@ -7,6 +7,7 @@
 import { TextAttributes } from "@opentui/core";
 import { useCallback, useEffect, useState } from "react";
 import { getState, type State, selectThread, subscribe } from "../store";
+import { useThreads } from "../hooks/useLiveStore";
 
 // Module-level state for keyboard navigation
 // This allows the parent's global keyboard handler to control navigation
@@ -114,12 +115,16 @@ export function ThreadList({
   const [filterText, setFilterText] = useState("");
   const [isFiltering, setIsFiltering] = useState(false);
 
-  // Subscribe to store changes
+  // Subscribe to store changes for UI state only
   useEffect(() => {
     return subscribe(() => setState(getState()));
   }, []);
 
-  const { threads, currentThreadId, focusedPanel } = state;
+  const { currentThreadId, focusedPanel } = state;
+
+  // Get threads from LiveStore (reactive)
+  const threads = useThreads();
+
   const isFocused = focusedPanel === "threads";
 
   // Filter threads based on filterText

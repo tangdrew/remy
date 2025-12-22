@@ -5,19 +5,14 @@
  */
 
 import type { ClientCommand, ClientEvent } from "@remy/core/protocol";
-import type { Thread } from "@remy/core";
 import { EventSource as EventSourcePolyfill } from "eventsource";
 import { useCallback, useEffect, useRef } from "react";
 import {
-  addApproval,
-  addMessage,
   setConnectionError,
   setConnectionState,
   setError,
   setStreaming,
-  setThreads,
-  setWorkers,
-  upsertThread,
+  setFocusedPanel,
 } from "../store";
 
 // Use polyfill for Node/Bun environments
@@ -46,14 +41,12 @@ export function useConnection(options: ConnectionOptions) {
 
   /**
    * Handle incoming event from hub
+   * Note: LiveStore automatically syncs data changes from the database.
+   * We only need to handle UI state changes here.
    */
   const handleEvent = useCallback((event: ClientEvent) => {
     console.log("[DEBUG] Received event from hub:", event.type);
     switch (event.type) {
-      case "message":
-        addMessage(event.message);
-        break;
-
       case "tool.calling":
         setStreaming(true);
         break;
@@ -63,20 +56,18 @@ export function useConnection(options: ConnectionOptions) {
         break;
 
       case "approval.requested":
-        addApproval(event.approval);
-        break;
-
-      case "thread.created":
-        console.log("[DEBUG] Adding thread to store:", event.thread);
-        upsertThread(event.thread);
+        // Switch focus to approval panel when approval is requested
+        setFocusedPanel("approval");
         break;
 
       case "thread.completed":
         setStreaming(false);
         break;
 
+      case "message":
+      case "thread.created":
       case "worker.status":
-        setWorkers(event.workers);
+        // LiveStore handles data automatically, no action needed
         break;
     }
   }, []);
@@ -97,30 +88,11 @@ export function useConnection(options: ConnectionOptions) {
     const eventSource = new EventSourceImpl(url.toString()) as EventSource;
     eventSourceRef.current = eventSource;
 
-    eventSource.onopen = async () => {
+    eventSource.onopen = () => {
       setConnectionState("connected");
       setConnectionError(null);
       reconnectAttempts.current = 0;
-
-      // Fetch initial threads when connected
-      try {
-        const url = `${options.hubUrl}/clients/${options.clientId}/threads`;
-        const response = await fetch(url, {
-          headers: {
-            Authorization: `Bearer ${options.clientSecret}`,
-          },
-        });
-
-        if (response.ok) {
-          const data = (await response.json()) as { threads: Thread[] };
-          setThreads(data.threads);
-        } else {
-          console.error("Failed to fetch threads:", response.statusText);
-        }
-      } catch (error) {
-        console.error("Error fetching threads:", error);
-        // Don't set connection error - this is not critical
-      }
+      // LiveStore automatically syncs data from the database, no need to fetch
     };
 
     // Generic message handler for events without a specific type

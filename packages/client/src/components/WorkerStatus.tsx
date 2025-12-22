@@ -8,6 +8,7 @@ import { TextAttributes } from "@opentui/core";
 import type { Worker } from "@remy/core";
 import { useEffect, useState } from "react";
 import { getState, type State, subscribe } from "../store";
+import { useWorkers } from "../hooks/useLiveStore";
 
 /**
  * Get status color
@@ -55,12 +56,15 @@ export function WorkerStatus() {
   const [state, setState] = useState<State>(getState());
   const [isExpanded, setIsExpanded] = useState(false);
 
-  // Subscribe to store changes
+  // Subscribe to store changes for UI state only
   useEffect(() => {
     return subscribe(() => setState(getState()));
   }, []);
 
-  const { workers, connectionState } = state;
+  const { connectionState } = state;
+
+  // Get workers from LiveStore (reactive)
+  const workers = useWorkers();
 
   const onlineWorkers = workers.filter((w) => w.status === "online");
   const totalTools = onlineWorkers.reduce((sum, w) => sum + getToolCount(w), 0);

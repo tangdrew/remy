@@ -7,6 +7,7 @@
 import { TextAttributes } from "@opentui/core";
 import { useEffect, useState } from "react";
 import { getState, setInputValue, type State, subscribe } from "../store";
+import { useMessages } from "../hooks/useLiveStore";
 
 // Module-level state for keyboard handling
 // This allows the parent's global keyboard handler to control chat input
@@ -77,27 +78,18 @@ function formatTime(date: Date | string): string {
 export function ChatView({ sendMessage }: ChatViewProps) {
   const [state, setState] = useState<State>(getState());
 
-  // Subscribe to store changes
+  // Subscribe to store changes for UI state only
   useEffect(() => {
-    console.log("[ChatView] Subscribing to store changes");
     return subscribe(() => {
-      const newState = getState();
-      console.log(
-        "[ChatView] Store changed, messages count:",
-        newState.messages.length,
-      );
-      setState(newState);
+      setState(getState());
     });
   }, []);
 
-  const {
-    messages,
-    currentThreadId,
-    isStreaming,
-    isLoadingMessages,
-    inputValue,
-    focusedPanel,
-  } = state;
+  const { currentThreadId, isStreaming, inputValue, focusedPanel } = state;
+
+  // Get messages from LiveStore (reactive)
+  const messages = useMessages(currentThreadId);
+
   const isFocused = focusedPanel === "chat";
 
   // Register callback for parent's keyboard handler
@@ -198,15 +190,6 @@ export function ChatView({ sendMessage }: ChatViewProps) {
               </box>
             </box>
           ))}
-
-          {/* Loading messages indicator */}
-          {isLoadingMessages && (
-            <box marginTop={1}>
-              <text fg="yellow" attributes={TextAttributes.DIM}>
-                Loading messages...
-              </text>
-            </box>
-          )}
 
           {/* Streaming indicator */}
           {isStreaming && (
