@@ -4,23 +4,27 @@
  * Displays messages and input for the current thread
  */
 
-import { TextAttributes } from '@opentui/core'
-import { useEffect, useState } from 'react'
-import { getState, type State, subscribe } from '../store'
+import { TextAttributes } from "@opentui/core";
+import { useEffect, useState } from "react";
+import { getState, setInputValue, type State, subscribe } from "../store";
+
+export interface ChatViewProps {
+  sendMessage?: (content: string) => void;
+}
 
 /**
  * Format role for display
  */
 function getRolePrefix(role: string): string {
   switch (role) {
-    case 'user':
-      return 'You'
-    case 'assistant':
-      return 'Remy'
-    case 'system':
-      return 'System'
+    case "user":
+      return "You";
+    case "assistant":
+      return "Remy";
+    case "system":
+      return "System";
     default:
-      return role
+      return role;
   }
 }
 
@@ -29,36 +33,71 @@ function getRolePrefix(role: string): string {
  */
 function getRoleFg(role: string): string | undefined {
   switch (role) {
-    case 'user':
-      return 'cyan'
-    case 'assistant':
-      return 'green'
-    case 'system':
-      return 'yellow'
+    case "user":
+      return "cyan";
+    case "assistant":
+      return "green";
+    case "system":
+      return "yellow";
     default:
-      return undefined
+      return undefined;
   }
 }
 
-export function ChatView() {
-  const [state, setState] = useState<State>(getState())
+export function ChatView({ sendMessage }: ChatViewProps) {
+  const [state, setState] = useState<State>(getState());
 
   // Subscribe to store changes
   useEffect(() => {
-    return subscribe(() => setState(getState()))
-  }, [])
+    return subscribe(() => setState(getState()));
+  }, []);
 
-  const { messages, currentThreadId, isStreaming, inputValue, focusedPanel } = state
-  const isFocused = focusedPanel === 'chat'
+  const { messages, currentThreadId, isStreaming, inputValue, focusedPanel } =
+    state;
+  const isFocused = focusedPanel === "chat";
+
+  /**
+   * Handle input value changes
+   */
+  const handleInputChange = (value: string) => {
+    setInputValue(value);
+  };
+
+  /**
+   * Handle Enter key - send message
+   */
+  const handleSubmit = (value: string) => {
+    // Prevent sending empty messages
+    if (!value.trim()) {
+      return;
+    }
+
+    // Send message if handler provided
+    if (sendMessage) {
+      sendMessage(value);
+    }
+
+    // Clear input after sending
+    setInputValue("");
+  };
 
   // No thread selected
   if (!currentThreadId) {
     return (
-      <box flexDirection="column" flexGrow={1} alignItems="center" justifyContent="center">
-        <text attributes={TextAttributes.DIM}>Select a thread to view messages</text>
-        <text attributes={TextAttributes.DIM}>or press 'n' to start a new conversation</text>
+      <box
+        flexDirection="column"
+        flexGrow={1}
+        alignItems="center"
+        justifyContent="center"
+      >
+        <text attributes={TextAttributes.DIM}>
+          Select a thread to view messages
+        </text>
+        <text attributes={TextAttributes.DIM}>
+          or press 'n' to start a new conversation
+        </text>
       </box>
-    )
+    );
   }
 
   return (
@@ -74,14 +113,17 @@ export function ChatView() {
             <box key={message.id} flexDirection="column" marginBottom={1}>
               {/* Message header */}
               <box>
-                <text fg={getRoleFg(message.role)} attributes={TextAttributes.BOLD}>
+                <text
+                  fg={getRoleFg(message.role)}
+                  attributes={TextAttributes.BOLD}
+                >
                   {getRolePrefix(message.role)}
                 </text>
                 <text attributes={TextAttributes.DIM}>
-                  {' '}
+                  {" "}
                   {message.createdAt.toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
+                    hour: "2-digit",
+                    minute: "2-digit",
                   })}
                 </text>
               </box>
@@ -104,17 +146,30 @@ export function ChatView() {
       </box>
 
       {/* Input area */}
-      <box borderStyle="single" borderColor={isFocused ? 'blue' : 'gray'} padding={1} marginTop={1}>
+      <box
+        borderStyle="single"
+        borderColor={isFocused ? "blue" : "gray"}
+        padding={1}
+        marginTop={1}
+      >
         <text fg="cyan">&gt; </text>
-        <text>{inputValue || (isFocused ? '_' : '')}</text>
+        <input
+          value={inputValue}
+          placeholder="Type your message..."
+          focused={isFocused}
+          onInput={handleInputChange}
+          onSubmit={handleSubmit}
+        />
       </box>
 
       {/* Help text */}
       {isFocused && (
         <box padding={1}>
-          <text attributes={TextAttributes.DIM}>Enter: send | Tab: switch panel | Esc: cancel</text>
+          <text attributes={TextAttributes.DIM}>
+            Enter: send | Tab: switch panel | Esc: cancel
+          </text>
         </box>
       )}
     </box>
-  )
+  );
 }
