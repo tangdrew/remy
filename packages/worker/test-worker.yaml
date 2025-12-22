@@ -1,0 +1,15 @@
+hubUrl: "http://test.example.com:4567"
+workerId: "wk_yaml_test"
+workerSecret: "yaml_secret_456"
+
+plugins:
+  - package: "@remy/tool-fs"
+    enabled: true
+    config:
+      rootPath: "/Users/andrew"
+      allowWrite: true
+  
+  - path: "./my-custom-tools"
+    enabled: false
+    config:
+      someOption: "value"

@@ -1,0 +1,16 @@
+{
+  "name": "@remy/tool-fs",
+  "version": "0.1.0",
+  "module": "src/index.ts",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "@remy/core": "workspace:*"
+  }
+}

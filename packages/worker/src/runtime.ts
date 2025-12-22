@@ -1,0 +1,443 @@
+/**
+ * Worker Runtime - Orchestrates worker lifecycle and operations
+ *
+ * The runtime:
+ * 1. Loads configuration (YAML + env vars)
+ * 2. Loads and registers plugins
+ * 3. Connects to hub via SSE
+ * 4. Registers worker capabilities with hub
+ * 5. Handles commands (tool.call, tool.cancel)
+ * 6. Sends periodic heartbeats (every 30s)
+ * 7. Handles graceful shutdown (SIGINT/SIGTERM)
+ */
+
+import { loadConfig, type WorkerConfig } from './config'
+import { loadPlugins } from './plugins/loader'
+import { PluginRegistry } from './plugins/registry'
+import { HubConnection } from './stream/connection'
+import type { WorkerCommand, WorkerEvent } from '@remy/core/protocol'
+import { isToolCallCommand, isToolCancelCommand } from '@remy/core/protocol'
+
+/**
+ * Active tool call tracking
+ */
+interface ActiveToolCall {
+  callId: string
+  tool: string
+  controller: AbortController
+  promise: Promise<void>
+}
+
+/**
+ * Runtime state
+ */
+type RuntimeState = 'stopped' | 'starting' | 'running' | 'stopping'
+
+/**
+ * Worker runtime that orchestrates all components
+ *
+ * Design: Deep module with simple interface
+ * - Simple: start(), stop()
+ * - Deep: handles config, plugins, connection, commands, heartbeats, shutdown
+ */
+export class WorkerRuntime {
+  private state: RuntimeState = 'stopped'
+  private config: WorkerConfig | null = null
+  private registry: PluginRegistry | null = null
+  private connection: HubConnection | null = null
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null
+  private activeToolCalls = new Map<string, ActiveToolCall>()
+  private shutdownHandlers: (() => void)[] = []
+
+  /**
+   * Start the worker runtime
+   *
+   * This orchestrates the entire startup sequence:
+   * 1. Load config
+   * 2. Load plugins
+   * 3. Connect to hub
+   * 4. Register with hub
+   * 5. Start heartbeats
+   * 6. Setup shutdown handlers
+   *
+   * @throws {Error} If startup fails at any stage
+   */
+  async start(): Promise<void> {
+    if (this.state !== 'stopped') {
+      throw new Error(`Cannot start from state: ${this.state}`)
+    }
+
+    this.state = 'starting'
+
+    try {
+      // 1. Load configuration
+      console.log('[Runtime] Loading configuration...')
+      this.config = loadConfig()
+      console.log(`[Runtime] Loaded config for worker: ${this.config.workerId}`)
+
+      // 2. Load and register plugins
+      console.log(`[Runtime] Loading ${this.config.plugins.length} plugin(s)...`)
+      const plugins = await loadPlugins(this.config.plugins)
+
+      this.registry = new PluginRegistry()
+      for (const plugin of plugins) {
+        this.registry.register(plugin)
+      }
+
+      console.log(
+        `[Runtime] Registered ${this.registry.size} plugin(s) with ${this.registry.toolCount} tool(s)`
+      )
+
+      // 3. Connect to hub
+      console.log(`[Runtime] Connecting to hub: ${this.config.hubUrl}`)
+      this.connection = new HubConnection({
+        hubUrl: this.config.hubUrl,
+        workerId: this.config.workerId,
+        workerSecret: this.config.workerSecret,
+        onCommand: this.handleCommand.bind(this),
+        onError: this.handleConnectionError.bind(this),
+      })
+
+      await this.connection.connect()
+      console.log('[Runtime] Connected to hub')
+
+      // 4. Register worker capabilities
+      console.log('[Runtime] Registering worker with hub...')
+      await this.sendRegistration()
+      console.log('[Runtime] Worker registered successfully')
+
+      // 5. Start heartbeat timer (every 30 seconds)
+      this.heartbeatTimer = setInterval(() => {
+        this.sendHeartbeat().catch((error) => {
+          console.error('[Runtime] Failed to send heartbeat:', error)
+        })
+      }, 30_000)
+
+      // 6. Setup graceful shutdown
+      this.setupShutdownHandlers()
+
+      this.state = 'running'
+      console.log('[Runtime] Worker runtime started successfully')
+    } catch (error) {
+      this.state = 'stopped'
+
+      // Clean up any partial initialization
+      await this.cleanup()
+
+      throw error
+    }
+  }
+
+  /**
+   * Stop the worker runtime
+   *
+   * Gracefully shuts down:
+   * 1. Stop accepting new commands
+   * 2. Wait for active tool calls to complete
+   * 3. Stop heartbeats
+   * 4. Disconnect from hub
+   * 5. Destroy plugins
+   */
+  async stop(): Promise<void> {
+    if (this.state !== 'running') {
+      console.warn(`[Runtime] Cannot stop from state: ${this.state}`)
+      return
+    }
+
+    console.log('[Runtime] Stopping worker runtime...')
+    this.state = 'stopping'
+
+    try {
+      // 1. Wait for active tool calls to complete (with timeout)
+      if (this.activeToolCalls.size > 0) {
+        console.log(`[Runtime] Waiting for ${this.activeToolCalls.size} active tool call(s)...`)
+
+        const timeout = new Promise((resolve) => setTimeout(resolve, 10_000))
+        const activePromises = Array.from(this.activeToolCalls.values()).map((call) => call.promise)
+
+        await Promise.race([Promise.all(activePromises), timeout])
+
+        if (this.activeToolCalls.size > 0) {
+          console.warn(
+            `[Runtime] Timed out waiting for ${this.activeToolCalls.size} tool call(s), cancelling...`
+          )
+          // Cancel remaining calls
+          for (const call of this.activeToolCalls.values()) {
+            call.controller.abort()
+          }
+        }
+      }
+
+      // 2. Clean up resources
+      await this.cleanup()
+
+      this.state = 'stopped'
+      console.log('[Runtime] Worker runtime stopped')
+    } catch (error) {
+      console.error('[Runtime] Error during shutdown:', error)
+      this.state = 'stopped'
+      throw error
+    }
+  }
+
+  /**
+   * Get current runtime state
+   */
+  getState(): RuntimeState {
+    return this.state
+  }
+
+  /**
+   * Get runtime statistics
+   */
+  getStats() {
+    return {
+      state: this.state,
+      workerId: this.config?.workerId ?? null,
+      connected: this.connection?.isConnected ?? false,
+      pluginCount: this.registry?.size ?? 0,
+      toolCount: this.registry?.toolCount ?? 0,
+      activeToolCalls: this.activeToolCalls.size,
+    }
+  }
+
+  /**
+   * Send registration event to hub
+   */
+  private async sendRegistration(): Promise<void> {
+    if (!this.connection || !this.config || !this.registry) {
+      throw new Error('Cannot register: not fully initialized')
+    }
+
+    const event: WorkerEvent = {
+      type: 'register',
+      workerId: this.config.workerId,
+      tools: this.registry.getAllTools(),
+      capabilities: [], // TODO: Add platform capabilities
+    }
+
+    await this.connection.send(event)
+  }
+
+  /**
+   * Send heartbeat event to hub
+   */
+  private async sendHeartbeat(): Promise<void> {
+    if (!this.connection || this.state !== 'running') {
+      return
+    }
+
+    const event: WorkerEvent = {
+      type: 'heartbeat',
+      timestamp: new Date().toISOString(),
+    }
+
+    await this.connection.send(event)
+  }
+
+  /**
+   * Handle incoming command from hub
+   */
+  private handleCommand(command: WorkerCommand): void {
+    if (this.state !== 'running') {
+      console.warn(`[Runtime] Ignoring command in state: ${this.state}`)
+      return
+    }
+
+    if (isToolCallCommand(command)) {
+      this.handleToolCall(command)
+    } else if (isToolCancelCommand(command)) {
+      this.handleToolCancel(command)
+    } else {
+      console.warn('[Runtime] Unknown command type:', (command as any).type)
+    }
+  }
+
+  /**
+   * Handle tool.call command
+   */
+  private handleToolCall(command: {
+    type: 'tool.call'
+    callId: string
+    tool: string
+    arguments: unknown
+  }): void {
+    const { callId, tool, arguments: args } = command
+
+    // Create abort controller for cancellation support
+    const controller = new AbortController()
+
+    // Execute tool call asynchronously
+    const promise = this.executeToolCall(callId, tool, args, controller.signal)
+
+    // Track active call
+    this.activeToolCalls.set(callId, {
+      callId,
+      tool,
+      controller,
+      promise,
+    })
+
+    // Clean up when done
+    promise.finally(() => {
+      this.activeToolCalls.delete(callId)
+    })
+  }
+
+  /**
+   * Handle tool.cancel command
+   */
+  private handleToolCancel(command: { type: 'tool.cancel'; callId: string }): void {
+    const { callId } = command
+    const activeCall = this.activeToolCalls.get(callId)
+
+    if (activeCall) {
+      console.log(`[Runtime] Cancelling tool call: ${callId}`)
+      activeCall.controller.abort()
+    } else {
+      console.warn(`[Runtime] Cannot cancel unknown tool call: ${callId}`)
+    }
+  }
+
+  /**
+   * Execute a tool call and send result
+   */
+  private async executeToolCall(
+    callId: string,
+    tool: string,
+    args: unknown,
+    signal: AbortSignal
+  ): Promise<void> {
+    if (!this.registry || !this.connection) {
+      throw new Error('Cannot execute tool: not fully initialized')
+    }
+
+    try {
+      console.log(`[Runtime] Executing tool call ${callId}: ${tool}`)
+
+      // Check if already cancelled
+      if (signal.aborted) {
+        throw new Error('Tool call cancelled before execution')
+      }
+
+      // Execute tool via registry
+      const result = await this.registry.execute(tool, args)
+
+      // Check if cancelled during execution
+      if (signal.aborted) {
+        throw new Error('Tool call cancelled during execution')
+      }
+
+      // Send success result
+      const event: WorkerEvent = {
+        type: 'tool.result',
+        callId,
+        result,
+      }
+
+      await this.connection.send(event)
+      console.log(`[Runtime] Tool call ${callId} completed successfully`)
+    } catch (error) {
+      // Send error result
+      const event: WorkerEvent = {
+        type: 'tool.result',
+        callId,
+        error: {
+          message: error instanceof Error ? error.message : String(error),
+          code: 'EXECUTION_ERROR',
+        },
+      }
+
+      await this.connection.send(event)
+      console.error(`[Runtime] Tool call ${callId} failed:`, error)
+    }
+  }
+
+  /**
+   * Handle connection errors
+   */
+  private handleConnectionError(error: Error): void {
+    console.error('[Runtime] Connection error:', error.message)
+  }
+
+  /**
+   * Setup signal handlers for graceful shutdown
+   */
+  private setupShutdownHandlers(): void {
+    const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM']
+
+    for (const signal of signals) {
+      const handler = () => {
+        console.log(`\n[Runtime] Received ${signal}, shutting down gracefully...`)
+        this.stop()
+          .then(() => {
+            process.exit(0)
+          })
+          .catch((error) => {
+            console.error('[Runtime] Shutdown error:', error)
+            process.exit(1)
+          })
+      }
+
+      process.on(signal, handler)
+      this.shutdownHandlers.push(() => process.off(signal, handler))
+    }
+  }
+
+  /**
+   * Clean up resources
+   */
+  private async cleanup(): Promise<void> {
+    // Stop heartbeats
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer)
+      this.heartbeatTimer = null
+    }
+
+    // Remove signal handlers
+    for (const handler of this.shutdownHandlers) {
+      handler()
+    }
+    this.shutdownHandlers = []
+
+    // Disconnect from hub
+    if (this.connection) {
+      await this.connection.disconnect()
+      this.connection = null
+    }
+
+    // Destroy plugins
+    if (this.registry) {
+      await this.registry.destroy()
+      this.registry = null
+    }
+
+    this.config = null
+    this.activeToolCalls.clear()
+  }
+}
+
+/**
+ * Helper function to start a worker with default configuration
+ *
+ * This is the recommended way to start a worker from a CLI or script.
+ * It creates a runtime, starts it, and handles errors.
+ *
+ * @example
+ * ```typescript
+ * import { startWorker } from '@remy/worker'
+ *
+ * await startWorker()
+ * ```
+ */
+export async function startWorker(): Promise<WorkerRuntime> {
+  const runtime = new WorkerRuntime()
+
+  try {
+    await runtime.start()
+    return runtime
+  } catch (error) {
+    console.error('Failed to start worker:', error)
+    throw error
+  }
+}
