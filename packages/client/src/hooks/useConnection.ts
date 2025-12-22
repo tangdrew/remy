@@ -123,8 +123,10 @@ export function useConnection(options: ConnectionOptions) {
       }
     };
 
+    // Generic message handler for events without a specific type
     eventSource.onmessage = (event) => {
       try {
+        console.log("[DEBUG] SSE onmessage (generic):", event.data);
         const data = JSON.parse(event.data) as ClientEvent;
         handleEvent(data);
       } catch (error) {
@@ -133,6 +135,32 @@ export function useConnection(options: ConnectionOptions) {
         setConnectionError(`Parse error: ${errorMessage}`);
       }
     };
+
+    // Listen for specific named events
+    // The hub sends events with `event: <type>` which requires addEventListener
+    const eventTypes = [
+      "connected",
+      "ping",
+      "message",
+      "tool.calling",
+      "tool.result",
+      "approval.requested",
+      "thread.created",
+      "thread.completed",
+      "worker.status",
+    ];
+
+    for (const eventType of eventTypes) {
+      eventSource.addEventListener(eventType, ((event: MessageEvent) => {
+        try {
+          console.log(`[DEBUG] SSE event '${eventType}':`, event.data);
+          const data = JSON.parse(event.data) as ClientEvent;
+          handleEvent(data);
+        } catch (error) {
+          console.error(`[DEBUG] Error parsing ${eventType} event:`, error);
+        }
+      }) as EventListener);
+    }
 
     eventSource.onerror = () => {
       eventSource.close();
