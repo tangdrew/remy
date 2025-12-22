@@ -4,125 +4,150 @@
 
 import type { Approval, ApprovalStatus, CreateApprovalInput, UpdateApprovalInput } from '@remy/core'
 import { generateApprovalId } from '@remy/core'
-import { getDatabase } from '../db/client'
-
-/**
- * Database row type for approvals (snake_case from SQL)
- */
-interface ApprovalRow {
-  id: string
-  thread_id: string
-  call_id: string
-  tool: string
-  arguments: unknown
-  summary: string | null
-  status: ApprovalStatus
-  decided_by: string | null
-  decided_at: string | null
-  expires_at: string | null
-  created_at: string
-}
-
-/**
- * Convert database row to Approval type
- */
-function rowToApproval(row: ApprovalRow): Approval {
-  return {
-    id: row.id,
-    threadId: row.thread_id,
-    callId: row.call_id,
-    tool: row.tool,
-    arguments: row.arguments,
-    summary: row.summary,
-    status: row.status,
-    decidedBy: row.decided_by,
-    decidedAt: row.decided_at ? new Date(row.decided_at) : null,
-    expiresAt: row.expires_at ? new Date(row.expires_at) : null,
-    createdAt: new Date(row.created_at),
-  }
-}
+import { events, getStore, tables } from '../db/client'
 
 /**
  * Create a new approval
  */
 export async function createApproval(input: CreateApprovalInput): Promise<Approval> {
-  const db = await getDatabase()
+  const store = await getStore()
   const id = input.id || generateApprovalId()
+  const now = new Date().toISOString()
 
-  const result = await db.query<ApprovalRow>(
-    `INSERT INTO approvals (id, thread_id, call_id, tool, arguments, summary, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
-     RETURNING *`,
-    [
+  await store.commit(
+    events.approvalCreated({
       id,
-      input.threadId,
-      input.callId,
-      input.tool,
-      JSON.stringify(input.arguments),
-      input.summary || null,
-      input.expiresAt ? input.expiresAt.toISOString() : null,
-    ]
+      thread_id: input.threadId,
+      call_id: input.callId,
+      tool: input.tool,
+      arguments: JSON.stringify(input.arguments),
+      summary: input.summary || undefined,
+      status: 'pending',
+      decided_by: undefined,
+      decided_at: undefined,
+      expires_at: input.expiresAt ? input.expiresAt.toISOString() : undefined,
+      created_at: now,
+    })
   )
 
-  if (result.rows.length === 0) {
+  // Query back the created approval
+  const result = await store.query(tables.approvals.where({ id }).first())
+
+  if (!result) {
     throw new Error('Failed to create approval')
   }
 
-  return rowToApproval(result.rows[0]!)
+  return {
+    id: result.id,
+    threadId: result.thread_id,
+    callId: result.call_id,
+    tool: result.tool,
+    arguments: result.arguments,
+    summary: result.summary,
+    status: result.status as ApprovalStatus,
+    decidedBy: result.decided_by,
+    decidedAt: result.decided_at ? new Date(result.decided_at) : null,
+    expiresAt: result.expires_at ? new Date(result.expires_at) : null,
+    createdAt: new Date(result.created_at),
+  }
 }
 
 /**
  * Get an approval by ID
  */
 export async function getApproval(id: string): Promise<Approval | null> {
-  const db = await getDatabase()
+  const store = await getStore()
+  const result = await store.query(tables.approvals.where({ id }).first())
 
-  const result = await db.query<ApprovalRow>(`SELECT * FROM approvals WHERE id = $1`, [id])
+  if (!result) {
+    return null
+  }
 
-  return result.rows.length > 0 ? rowToApproval(result.rows[0]!) : null
+  return {
+    id: result.id,
+    threadId: result.thread_id,
+    callId: result.call_id,
+    tool: result.tool,
+    arguments: result.arguments,
+    summary: result.summary,
+    status: result.status as ApprovalStatus,
+    decidedBy: result.decided_by,
+    decidedAt: result.decided_at ? new Date(result.decided_at) : null,
+    expiresAt: result.expires_at ? new Date(result.expires_at) : null,
+    createdAt: new Date(result.created_at),
+  }
 }
 
 /**
  * Get approval by call ID
  */
 export async function getApprovalByCallId(callId: string): Promise<Approval | null> {
-  const db = await getDatabase()
+  const store = await getStore()
+  const result = await store.query(tables.approvals.where({ call_id: callId }).first())
 
-  const result = await db.query<ApprovalRow>(`SELECT * FROM approvals WHERE call_id = $1`, [callId])
+  if (!result) {
+    return null
+  }
 
-  return result.rows.length > 0 ? rowToApproval(result.rows[0]!) : null
+  return {
+    id: result.id,
+    threadId: result.thread_id,
+    callId: result.call_id,
+    tool: result.tool,
+    arguments: result.arguments,
+    summary: result.summary,
+    status: result.status as ApprovalStatus,
+    decidedBy: result.decided_by,
+    decidedAt: result.decided_at ? new Date(result.decided_at) : null,
+    expiresAt: result.expires_at ? new Date(result.expires_at) : null,
+    createdAt: new Date(result.created_at),
+  }
 }
 
 /**
  * List approvals for a thread
  */
 export async function listApprovals(threadId: string): Promise<Approval[]> {
-  const db = await getDatabase()
-
-  const result = await db.query<ApprovalRow>(
-    `SELECT * FROM approvals 
-     WHERE thread_id = $1 
-     ORDER BY created_at DESC`,
-    [threadId]
+  const store = await getStore()
+  const results = await store.query(
+    tables.approvals.where({ thread_id: threadId }).orderBy('created_at', 'desc')
   )
 
-  return result.rows.map(rowToApproval)
+  return results.map((result) => ({
+    id: result.id,
+    threadId: result.thread_id,
+    callId: result.call_id,
+    tool: result.tool,
+    arguments: result.arguments,
+    summary: result.summary,
+    status: result.status as ApprovalStatus,
+    decidedBy: result.decided_by,
+    decidedAt: result.decided_at ? new Date(result.decided_at) : null,
+    expiresAt: result.expires_at ? new Date(result.expires_at) : null,
+    createdAt: new Date(result.created_at),
+  }))
 }
 
 /**
  * List approvals by status
  */
 export async function listApprovalsByStatus(status: ApprovalStatus): Promise<Approval[]> {
-  const db = await getDatabase()
+  const store = await getStore()
+  const results = await store.query(tables.approvals.where({ status }).orderBy('created_at', 'asc'))
 
-  const result = await db.query<ApprovalRow>(
-    `SELECT * FROM approvals 
-     WHERE status = $1 
-     ORDER BY created_at ASC`,
-    [status]
-  )
-
-  return result.rows.map(rowToApproval)
+  return results.map((result) => ({
+    id: result.id,
+    threadId: result.thread_id,
+    callId: result.call_id,
+    tool: result.tool,
+    arguments: result.arguments,
+    summary: result.summary,
+    status: result.status as ApprovalStatus,
+    decidedBy: result.decided_by,
+    decidedAt: result.decided_at ? new Date(result.decided_at) : null,
+    expiresAt: result.expires_at ? new Date(result.expires_at) : null,
+    createdAt: new Date(result.created_at),
+  }))
 }
 
 /**
@@ -132,104 +157,141 @@ export async function updateApproval(
   id: string,
   input: UpdateApprovalInput
 ): Promise<Approval | null> {
-  const db = await getDatabase()
+  const store = await getStore()
 
-  const updates: string[] = []
-  const params: any[] = []
-  let paramIndex = 1
+  // Build the update event payload
+  const updates: {
+    id: string
+    status?: string
+    decided_by?: string
+    decided_at?: string
+  } = { id }
 
   if (input.status !== undefined) {
-    updates.push(`status = $${paramIndex++}`)
-    params.push(input.status)
+    updates.status = input.status
   }
 
   if (input.decidedBy !== undefined) {
-    updates.push(`decided_by = $${paramIndex++}`)
-    params.push(input.decidedBy)
+    updates.decided_by = input.decidedBy
   }
 
   if (input.decidedAt !== undefined) {
-    updates.push(`decided_at = $${paramIndex++}`)
-    params.push(input.decidedAt.toISOString())
+    updates.decided_at = input.decidedAt.toISOString()
   }
 
-  if (updates.length === 0) {
-    // No updates, just return the existing approval
+  // If no updates provided, just return the existing approval
+  if (Object.keys(updates).length === 1) {
     return getApproval(id)
   }
 
-  params.push(id)
+  await store.commit(events.approvalUpdated(updates))
 
-  const result = await db.query<ApprovalRow>(
-    `UPDATE approvals
-     SET ${updates.join(', ')}
-     WHERE id = $${paramIndex}
-     RETURNING *`,
-    params
-  )
-
-  return result.rows.length > 0 ? rowToApproval(result.rows[0]!) : null
+  // Query back the updated approval
+  return getApproval(id)
 }
 
 /**
  * Delete an approval
  */
 export async function deleteApproval(id: string): Promise<boolean> {
-  const db = await getDatabase()
+  const store = await getStore()
 
-  const result = await db.query(`DELETE FROM approvals WHERE id = $1 RETURNING id`, [id])
+  // Check if approval exists first
+  const existing = await store.query(tables.approvals.where({ id }).first())
+  if (!existing) {
+    return false
+  }
 
-  return result.rows.length > 0
+  await store.commit(events.approvalDeleted({ id }))
+
+  return true
 }
 
 /**
  * Get pending approvals (oldest first)
  */
 export async function getPendingApprovals(limit?: number): Promise<Approval[]> {
-  const db = await getDatabase()
+  const store = await getStore()
 
-  const sql = `SELECT * FROM approvals 
-     WHERE status = 'pending' 
-     ORDER BY created_at ASC${limit ? ` LIMIT $1` : ''}`
+  const results =
+    limit !== undefined
+      ? await store.query(
+          tables.approvals.where({ status: 'pending' }).orderBy('created_at', 'asc').limit(limit)
+        )
+      : await store.query(
+          tables.approvals.where({ status: 'pending' }).orderBy('created_at', 'asc')
+        )
 
-  const params = limit ? [limit] : []
-
-  const result = await db.query<ApprovalRow>(sql, params)
-
-  return result.rows.map(rowToApproval)
+  return results.map((result) => ({
+    id: result.id,
+    threadId: result.thread_id,
+    callId: result.call_id,
+    tool: result.tool,
+    arguments: result.arguments,
+    summary: result.summary,
+    status: result.status as ApprovalStatus,
+    decidedBy: result.decided_by,
+    decidedAt: result.decided_at ? new Date(result.decided_at) : null,
+    expiresAt: result.expires_at ? new Date(result.expires_at) : null,
+    createdAt: new Date(result.created_at),
+  }))
 }
 
 /**
  * Get expired pending approvals
  */
 export async function getExpiredApprovals(): Promise<Approval[]> {
-  const db = await getDatabase()
+  const store = await getStore()
+  const now = new Date()
 
-  const result = await db.query<ApprovalRow>(
-    `SELECT * FROM approvals 
-     WHERE status = 'pending' 
-       AND expires_at IS NOT NULL 
-       AND expires_at < NOW()
-     ORDER BY expires_at ASC`
-  )
+  // Query all pending approvals, then filter in JS for those that are expired
+  const results = await store.query(tables.approvals.where({ status: 'pending' }))
 
-  return result.rows.map(rowToApproval)
+  const expired = results.filter((result) => {
+    if (!result.expires_at) return false
+    return new Date(result.expires_at) < now
+  })
+
+  // Sort by expires_at ascending
+  expired.sort((a, b) => {
+    const aTime = a.expires_at ? new Date(a.expires_at).getTime() : 0
+    const bTime = b.expires_at ? new Date(b.expires_at).getTime() : 0
+    return aTime - bTime
+  })
+
+  return expired.map((result) => ({
+    id: result.id,
+    threadId: result.thread_id,
+    callId: result.call_id,
+    tool: result.tool,
+    arguments: result.arguments,
+    summary: result.summary,
+    status: result.status as ApprovalStatus,
+    decidedBy: result.decided_by,
+    decidedAt: result.decided_at ? new Date(result.decided_at) : null,
+    expiresAt: result.expires_at ? new Date(result.expires_at) : null,
+    createdAt: new Date(result.created_at),
+  }))
 }
 
 /**
  * Mark expired approvals
  */
 export async function markExpiredApprovals(): Promise<number> {
-  const db = await getDatabase()
+  const store = await getStore()
 
-  const result = await db.query(
-    `UPDATE approvals
-     SET status = 'expired'
-     WHERE status = 'pending' 
-       AND expires_at IS NOT NULL 
-       AND expires_at < NOW()
-     RETURNING id`
-  )
+  // Get all expired approvals
+  const expired = await getExpiredApprovals()
 
-  return result.rows.length
+  // Update each one to expired status
+  for (const approval of expired) {
+    await store.commit(
+      events.approvalUpdated({
+        id: approval.id,
+        status: 'expired',
+      })
+    )
+  }
+
+  return expired.length
 }

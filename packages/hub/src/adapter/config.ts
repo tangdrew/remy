@@ -7,22 +7,22 @@
  */
 export interface OpencodeConfig {
   /** Base URL for OpenCode backend (e.g., http://localhost:3000) */
-  baseUrl: string;
+  baseUrl: string
 
   /** Request timeout in milliseconds (default: 30000) */
-  timeout?: number;
+  timeout?: number
 
   /** Whether to enable verbose logging for debugging */
-  verbose?: boolean;
+  verbose?: boolean
 }
 
 /**
  * Default configuration values
  */
-export const DEFAULT_CONFIG: Required<Omit<OpencodeConfig, "baseUrl">> = {
+export const DEFAULT_CONFIG: Required<Omit<OpencodeConfig, 'baseUrl'>> = {
   timeout: 30000,
   verbose: false,
-};
+}
 
 /**
  * Create a complete config with defaults
@@ -31,5 +31,5 @@ export function createConfig(config: OpencodeConfig): Required<OpencodeConfig> {
   return {
     ...DEFAULT_CONFIG,
     ...config,
-  };
+  }
 }

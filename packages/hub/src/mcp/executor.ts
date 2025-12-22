@@ -7,23 +7,23 @@
  * - Receiving tool.result events from workers
  */
 
-import type { StreamManager } from "../streams/index.js";
-import type { ToolResultEvent } from "@remy/core/protocol/worker";
-import { generateId } from "@remy/core/utils/id";
+import type { ToolResultEvent } from '@remy/core/protocol/worker'
+import { generateId } from '@remy/core/utils/id'
+import type { StreamManager } from '../streams/index.js'
 
 /**
  * Pending call tracker
  */
 interface PendingCall {
-  resolve: (result: ToolResultEvent) => void;
-  reject: (error: Error) => void;
-  timeout: ReturnType<typeof setTimeout>;
+  resolve: (result: ToolResultEvent) => void
+  reject: (error: Error) => void
+  timeout: ReturnType<typeof setTimeout>
 }
 
 /**
  * Map of call ID to pending promise handlers
  */
-const pendingCalls = new Map<string, PendingCall>();
+const pendingCalls = new Map<string, PendingCall>()
 
 /**
  * Execute a tool call on a worker via StreamManager
@@ -40,27 +40,27 @@ export async function executeOnWorker(
   workerId: string,
   toolName: string,
   args: unknown,
-  timeoutMs = 30000,
+  timeoutMs = 30000
 ): Promise<ToolResultEvent> {
-  const callId = generateId("tc_");
+  const callId = generateId('tc_')
 
   // Send command to worker via SSE
-  streamManager.publish("worker", workerId, {
-    type: "tool.call",
+  streamManager.publish('worker', workerId, {
+    type: 'tool.call',
     callId,
     tool: toolName,
     arguments: args,
-  });
+  })
 
   // Wait for result with timeout
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
-      pendingCalls.delete(callId);
-      reject(new Error(`Tool execution timeout after ${timeoutMs}ms`));
-    }, timeoutMs);
+      pendingCalls.delete(callId)
+      reject(new Error(`Tool execution timeout after ${timeoutMs}ms`))
+    }, timeoutMs)
 
-    pendingCalls.set(callId, { resolve, reject, timeout });
-  });
+    pendingCalls.set(callId, { resolve, reject, timeout })
+  })
 }
 
 /**
@@ -72,11 +72,11 @@ export async function executeOnWorker(
  * @param result - Tool result event from worker
  */
 export function handleWorkerResult(result: ToolResultEvent): void {
-  const pending = pendingCalls.get(result.callId);
+  const pending = pendingCalls.get(result.callId)
   if (pending) {
-    clearTimeout(pending.timeout);
-    pending.resolve(result);
-    pendingCalls.delete(result.callId);
+    clearTimeout(pending.timeout)
+    pending.resolve(result)
+    pendingCalls.delete(result.callId)
   }
 }
 
@@ -84,7 +84,7 @@ export function handleWorkerResult(result: ToolResultEvent): void {
  * Get count of pending calls (for monitoring/debugging)
  */
 export function getPendingCallCount(): number {
-  return pendingCalls.size;
+  return pendingCalls.size
 }
 
 /**
@@ -92,8 +92,8 @@ export function getPendingCallCount(): number {
  */
 export function clearAllPendingCalls(): void {
   for (const pending of pendingCalls.values()) {
-    clearTimeout(pending.timeout);
-    pending.reject(new Error("Server shutting down"));
+    clearTimeout(pending.timeout)
+    pending.reject(new Error('Server shutting down'))
   }
-  pendingCalls.clear();
+  pendingCalls.clear()
 }

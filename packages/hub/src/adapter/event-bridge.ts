@@ -8,16 +8,16 @@
  * - session.idle → thread.completed
  */
 
-import type { StreamManager } from "../streams/index.js";
-import type { Message } from "@remy/core";
+import type { Message } from '@remy/core'
+import type { StreamManager } from '../streams/index.js'
 
 /**
  * OpenCode event base structure
  */
 interface OpencodeEvent {
-  type: string;
-  properties: Record<string, any>;
-  timestamp?: string;
+  type: string
+  properties: Record<string, any>
+  timestamp?: string
 }
 
 /**
@@ -25,20 +25,16 @@ interface OpencodeEvent {
  */
 function mapOpencodeMessage(properties: any): Message {
   // Extract text from parts
-  const textParts = (properties.parts || []).filter(
-    (p: any) => p.type === "text" && p.text,
-  );
-  const content = textParts.map((p: any) => p.text).join("\n");
+  const textParts = (properties.parts || []).filter((p: any) => p.type === 'text' && p.text)
+  const content = textParts.map((p: any) => p.text).join('\n')
 
   return {
     id: properties.id || properties.messageId || `msg-${Date.now()}`,
-    threadId: properties.threadId || "",
-    role: properties.role || "assistant",
-    content: content || "",
-    createdAt: properties.createdAt
-      ? new Date(properties.createdAt)
-      : new Date(),
-  };
+    threadId: properties.threadId || '',
+    role: properties.role || 'assistant',
+    content: content || '',
+    createdAt: properties.createdAt ? new Date(properties.createdAt) : new Date(),
+  }
 }
 
 /**
@@ -55,129 +51,121 @@ function mapOpencodeMessage(properties: any): Message {
 export function bridgeEvents(
   eventStream: AsyncIterable<OpencodeEvent>,
   streamManager: StreamManager,
-  threadId: string,
+  threadId: string
 ): () => void {
-  let stopped = false;
+  let stopped = false
 
   const bridge = async () => {
     try {
       for await (const event of eventStream) {
-        if (stopped) break;
+        if (stopped) break
 
         // Get all connected clients
-        const clients = streamManager
-          .getConnectedEntities()
-          .filter((e) => e.type === "client");
+        const clients = streamManager.getConnectedEntities().filter((e) => e.type === 'client')
 
         // Map OpenCode events to Remy client events
         switch (event.type) {
-          case "message.updated": {
+          case 'message.updated': {
             // New or updated message from assistant
-            const message = mapOpencodeMessage(event.properties);
+            const message = mapOpencodeMessage(event.properties)
             for (const client of clients) {
-              streamManager.publish("client", client.id, {
-                type: "message",
+              streamManager.publish('client', client.id, {
+                type: 'message',
                 message: { ...message, threadId },
-              });
+              })
             }
-            break;
+            break
           }
 
-          case "tool.execute.before": {
+          case 'tool.execute.before': {
             // Tool execution starting
             for (const client of clients) {
-              streamManager.publish("client", client.id, {
-                type: "tool.calling",
-                callId:
-                  event.properties.callId || event.properties.id || "unknown",
-                tool:
-                  event.properties.tool || event.properties.name || "unknown",
-              });
+              streamManager.publish('client', client.id, {
+                type: 'tool.calling',
+                callId: event.properties.callId || event.properties.id || 'unknown',
+                tool: event.properties.tool || event.properties.name || 'unknown',
+              })
             }
-            break;
+            break
           }
 
-          case "tool.execute.after": {
+          case 'tool.execute.after': {
             // Tool execution completed
             for (const client of clients) {
-              streamManager.publish("client", client.id, {
-                type: "tool.result",
-                callId:
-                  event.properties.callId || event.properties.id || "unknown",
+              streamManager.publish('client', client.id, {
+                type: 'tool.result',
+                callId: event.properties.callId || event.properties.id || 'unknown',
                 result: event.properties.result,
                 error: event.properties.error,
-              });
+              })
             }
-            break;
+            break
           }
 
-          case "session.idle": {
+          case 'session.idle': {
             // Session is idle (conversation turn complete)
             for (const client of clients) {
-              streamManager.publish("client", client.id, {
-                type: "thread.completed",
+              streamManager.publish('client', client.id, {
+                type: 'thread.completed',
                 threadId,
-              });
+              })
             }
-            break;
+            break
           }
 
-          case "session.streaming.delta": {
+          case 'session.streaming.delta': {
             // Streaming content delta
             for (const client of clients) {
-              streamManager.publish("client", client.id, {
-                type: "assistant.streaming.delta",
+              streamManager.publish('client', client.id, {
+                type: 'assistant.streaming.delta',
                 threadId,
-                delta: event.properties.delta || event.properties.text || "",
-              });
+                delta: event.properties.delta || event.properties.text || '',
+              })
             }
-            break;
+            break
           }
 
-          case "session.streaming.start": {
+          case 'session.streaming.start': {
             // Streaming started
             for (const client of clients) {
-              streamManager.publish("client", client.id, {
-                type: "assistant.streaming.start",
+              streamManager.publish('client', client.id, {
+                type: 'assistant.streaming.start',
                 threadId,
-              });
+              })
             }
-            break;
+            break
           }
 
-          case "session.streaming.end": {
+          case 'session.streaming.end': {
             // Streaming ended
             for (const client of clients) {
-              streamManager.publish("client", client.id, {
-                type: "assistant.streaming.end",
+              streamManager.publish('client', client.id, {
+                type: 'assistant.streaming.end',
                 threadId,
-              });
+              })
             }
-            break;
+            break
           }
 
           default:
             // Unknown event type - log for debugging
-            console.log(
-              `[EventBridge] Unknown OpenCode event: ${event.type}`,
-              event.properties,
-            );
+            console.log(`[EventBridge] Unknown OpenCode event: ${event.type}`, event.properties)
         }
       }
     } catch (error) {
-      console.error("[EventBridge] Error in event stream:", error);
+      console.error('[EventBridge] Error in event stream:', error)
     }
-  };
+  }
 
   // Start bridging in background
   bridge().catch((error) => {
-    console.error("[EventBridge] Fatal error in event bridge:", error);
-  });
+    console.error('[EventBridge] Fatal error in event bridge:', error)
+  })
 
   // Return cleanup function
   return () => {
-    stopped = true;
-  };
+    stopped = true
+  }
 }
 
 /**
@@ -195,100 +183,95 @@ export function bridgeEventsForClient(
   eventStream: AsyncIterable<OpencodeEvent>,
   streamManager: StreamManager,
   threadId: string,
-  clientId: string,
+  clientId: string
 ): () => void {
-  let stopped = false;
+  let stopped = false
 
   const bridge = async () => {
     try {
       for await (const event of eventStream) {
-        if (stopped) break;
+        if (stopped) break
 
         // Check if client is still connected
-        if (!streamManager.isConnected("client", clientId)) {
-          stopped = true;
-          break;
+        if (!streamManager.isConnected('client', clientId)) {
+          stopped = true
+          break
         }
 
         // Map and publish event to specific client
         switch (event.type) {
-          case "message.updated": {
-            const message = mapOpencodeMessage(event.properties);
-            streamManager.publish("client", clientId, {
-              type: "message",
+          case 'message.updated': {
+            const message = mapOpencodeMessage(event.properties)
+            streamManager.publish('client', clientId, {
+              type: 'message',
               message: { ...message, threadId },
-            });
-            break;
+            })
+            break
           }
 
-          case "tool.execute.before": {
-            streamManager.publish("client", clientId, {
-              type: "tool.calling",
-              callId:
-                event.properties.callId || event.properties.id || "unknown",
-              tool: event.properties.tool || event.properties.name || "unknown",
-            });
-            break;
+          case 'tool.execute.before': {
+            streamManager.publish('client', clientId, {
+              type: 'tool.calling',
+              callId: event.properties.callId || event.properties.id || 'unknown',
+              tool: event.properties.tool || event.properties.name || 'unknown',
+            })
+            break
           }
 
-          case "tool.execute.after": {
-            streamManager.publish("client", clientId, {
-              type: "tool.result",
-              callId:
-                event.properties.callId || event.properties.id || "unknown",
+          case 'tool.execute.after': {
+            streamManager.publish('client', clientId, {
+              type: 'tool.result',
+              callId: event.properties.callId || event.properties.id || 'unknown',
               result: event.properties.result,
               error: event.properties.error,
-            });
-            break;
+            })
+            break
           }
 
-          case "session.idle": {
-            streamManager.publish("client", clientId, {
-              type: "thread.completed",
+          case 'session.idle': {
+            streamManager.publish('client', clientId, {
+              type: 'thread.completed',
               threadId,
-            });
-            break;
+            })
+            break
           }
 
-          case "session.streaming.delta": {
-            streamManager.publish("client", clientId, {
-              type: "assistant.streaming.delta",
+          case 'session.streaming.delta': {
+            streamManager.publish('client', clientId, {
+              type: 'assistant.streaming.delta',
               threadId,
-              delta: event.properties.delta || event.properties.text || "",
-            });
-            break;
+              delta: event.properties.delta || event.properties.text || '',
+            })
+            break
           }
 
-          case "session.streaming.start": {
-            streamManager.publish("client", clientId, {
-              type: "assistant.streaming.start",
+          case 'session.streaming.start': {
+            streamManager.publish('client', clientId, {
+              type: 'assistant.streaming.start',
               threadId,
-            });
-            break;
+            })
+            break
           }
 
-          case "session.streaming.end": {
-            streamManager.publish("client", clientId, {
-              type: "assistant.streaming.end",
+          case 'session.streaming.end': {
+            streamManager.publish('client', clientId, {
+              type: 'assistant.streaming.end',
               threadId,
-            });
-            break;
+            })
+            break
           }
         }
       }
     } catch (error) {
-      console.error(
-        `[EventBridge] Error in client ${clientId} event stream:`,
-        error,
-      );
+      console.error(`[EventBridge] Error in client ${clientId} event stream:`, error)
     }
-  };
+  }
 
   bridge().catch((error) => {
-    console.error(`[EventBridge] Fatal error for client ${clientId}:`, error);
-  });
+    console.error(`[EventBridge] Fatal error for client ${clientId}:`, error)
+  })
 
   return () => {
-    stopped = true;
-  };
+    stopped = true
+  }
 }

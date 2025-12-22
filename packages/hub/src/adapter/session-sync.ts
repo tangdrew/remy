@@ -5,15 +5,16 @@
  * and syncs messages from OpenCode to our PGlite database.
  */
 
-import type { Database } from "../db/client.js";
+import type { Store } from '../db/client.js'
+import { events, tables } from '../db/client.js'
 
 /**
  * Database row for session mapping table
  */
 interface SessionMappingRow {
-  thread_id: string;
-  session_id: string;
-  created_at: string;
+  thread_id: string
+  opencode_session_id: string
+  created_at: string
 }
 
 /**
@@ -23,16 +24,10 @@ interface SessionMappingRow {
  * @param threadId - Remy thread ID
  * @returns OpenCode session ID or null if not found
  */
-export async function getSessionForThread(
-  db: Database,
-  threadId: string,
-): Promise<string | null> {
-  const result = await db.query<SessionMappingRow>(
-    `SELECT session_id FROM opencode_sessions WHERE thread_id = $1`,
-    [threadId],
-  );
+export async function getSessionForThread(store: Store, threadId: string): Promise<string | null> {
+  const result = store.query(tables.session_mappings.where({ thread_id: threadId }))
 
-  return result.rows.length > 0 ? result.rows[0]!.session_id : null;
+  return result.length > 0 && result[0] ? result[0].opencode_session_id : null
 }
 
 /**
@@ -42,16 +37,10 @@ export async function getSessionForThread(
  * @param sessionId - OpenCode session ID
  * @returns Remy thread ID or null if not found
  */
-export async function getThreadForSession(
-  db: Database,
-  sessionId: string,
-): Promise<string | null> {
-  const result = await db.query<SessionMappingRow>(
-    `SELECT thread_id FROM opencode_sessions WHERE session_id = $1`,
-    [sessionId],
-  );
+export async function getThreadForSession(store: Store, sessionId: string): Promise<string | null> {
+  const result = store.query(tables.session_mappings.where({ opencode_session_id: sessionId }))
 
-  return result.rows.length > 0 ? result.rows[0]!.thread_id : null;
+  return result.length > 0 && result[0] ? result[0].thread_id : null
 }
 
 /**
@@ -62,26 +51,32 @@ export async function getThreadForSession(
  * @param sessionId - OpenCode session ID
  */
 export async function linkSessionToThread(
-  db: Database,
+  store: Store,
   threadId: string,
-  sessionId: string,
+  sessionId: string
 ): Promise<void> {
-  await db.query(
-    `INSERT INTO opencode_sessions (thread_id, session_id)
-     VALUES ($1, $2)
-     ON CONFLICT (thread_id) DO UPDATE SET session_id = $2`,
-    [threadId, sessionId],
-  );
+  const { generateSessionMappingId } = await import('@remy/core')
+  const now = new Date().toISOString()
+
+  await store.commit(
+    events.sessionLinked({
+      id: generateSessionMappingId(),
+      thread_id: threadId,
+      opencode_session_id: sessionId,
+      created_at: now,
+      updated_at: now,
+    })
+  )
 }
 
 /**
  * OpenCode message format (simplified)
  */
 interface OpencodeMessage {
-  id: string;
-  role: "user" | "assistant" | "system";
-  parts: Array<{ type: string; text?: string; [key: string]: any }>;
-  createdAt?: string;
+  id: string
+  role: 'user' | 'assistant' | 'system'
+  parts: Array<{ type: string; text?: string; [key: string]: any }>
+  createdAt?: string
 }
 
 /**
@@ -94,32 +89,33 @@ interface OpencodeMessage {
  * @param message - OpenCode message object
  */
 export async function syncMessage(
-  db: Database,
+  store: Store,
   threadId: string,
-  message: OpencodeMessage,
-): Promise<void> {
+  message: OpencodeMessage
+): Promise<boolean> {
   // Extract text from all text parts
-  const textParts = message.parts.filter((p) => p.type === "text" && p.text);
-  const content = textParts.map((p) => p.text).join("\n");
+  const textParts = message.parts.filter((p) => p.type === 'text' && p.text)
+  const content = textParts.map((p) => p.text).join('\n')
 
   if (!content) {
     // No text content to sync
-    return;
+    console.log(
+      `[syncMessage] No text content found in ${message.parts.length} parts, skipping sync`
+    )
+    return false
   }
 
-  // Insert message into database
-  await db.query(
-    `INSERT INTO messages (id, thread_id, role, content, created_at)
-     VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (id) DO UPDATE SET content = $4`,
-    [
-      message.id,
-      threadId,
-      message.role,
+  // Insert message using LiveStore event
+  await store.commit(
+    events.messageCreated({
+      id: message.id,
+      thread_id: threadId,
+      role: message.role,
       content,
-      message.createdAt || new Date().toISOString(),
-    ],
-  );
+      created_at: message.createdAt || new Date().toISOString(),
+    })
+  )
+  return true
 }
 
 /**
@@ -130,12 +126,12 @@ export async function syncMessage(
  * @param messages - Array of OpenCode messages
  */
 export async function syncMessages(
-  db: Database,
+  store: Store,
   threadId: string,
-  messages: OpencodeMessage[],
+  messages: OpencodeMessage[]
 ): Promise<void> {
   for (const message of messages) {
-    await syncMessage(db, threadId, message);
+    await syncMessage(store, threadId, message)
   }
 }
 
@@ -145,11 +141,11 @@ export async function syncMessages(
  * @param db - Database instance
  * @param threadId - Remy thread ID
  */
-export async function unlinkSession(
-  db: Database,
-  threadId: string,
-): Promise<void> {
-  await db.query(`DELETE FROM opencode_sessions WHERE thread_id = $1`, [
-    threadId,
-  ]);
+export async function unlinkSession(store: Store, threadId: string): Promise<void> {
+  // Find the session mapping to get the ID
+  const result = store.query(tables.session_mappings.where({ thread_id: threadId }))
+
+  if (result.length > 0 && result[0]) {
+    await store.commit(events.sessionUnlinked({ id: result[0].id }))
+  }
 }

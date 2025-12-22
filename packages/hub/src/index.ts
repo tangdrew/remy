@@ -2,7 +2,7 @@
  * @remy/hub - PACS Hub Server
  *
  * Central coordinator for the Remy PACS system:
- * - Stores threads, messages, and tool calls in PGlite
+ * - Stores threads, messages, and tool calls in LiveStore
  * - Manages worker and client connections
  * - Routes tool calls to workers
  * - Handles approval workflows
@@ -11,7 +11,16 @@
 
 export * from './agent/index.js'
 export * from './approval/index.js'
-export { createDatabase, Database, getDatabase } from './db/client.js'
+export {
+  createStore,
+  events,
+  getCurrentStore,
+  getStore,
+  type Store,
+  schema,
+  setStore,
+  tables,
+} from './db/client.js'
 export * from './registry/index.js'
 export { createServer, type Server, type ServerOptions } from './server.js'
 export { StreamManager } from './streams/index.js'

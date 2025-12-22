@@ -7,8 +7,12 @@
  * - MCP helpers - utilities for integrating approval with MCP tools
  */
 
-export { ApprovalManager } from "./manager";
-
+export { ApprovalManager } from './manager'
+export {
+  createSyntheticToolCall,
+  type McpApprovalResult,
+  toolNeedsApproval,
+} from './mcp'
 export {
   createApproval,
   deleteApproval,
@@ -20,10 +24,4 @@ export {
   listApprovalsByStatus,
   markExpiredApprovals,
   updateApproval,
-} from "./queries";
-
-export {
-  createSyntheticToolCall,
-  toolNeedsApproval,
-  type McpApprovalResult,
-} from "./mcp";
+} from './queries'

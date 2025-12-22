@@ -224,7 +224,7 @@ export async function createRemyMcpServer(config: RemyMcpServerConfig) {
           inputSchema: tool.inputSchema,
           // Preserve annotations for approval decisions
           annotations: tool.annotations,
-        })),
+        }))
       ),
     };
   });
@@ -249,7 +249,7 @@ export async function createRemyMcpServer(config: RemyMcpServerConfig) {
         workerId,
         toolName,
         args,
-        toolDef,
+        toolDef
       );
 
       if (decision.status !== "approved") {
@@ -275,7 +275,7 @@ export async function createRemyMcpServer(config: RemyMcpServerConfig) {
       config.streamManager,
       workerId,
       toolName,
-      args,
+      args
     );
 
     return {
@@ -314,7 +314,7 @@ export async function executeOnWorker(
   workerId: string,
   toolName: string,
   args: unknown,
-  timeoutMs = 30000,
+  timeoutMs = 30000
 ): Promise<ToolResultEvent> {
   const callId = generateId("tc");
 
@@ -380,7 +380,7 @@ export interface OpencodeAdapter {
 export async function createOpencodeAdapter(
   db: Database,
   streamManager: StreamManager,
-  config: { baseUrl: string },
+  config: { baseUrl: string }
 ): Promise<OpencodeAdapter> {
   const client = createOpencodeClient({
     baseUrl: config.baseUrl,
@@ -443,7 +443,7 @@ import type { StreamManager } from "../streams/index.js";
 export function bridgeEvents(
   eventStream: AsyncIterable<any>,
   streamManager: StreamManager,
-  threadId: string,
+  threadId: string
 ): () => void {
   let stopped = false;
 
@@ -525,7 +525,7 @@ export async function requestApprovalMcp(
   workerId: string,
   toolName: string,
   args: unknown,
-  toolDef: ToolDefinition,
+  toolDef: ToolDefinition
 ): Promise<{ status: "approved" | "denied" | "expired" }> {
   // Create a synthetic tool call for our approval system
   const toolCall = {
@@ -587,7 +587,7 @@ export async function requestApprovalMcp(
   },
 
   // Default model
-  "model": "anthropic/claude-sonnet-4-20250514",
+  "model": "claude-haiku-4-5-20251001",
 }
 ```
 
