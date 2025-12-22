@@ -16,6 +16,13 @@
 import type { ClientCommand, WorkerEvent } from "@remy/core/protocol";
 import { Hono } from "hono";
 import type { Database } from "./db/client";
+import {
+  createMessage,
+  createThread,
+  getThread,
+  getThreadsBySource,
+  listMessages,
+} from "./db/queries";
 import { StreamManager } from "./streams";
 
 export interface ServerOptions {
@@ -175,6 +182,79 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   });
 
   // ============================================================
+  // REST Endpoints for Client Data Fetching
+  // ============================================================
+
+  /**
+   * GET /clients/:clientId/threads
+   * Returns all threads for the client
+   */
+  app.get("/clients/:clientId/threads", async (c) => {
+    const clientId = c.req.param("clientId");
+    if (!clientId) {
+      return c.text("Missing client ID", 400);
+    }
+
+    try {
+      const threads = await getThreadsBySource("user", clientId);
+      return c.json({ threads });
+    } catch (error) {
+      log(`Error fetching threads: ${error}`);
+      return c.json(
+        { error: error instanceof Error ? error.message : "Unknown error" },
+        500,
+      );
+    }
+  });
+
+  /**
+   * GET /threads/:threadId
+   * Returns a single thread
+   */
+  app.get("/threads/:threadId", async (c) => {
+    const threadId = c.req.param("threadId");
+    if (!threadId) {
+      return c.text("Missing thread ID", 400);
+    }
+
+    try {
+      const thread = await getThread(threadId);
+      if (!thread) {
+        return c.text("Thread not found", 404);
+      }
+      return c.json({ thread });
+    } catch (error) {
+      log(`Error fetching thread: ${error}`);
+      return c.json(
+        { error: error instanceof Error ? error.message : "Unknown error" },
+        500,
+      );
+    }
+  });
+
+  /**
+   * GET /threads/:threadId/messages
+   * Returns messages for a thread
+   */
+  app.get("/threads/:threadId/messages", async (c) => {
+    const threadId = c.req.param("threadId");
+    if (!threadId) {
+      return c.text("Missing thread ID", 400);
+    }
+
+    try {
+      const messages = await listMessages(threadId);
+      return c.json({ messages });
+    } catch (error) {
+      log(`Error fetching messages: ${error}`);
+      return c.json(
+        { error: error instanceof Error ? error.message : "Unknown error" },
+        500,
+      );
+    }
+  });
+
+  // ============================================================
   // 404 Handler
   // ============================================================
   app.notFound((c) => {
@@ -279,23 +359,80 @@ async function handleWorkerEvent(
  * Handle client commands (internal - complexity hidden)
  */
 async function handleClientCommand(
-  _db: Database,
-  _streams: StreamManager,
-  _clientId: string,
+  db: Database,
+  streams: StreamManager,
+  clientId: string,
   command: ClientCommand,
 ): Promise<void> {
+  console.log(
+    `[DEBUG] handleClientCommand called - type: ${command.type}, clientId: ${clientId}`,
+  );
+
   switch (command.type) {
     case "message.send": {
-      // TODO: Create thread if needed, add message, trigger LLM
+      console.log("[DEBUG] Handling message.send command:", command);
+
+      // Create thread if not provided
+      let threadId = command.threadId;
+      if (!threadId) {
+        console.log("[DEBUG] No threadId provided, creating new thread");
+        const thread = await createThread({
+          sourceType: "user",
+          sourceId: clientId,
+        });
+        threadId = thread.id;
+        console.log("[DEBUG] Created new thread:", threadId);
+
+        // Publish thread.created event to client
+        console.log(
+          "[DEBUG] Publishing thread.created event to client:",
+          clientId,
+        );
+        streams.publish("client", clientId, {
+          type: "thread.created",
+          thread,
+        });
+      }
+
+      // Only create message if content is not empty
+      // Empty content means just create the thread
+      if (command.content.trim()) {
+        console.log("[DEBUG] Creating user message in thread:", threadId);
+        const message = await createMessage({
+          threadId,
+          role: "user",
+          content: command.content,
+        });
+
+        // Publish message event to client
+        console.log("[DEBUG] Publishing message event to client:", clientId);
+        streams.publish("client", clientId, {
+          type: "message",
+          message,
+        });
+
+        // TODO: Trigger LLM processing
+        console.log(
+          "[DEBUG] TODO: Trigger LLM processing for thread:",
+          threadId,
+        );
+      } else {
+        console.log(
+          "[DEBUG] Empty message content - thread created but no message added",
+        );
+      }
+
       break;
     }
 
     case "approval.resolve": {
+      console.log("[DEBUG] Handling approval.resolve command:", command);
       // TODO: Update approval status, resume tool execution
       break;
     }
 
     case "thread.cancel": {
+      console.log("[DEBUG] Handling thread.cancel command:", command);
       // TODO: Cancel running thread, notify workers
       break;
     }

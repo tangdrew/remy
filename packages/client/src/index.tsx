@@ -16,7 +16,15 @@ import {
 import { WorkerStatus } from "./components/WorkerStatus";
 import { useConnection } from "./hooks/useConnection";
 import type { State } from "./store";
-import { clearError, getState, setFocusedPanel, subscribe } from "./store";
+import type { Message } from "@remy/core";
+import {
+  clearError,
+  getState,
+  setFocusedPanel,
+  setLoadingMessages,
+  setMessages,
+  subscribe,
+} from "./store";
 
 /**
  * Get connection options from environment
@@ -41,6 +49,42 @@ function App() {
   useEffect(() => {
     return subscribe(() => setState(getState()));
   }, []);
+
+  // Fetch messages when thread is selected
+  useEffect(() => {
+    const fetchMessages = async () => {
+      if (!state.currentThreadId) {
+        return;
+      }
+
+      setLoadingMessages(true);
+      try {
+        const url = `${connectionOptions.hubUrl}/threads/${state.currentThreadId}/messages`;
+        const response = await fetch(url, {
+          headers: {
+            Authorization: `Bearer ${connectionOptions.clientSecret}`,
+          },
+        });
+
+        if (response.ok) {
+          const data = (await response.json()) as { messages: Message[] };
+          setMessages(data.messages);
+        } else {
+          console.error("Failed to fetch messages:", response.statusText);
+        }
+      } catch (error) {
+        console.error("Error fetching messages:", error);
+      } finally {
+        setLoadingMessages(false);
+      }
+    };
+
+    fetchMessages();
+  }, [
+    state.currentThreadId,
+    connectionOptions.hubUrl,
+    connectionOptions.clientSecret,
+  ]);
 
   const {
     pendingApprovals,
@@ -161,13 +205,20 @@ function App() {
    * Sends an empty message with no threadId to create a new thread
    */
   const handleNewConversation = useCallback(() => {
+    console.log(
+      "[DEBUG] handleNewConversation called - sending message.send command",
+    );
     send({
       type: "message.send",
       content: "",
-    }).catch((error) => {
-      // Error already set by send(), just log for debugging
-      console.error("Failed to create new thread:", error);
-    });
+    })
+      .then((response) => {
+        console.log("[DEBUG] New thread created successfully:", response);
+      })
+      .catch((error) => {
+        // Error already set by send(), just log for debugging
+        console.error("Failed to create new thread:", error);
+      });
   }, [send]);
 
   /**
