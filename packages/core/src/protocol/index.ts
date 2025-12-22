@@ -9,6 +9,9 @@
 export type {
   ApprovalRequestedEvent,
   ApprovalResolveCommand,
+  AssistantStreamingDeltaEvent,
+  AssistantStreamingEndEvent,
+  AssistantStreamingStartEvent,
   ClientCommand,
   ClientEvent,
   MessageEvent,
@@ -17,21 +20,26 @@ export type {
   ThreadCompletedEvent,
   ThreadCreatedEvent,
   ToolCallingEvent,
+  ToolProgressEvent,
   ToolResultEvent as ClientToolResultEvent,
   WorkerStatusEvent,
-} from "./client";
+} from './client'
 export {
   isApprovalRequestedEvent,
   isApprovalResolveCommand,
+  isAssistantStreamingDeltaEvent,
+  isAssistantStreamingEndEvent,
+  isAssistantStreamingStartEvent,
   isMessageEvent,
   isMessageSendCommand,
   isThreadCancelCommand,
   isThreadCompletedEvent,
   isThreadCreatedEvent,
   isToolCallingEvent,
+  isToolProgressEvent,
   isToolResultEvent as isClientToolResultEvent,
   isWorkerStatusEvent,
-} from "./client";
+} from './client'
 // Worker protocol (Hub ↔ Worker)
 export type {
   ToolCallCommand,
@@ -41,14 +49,14 @@ export type {
   WorkerEvent,
   WorkerHeartbeatEvent,
   WorkerRegisterEvent,
-} from "./worker";
+} from './worker'
 export {
   isToolCallCommand,
   isToolCancelCommand,
   isToolResultEvent as isWorkerToolResultEvent,
   isWorkerHeartbeatEvent,
   isWorkerRegisterEvent,
-} from "./worker";
+} from './worker'
 
 // ============================================================================
 // Utility Types for Message Routing
@@ -62,61 +70,61 @@ export const STREAM_PATHS = {
   workerEvents: (workerId: string) => `/worker/${workerId}/events`,
   clientEvents: (clientId: string) => `/client/${clientId}/events`,
   clientCommands: (clientId: string) => `/client/${clientId}/commands`,
-} as const;
+} as const
 
 /**
  * Extract entity ID from stream path
  */
 export function parseStreamPath(path: string): {
-  entity: "worker" | "client" | null;
-  id: string | null;
-  direction: "commands" | "events" | null;
+  entity: 'worker' | 'client' | null
+  id: string | null
+  direction: 'commands' | 'events' | null
 } {
-  const workerCommandMatch = path.match(/^\/worker\/([^/]+)\/commands$/);
+  const workerCommandMatch = path.match(/^\/worker\/([^/]+)\/commands$/)
   if (workerCommandMatch) {
     return {
-      entity: "worker" as const,
+      entity: 'worker' as const,
       id: workerCommandMatch[1] ?? null,
-      direction: "commands" as const,
-    };
+      direction: 'commands' as const,
+    }
   }
 
-  const workerEventMatch = path.match(/^\/worker\/([^/]+)\/events$/);
+  const workerEventMatch = path.match(/^\/worker\/([^/]+)\/events$/)
   if (workerEventMatch) {
     return {
-      entity: "worker" as const,
+      entity: 'worker' as const,
       id: workerEventMatch[1] ?? null,
-      direction: "events" as const,
-    };
+      direction: 'events' as const,
+    }
   }
 
-  const clientEventMatch = path.match(/^\/client\/([^/]+)\/events$/);
+  const clientEventMatch = path.match(/^\/client\/([^/]+)\/events$/)
   if (clientEventMatch) {
     return {
-      entity: "client" as const,
+      entity: 'client' as const,
       id: clientEventMatch[1] ?? null,
-      direction: "events" as const,
-    };
+      direction: 'events' as const,
+    }
   }
 
-  const clientCommandMatch = path.match(/^\/client\/([^/]+)\/commands$/);
+  const clientCommandMatch = path.match(/^\/client\/([^/]+)\/commands$/)
   if (clientCommandMatch) {
     return {
-      entity: "client" as const,
+      entity: 'client' as const,
       id: clientCommandMatch[1] ?? null,
-      direction: "commands" as const,
-    };
+      direction: 'commands' as const,
+    }
   }
 
-  return { entity: null, id: null, direction: null };
+  return { entity: null, id: null, direction: null }
 }
 
 /**
  * Type-safe message envelope for stream transmission
  */
 export interface MessageEnvelope<T> {
-  timestamp: string;
-  payload: T;
+  timestamp: string
+  payload: T
 }
 
 /**
@@ -126,12 +134,12 @@ export function envelopeMessage<T>(payload: T): MessageEnvelope<T> {
   return {
     timestamp: new Date().toISOString(),
     payload,
-  };
+  }
 }
 
 /**
  * Extract payload from message envelope
  */
 export function unwrapMessage<T>(envelope: MessageEnvelope<T>): T {
-  return envelope.payload;
+  return envelope.payload
 }
