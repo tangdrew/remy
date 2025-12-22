@@ -1,0 +1,32 @@
+{
+  "name": "@remy/livestore-sync-durable",
+  "version": "0.1.0",
+  "module": "src/index.ts",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client/index.ts",
+    "./server": "./src/server/index.ts",
+    "./shared": "./src/shared/index.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "@livestore/livestore": "0.3.1",
+    "effect": "3.15.5"
+  },
+  "peerDependencies": {
+    "@durable-streams/client": "*",
+    "hono": "*"
+  },
+  "peerDependenciesMeta": {
+    "@durable-streams/client": {
+      "optional": true
+    },
+    "hono": {
+      "optional": true
+    }
+  }
+}
