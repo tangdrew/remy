@@ -6,7 +6,7 @@
  */
 
 import { generateSecret, hashSecret } from '../auth.js'
-import { events, getStore, tables } from '../db/client.js'
+import { events, getCurrentStore, tables } from '../db/client.js'
 
 export interface Client {
   id: string
@@ -44,26 +44,30 @@ function generateClientId(): string {
  * @param name - Optional human-readable name for the client
  * @returns Client record and plaintext secret
  */
-export async function registerClient(name?: string): Promise<ClientRegistration> {
-  const store = await getStore()
+export function registerClient(name?: string): ClientRegistration {
+  const store = getCurrentStore()
 
   // Generate ID and secret
   const id = generateClientId()
   const secret = generateSecret()
   const secretHash = hashSecret(secret)
+  const now = new Date().toISOString()
 
-  // Insert into database
-  const result = await store.query<Client>(
-    `INSERT INTO clients (id, name, secret_hash, created_at)
-     VALUES ($1, $2, $3, NOW())
-     RETURNING id, name, secret_hash as "secretHash", created_at as "createdAt"`,
-    [id, name || null, secretHash]
+  // Commit the event
+  store.commit(
+    events.clientRegistered({
+      id,
+      name: name || undefined,
+      secret_hash: secretHash,
+      created_at: now,
+    })
   )
 
-  const client = result.rows[0]
-
-  if (!client) {
-    throw new Error('Failed to register client')
+  const client: Client = {
+    id,
+    name: name || null,
+    secretHash,
+    createdAt: new Date(now),
   }
 
   return {
@@ -82,16 +86,11 @@ export async function registerClient(name?: string): Promise<ClientRegistration>
  * @param secret - Plaintext secret to validate
  * @returns true if valid, false otherwise
  */
-export async function validateClient(id: string, secret: string): Promise<boolean> {
-  const store = await getStore()
+export function validateClient(id: string, secret: string): boolean {
+  const store = getCurrentStore()
 
   // Fetch client record
-  const result = await store.query<{ secret_hash: string }>(
-    `SELECT secret_hash FROM clients WHERE id = $1`,
-    [id]
-  )
-
-  const row = result.rows[0]
+  const row = store.query(tables.clients.where({ id }).first())
 
   if (!row) {
     // Client not found - still hash the secret to prevent timing attacks
@@ -120,17 +119,21 @@ export async function validateClient(id: string, secret: string): Promise<boolea
  * @param id - Client ID
  * @returns Client record or null if not found
  */
-export async function getClient(id: string): Promise<Client | null> {
-  const store = await getStore()
+export function getClient(id: string): Client | null {
+  const store = getCurrentStore()
 
-  const result = await store.query<Client>(
-    `SELECT id, name, secret_hash as "secretHash", created_at as "createdAt"
-     FROM clients
-     WHERE id = $1`,
-    [id]
-  )
+  const row = store.query(tables.clients.where({ id }).first())
 
-  return result.rows[0] || null
+  if (!row) {
+    return null
+  }
+
+  return {
+    id: row.id,
+    name: row.name,
+    secretHash: row.secret_hash,
+    createdAt: new Date(row.created_at),
+  }
 }
 
 /**
@@ -138,16 +141,16 @@ export async function getClient(id: string): Promise<Client | null> {
  *
  * @returns Array of client records (without secret hashes)
  */
-export async function listClients(): Promise<Omit<Client, 'secretHash'>[]> {
-  const store = await getStore()
+export function listClients(): Omit<Client, 'secretHash'>[] {
+  const store = getCurrentStore()
 
-  const result = await store.query<Omit<Client, 'secretHash'>>(
-    `SELECT id, name, created_at as "createdAt"
-     FROM clients
-     ORDER BY created_at DESC`
-  )
+  const rows = store.query(tables.clients.orderBy('created_at', 'desc'))
 
-  return result.rows
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    createdAt: new Date(row.created_at),
+  }))
 }
 
 /**
@@ -158,12 +161,20 @@ export async function listClients(): Promise<Omit<Client, 'secretHash'>[]> {
  * @param id - Client ID to delete
  * @returns true if deleted, false if not found
  */
-export async function deleteClient(id: string): Promise<boolean> {
-  const store = await getStore()
+export function deleteClient(id: string): boolean {
+  const store = getCurrentStore()
 
-  const result = await store.query(`DELETE FROM clients WHERE id = $1 RETURNING id`, [id])
+  // Check if client exists
+  const existing = store.query(tables.clients.where({ id }).first())
 
-  return result.rows.length > 0
+  if (!existing) {
+    return false
+  }
+
+  // Commit delete event
+  store.commit(events.clientDeleted({ id }))
+
+  return true
 }
 
 /**
@@ -175,14 +186,27 @@ export async function deleteClient(id: string): Promise<boolean> {
  * @param clientId - Client ID
  * @param threadId - Thread ID to subscribe to
  */
-export async function subscribeToThread(clientId: string, threadId: string): Promise<void> {
-  const store = await getStore()
+export function subscribeToThread(clientId: string, threadId: string): void {
+  const store = getCurrentStore()
 
-  await store.query(
-    `INSERT INTO client_subscriptions (client_id, thread_id)
-     VALUES ($1, $2)
-     ON CONFLICT (client_id, thread_id) DO NOTHING`,
-    [clientId, threadId]
+  // Check if already subscribed
+  const existing = store.query(
+    tables.client_subscriptions.where({ client_id: clientId, thread_id: threadId }).first()
+  )
+
+  if (existing) {
+    // Already subscribed, nothing to do
+    return
+  }
+
+  const now = new Date().toISOString()
+
+  store.commit(
+    events.clientSubscriptionCreated({
+      client_id: clientId,
+      thread_id: threadId,
+      subscribed_at: now,
+    })
   )
 }
 
@@ -195,17 +219,26 @@ export async function subscribeToThread(clientId: string, threadId: string): Pro
  * @param threadId - Thread ID to unsubscribe from
  * @returns true if unsubscribed, false if not found
  */
-export async function unsubscribeFromThread(clientId: string, threadId: string): Promise<boolean> {
-  const store = await getStore()
+export function unsubscribeFromThread(clientId: string, threadId: string): boolean {
+  const store = getCurrentStore()
 
-  const result = await store.query(
-    `DELETE FROM client_subscriptions
-     WHERE client_id = $1 AND thread_id = $2
-     RETURNING client_id`,
-    [clientId, threadId]
+  // Check if subscription exists
+  const existing = store.query(
+    tables.client_subscriptions.where({ client_id: clientId, thread_id: threadId }).first()
   )
 
-  return result.rows.length > 0
+  if (!existing) {
+    return false
+  }
+
+  store.commit(
+    events.clientSubscriptionDeleted({
+      client_id: clientId,
+      thread_id: threadId,
+    })
+  )
+
+  return true
 }
 
 /**
@@ -217,15 +250,12 @@ export async function unsubscribeFromThread(clientId: string, threadId: string):
  * @param threadId - Thread ID
  * @returns Array of client IDs
  */
-export async function getClientsForThread(threadId: string): Promise<string[]> {
-  const store = await getStore()
+export function getClientsForThread(threadId: string): string[] {
+  const store = getCurrentStore()
 
-  const result = await store.query<{ client_id: string }>(
-    `SELECT client_id FROM client_subscriptions WHERE thread_id = $1`,
-    [threadId]
-  )
+  const rows = store.query(tables.client_subscriptions.where({ thread_id: threadId }))
 
-  return result.rows.map((row) => row.client_id)
+  return rows.map((row) => row.client_id)
 }
 
 /**
@@ -234,15 +264,12 @@ export async function getClientsForThread(threadId: string): Promise<string[]> {
  * @param clientId - Client ID
  * @returns Array of thread IDs
  */
-export async function getThreadsForClient(clientId: string): Promise<string[]> {
-  const store = await getStore()
+export function getThreadsForClient(clientId: string): string[] {
+  const store = getCurrentStore()
 
-  const result = await store.query<{ thread_id: string }>(
-    `SELECT thread_id FROM client_subscriptions WHERE client_id = $1`,
-    [clientId]
-  )
+  const rows = store.query(tables.client_subscriptions.where({ client_id: clientId }))
 
-  return result.rows.map((row) => row.thread_id)
+  return rows.map((row) => row.thread_id)
 }
 
 /**
@@ -253,13 +280,19 @@ export async function getThreadsForClient(clientId: string): Promise<string[]> {
  * @param clientId - Client ID
  * @returns Number of subscriptions removed
  */
-export async function unsubscribeFromAllThreads(clientId: string): Promise<number> {
-  const store = await getStore()
+export function unsubscribeFromAllThreads(clientId: string): number {
+  const store = getCurrentStore()
 
-  const result = await store.query(
-    `DELETE FROM client_subscriptions WHERE client_id = $1 RETURNING client_id`,
-    [clientId]
-  )
+  const rows = store.query(tables.client_subscriptions.where({ client_id: clientId }))
 
-  return result.rows.length
+  for (const row of rows) {
+    store.commit(
+      events.clientSubscriptionDeleted({
+        client_id: row.client_id,
+        thread_id: row.thread_id,
+      })
+    )
+  }
+
+  return rows.length
 }

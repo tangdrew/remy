@@ -6,7 +6,7 @@
  */
 
 import type { WorkerRegisterEvent } from '@remy/core/protocol/worker'
-import type { Worker } from '@remy/core/types/worker'
+import type { Worker, WorkerStatus } from '@remy/core/types/worker'
 import { hashSecret, timingSafeEqual } from '../auth.js'
 import type { Store } from '../db/client.js'
 import { events, tables } from '../db/client.js'
@@ -14,33 +14,53 @@ import { events, tables } from '../db/client.js'
 const DEFAULT_TIMEOUT_MS = 90_000 // 90 seconds
 
 /**
+ * Map database row to Worker type, handling JSON and timestamp conversions
+ */
+function mapWorkerRow(row: {
+  readonly id: string
+  readonly name: string | null
+  readonly secret_hash: string
+  readonly platform: string | null
+  readonly capabilities: string | null
+  readonly tools: string | null
+  readonly status: string
+  readonly last_heartbeat: string | null
+  readonly created_at: string
+}): Worker {
+  return {
+    id: row.id,
+    name: row.name ?? null,
+    secretHash: row.secret_hash,
+    platform: row.platform ? JSON.parse(row.platform) : null,
+    capabilities: row.capabilities ? JSON.parse(row.capabilities) : [],
+    tools: row.tools ? JSON.parse(row.tools) : null,
+    status: row.status as WorkerStatus,
+    lastHeartbeat: row.last_heartbeat ? new Date(row.last_heartbeat) : null,
+    createdAt: new Date(row.created_at),
+  }
+}
+
+/**
  * Validate a worker's secret against the stored hash
  *
  * Uses timing-safe comparison to prevent timing attacks.
  *
- * @param db - Database instance
+ * @param store - Store instance
  * @param workerId - Worker ID to validate
  * @param secret - Plain-text secret provided by worker
  * @returns true if secret matches, false otherwise
  */
-export async function validateWorkerSecret(
-  store: Store,
-  workerId: string,
-  secret: string
-): Promise<boolean> {
+export function validateWorkerSecret(store: Store, workerId: string, secret: string): boolean {
   // Fetch the worker's stored secret hash
-  const result = await store.query<{ secret_hash: string }>(
-    'SELECT secret_hash FROM workers WHERE id = $1',
-    [workerId]
-  )
+  const row = store.query(tables.workers.where({ id: workerId }).first())
 
-  if (result.rows.length === 0 || !result.rows[0]) {
+  if (!row) {
     // Worker doesn't exist - hash a dummy value to prevent timing attacks
     hashSecret('dummy-secret-to-prevent-timing-attack')
     return false
   }
 
-  const storedHash = result.rows[0].secret_hash
+  const storedHash = row.secret_hash
   const providedHash = hashSecret(secret)
 
   // Use timing-safe comparison
@@ -50,149 +70,161 @@ export async function validateWorkerSecret(
 /**
  * Register a new worker or update existing registration
  *
- * @param db - Database instance
+ * @param store - Store instance
  * @param event - Worker registration event from protocol
  * @param secretHash - Hashed secret for authentication
  * @returns Registered worker entity
  */
-export async function registerWorker(
+export function registerWorker(
   store: Store,
   event: WorkerRegisterEvent,
   secretHash: string
-): Promise<Worker> {
-  const now = new Date()
+): Worker {
+  const now = new Date().toISOString()
 
   // Check if worker already exists
-  const existing = await store.query<Worker>('SELECT * FROM workers WHERE id = $1', [
-    event.workerId,
-  ])
+  const existing = store.query(tables.workers.where({ id: event.workerId }).first())
 
-  if (existing.rows.length > 0) {
+  if (existing) {
     // Update existing worker
-    const result = await store.query<Worker>(
-      `UPDATE workers 
-       SET capabilities = $1,
-           tools = $2,
-           status = 'online',
-           last_heartbeat = $3,
-           secret_hash = $4
-       WHERE id = $5
-       RETURNING *`,
-      [event.capabilities, JSON.stringify(event.tools), now, secretHash, event.workerId]
+    store.commit(
+      events.workerUpdated({
+        id: event.workerId,
+        capabilities: JSON.stringify(event.capabilities),
+        tools: JSON.stringify(event.tools),
+        status: 'online',
+        last_heartbeat: now,
+      })
     )
-
-    return mapWorkerRow(result.rows[0])
+  } else {
+    // Insert new worker
+    store.commit(
+      events.workerRegistered({
+        id: event.workerId,
+        // WorkerRegisterEvent doesn't have a name field
+        name: undefined,
+        secret_hash: secretHash,
+        capabilities: JSON.stringify(event.capabilities),
+        tools: JSON.stringify(event.tools),
+        status: 'online',
+        last_heartbeat: now,
+        created_at: now,
+      })
+    )
   }
 
-  // Insert new worker
-  const result = await store.query<Worker>(
-    `INSERT INTO workers (id, secret_hash, capabilities, tools, status, last_heartbeat, created_at)
-     VALUES ($1, $2, $3, $4, 'online', $5, $6)
-     RETURNING *`,
-    [event.workerId, secretHash, event.capabilities, JSON.stringify(event.tools), now, now]
-  )
+  // Return the updated worker
+  const row = store.query(tables.workers.where({ id: event.workerId }).first())
+  if (!row) {
+    throw new Error('Failed to register worker')
+  }
 
-  return mapWorkerRow(result.rows[0])
+  return mapWorkerRow(row)
 }
 
 /**
  * Update worker's last heartbeat timestamp
  *
- * @param db - Database instance
+ * @param store - Store instance
  * @param workerId - Worker ID
  */
-export async function updateHeartbeat(store: Store, workerId: string): Promise<void> {
-  const now = new Date()
+export function updateHeartbeat(store: Store, workerId: string): void {
+  const now = new Date().toISOString()
 
-  await store.query(
-    `UPDATE workers 
-     SET last_heartbeat = $1,
-         status = 'online'
-     WHERE id = $2`,
-    [now, workerId]
+  store.commit(
+    events.workerUpdated({
+      id: workerId,
+      status: 'online',
+      last_heartbeat: now,
+    })
   )
 }
 
 /**
  * Get all currently online workers
  *
- * @param db - Database instance
+ * @param store - Store instance
  * @returns List of online workers
  */
-export async function getOnlineWorkers(store: Store): Promise<Worker[]> {
-  const result = await store.query<Worker>(
-    `SELECT * FROM workers WHERE status = 'online' ORDER BY created_at`
-  )
+export function getOnlineWorkers(store: Store): Worker[] {
+  const rows = store.query(tables.workers.where({ status: 'online' }).orderBy('created_at', 'asc'))
 
-  return result.rows.map(mapWorkerRow)
+  return rows.map(mapWorkerRow)
 }
 
 /**
  * Find a worker that provides a specific tool
  *
- * @param db - Database instance
+ * Note: LiveStore doesn't support JSONB contains, so we filter in memory
+ *
+ * @param store - Store instance
  * @param toolName - Name of the tool to find
  * @returns Worker that provides the tool, or null if not found
  */
-export async function getWorkerByTool(store: Store, toolName: string): Promise<Worker | null> {
-  // Query workers with JSONB contains check for tool name
-  const result = await store.query<Worker>(
-    `SELECT * FROM workers 
-     WHERE status = 'online' 
-     AND tools::jsonb @> $1::jsonb
-     LIMIT 1`,
-    [JSON.stringify([{ name: toolName }])]
-  )
+export function getWorkerByTool(store: Store, toolName: string): Worker | null {
+  const rows = store.query(tables.workers.where({ status: 'online' }))
 
-  if (result.rows.length === 0) {
-    return null
+  for (const row of rows) {
+    if (row.tools) {
+      const tools = JSON.parse(row.tools) as Array<{ name: string }>
+      if (tools.some((t) => t.name === toolName)) {
+        return mapWorkerRow(row)
+      }
+    }
   }
 
-  return mapWorkerRow(result.rows[0])
+  return null
 }
 
 /**
  * Check for workers that have exceeded the heartbeat timeout and mark them offline
  *
- * @param db - Database instance
+ * @param store - Store instance
  * @param timeoutMs - Timeout in milliseconds (default: 90000)
  * @returns Array of worker IDs that were marked offline
  */
-export async function checkWorkerTimeouts(
+export function checkWorkerTimeouts(
   store: Store,
   timeoutMs: number = DEFAULT_TIMEOUT_MS
-): Promise<string[]> {
+): string[] {
   const cutoffTime = new Date(Date.now() - timeoutMs)
+  const cutoffIso = cutoffTime.toISOString()
 
-  const result = await store.query<{ id: string }>(
-    `UPDATE workers
-     SET status = 'offline'
-     WHERE status = 'online'
-     AND (last_heartbeat IS NULL OR last_heartbeat < $1)
-     RETURNING id`,
-    [cutoffTime]
-  )
+  // Get all online workers
+  const rows = store.query(tables.workers.where({ status: 'online' }))
 
-  return result.rows.map((row) => row.id)
+  const timedOutIds: string[] = []
+
+  for (const row of rows) {
+    // Check if heartbeat is null or too old
+    if (!row.last_heartbeat || row.last_heartbeat < cutoffIso) {
+      // Mark as offline
+      store.commit(
+        events.workerUpdated({
+          id: row.id,
+          status: 'offline',
+        })
+      )
+      timedOutIds.push(row.id)
+    }
+  }
+
+  return timedOutIds
 }
 
 /**
- * Map database row to Worker type, handling JSON and timestamp conversions
+ * Get a worker by ID
+ *
+ * @param store - Store instance
+ * @param workerId - Worker ID
+ * @returns Worker or null if not found
  */
-function mapWorkerRow(row: any): Worker {
-  return {
-    id: row.id,
-    name: row.name ?? null,
-    secretHash: row.secret_hash,
-    platform: row.platform
-      ? typeof row.platform === 'string'
-        ? JSON.parse(row.platform)
-        : row.platform
-      : null,
-    capabilities: row.capabilities ?? [],
-    tools: row.tools ? (typeof row.tools === 'string' ? JSON.parse(row.tools) : row.tools) : null,
-    status: row.status,
-    lastHeartbeat: row.last_heartbeat ? new Date(row.last_heartbeat) : null,
-    createdAt: new Date(row.created_at),
+export function getWorker(store: Store, workerId: string): Worker | null {
+  const row = store.query(tables.workers.where({ id: workerId }).first())
+
+  if (!row) {
+    return null
   }
+
+  return mapWorkerRow(row)
 }

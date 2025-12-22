@@ -4,6 +4,7 @@
 
 import type { Schedule } from '@remy/core/types'
 import type { Store } from '../db/client.js'
+import { events, tables } from '../db/client.js'
 import { expandTemplate, getNextRunTime } from './cron.js'
 
 export interface SchedulerOptions {
@@ -17,6 +18,35 @@ export interface SchedulerOptions {
    * Callback when a schedule is triggered
    */
   onScheduleTrigger?: (schedule: Schedule) => Promise<void>
+}
+
+/**
+ * Map database row to Schedule type
+ */
+function mapScheduleRow(row: {
+  readonly id: string
+  readonly name: string
+  readonly cron: string
+  readonly enabled: boolean
+  readonly prompt: string
+  readonly thread_title_template: string | null
+  readonly allowed_tools: string | null
+  readonly next_run_at: string | null
+  readonly last_run_at: string | null
+  readonly created_at: string
+}): Schedule {
+  return {
+    id: row.id,
+    name: row.name,
+    cron: row.cron,
+    enabled: row.enabled,
+    prompt: row.prompt,
+    threadTitleTemplate: row.thread_title_template,
+    allowedTools: row.allowed_tools ? JSON.parse(row.allowed_tools) : [],
+    nextRunAt: row.next_run_at ? new Date(row.next_run_at) : null,
+    lastRunAt: row.last_run_at ? new Date(row.last_run_at) : null,
+    createdAt: new Date(row.created_at),
+  }
 }
 
 /**
@@ -35,7 +65,7 @@ export class Scheduler {
   private onScheduleTrigger?: (schedule: Schedule) => Promise<void>
 
   constructor(store: Store, options: SchedulerOptions = {}) {
-    this.store = db
+    this.store = store
     this.tickInterval = options.tickInterval || 60000 // 1 minute default
     this.onScheduleTrigger = options.onScheduleTrigger
   }
@@ -93,33 +123,25 @@ export class Scheduler {
     }
 
     const now = new Date()
+    const nowIso = now.toISOString()
 
-    // Find all enabled schedules where next_run_at is null or in the past
-    const result = await this.store.query<Schedule>(
-      `
-      SELECT 
-        id, name, cron, enabled, prompt, 
-        thread_title_template as "threadTitleTemplate",
-        allowed_tools as "allowedTools",
-        next_run_at as "nextRunAt",
-        last_run_at as "lastRunAt",
-        created_at as "createdAt"
-      FROM schedules
-      WHERE enabled = true
-        AND (next_run_at IS NULL OR next_run_at <= $1)
-      ORDER BY next_run_at ASC NULLS FIRST
-    `,
-      [now]
-    )
+    // Find all enabled schedules - we'll filter in memory since LiveStore
+    // doesn't support complex WHERE clauses
+    const allSchedules = this.store.query(tables.schedules.where({ enabled: true }))
 
-    const dueSchedules = result.rows
+    // Filter to those that are due (next_run_at is null or in the past)
+    const dueSchedules = allSchedules.filter((row) => {
+      if (!row.next_run_at) return true
+      return row.next_run_at <= nowIso
+    })
 
     // Process each due schedule
-    for (const schedule of dueSchedules) {
+    for (const row of dueSchedules) {
       try {
+        const schedule = mapScheduleRow(row)
         await this.processSchedule(schedule)
       } catch (error) {
-        console.error(`Error processing schedule ${schedule.id}:`, error)
+        console.error(`Error processing schedule ${row.id}:`, error)
         // Continue with other schedules even if one fails
       }
     }
@@ -144,15 +166,12 @@ export class Scheduler {
       const nextRunAt = getNextRunTime(schedule.cron, now)
 
       // Update schedule in database
-      await this.store.query(
-        `
-        UPDATE schedules
-        SET 
-          last_run_at = $1,
-          next_run_at = $2
-        WHERE id = $3
-      `,
-        [now, nextRunAt, schedule.id]
+      this.store.commit(
+        events.scheduleUpdated({
+          id: schedule.id,
+          last_run_at: now.toISOString(),
+          next_run_at: nextRunAt.toISOString(),
+        })
       )
     } catch (error) {
       console.error(`Failed to process schedule ${schedule.id} (${schedule.name}):`, error)

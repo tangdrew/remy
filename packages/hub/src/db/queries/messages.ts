@@ -4,18 +4,18 @@
 
 import type { CreateMessageInput, Message, MessageRole } from '@remy/core'
 import { generateMessageId } from '@remy/core'
-import { events, getStore, tables } from '../client'
+import { events, firstOrNull, getStore, tables } from '../client'
 
 /**
  * Database row type for messages (snake_case from SQL)
- * LiveStore returns Date objects for datetime columns
+ * LiveStore stores dates as ISO strings in SQLite text columns
  */
 interface MessageRow {
-  id: string
-  thread_id: string
-  role: string
-  content: string
-  created_at: Date
+  readonly id: string
+  readonly thread_id: string
+  readonly role: string
+  readonly content: string
+  readonly created_at: string
 }
 
 /**
@@ -27,7 +27,7 @@ function rowToMessage(row: MessageRow): Message {
     threadId: row.thread_id,
     role: row.role as MessageRole,
     content: row.content,
-    createdAt: row.created_at,
+    createdAt: new Date(row.created_at),
   }
 }
 
@@ -50,7 +50,8 @@ export async function createMessage(input: CreateMessageInput): Promise<Message>
   )
 
   // Query to get the created message
-  const result = await store.query(tables.messages.where({ id }).first())
+  const results = store.query(tables.messages.where({ id }).limit(1))
+  const result = firstOrNull(results)
 
   if (!result) {
     throw new Error('Failed to create message')
@@ -65,7 +66,8 @@ export async function createMessage(input: CreateMessageInput): Promise<Message>
 export async function getMessage(id: string): Promise<Message | null> {
   const store = await getStore()
 
-  const result = await store.query(tables.messages.where({ id }).first())
+  const results = store.query(tables.messages.where({ id }).limit(1))
+  const result = firstOrNull(results)
 
   return result ? rowToMessage(result) : null
 }
@@ -76,7 +78,7 @@ export async function getMessage(id: string): Promise<Message | null> {
 export async function listMessages(threadId: string): Promise<Message[]> {
   const store = await getStore()
 
-  const results = await store.query(
+  const results = store.query(
     tables.messages.where({ thread_id: threadId }).orderBy('created_at', 'asc')
   )
 
@@ -95,7 +97,7 @@ export async function listMessagesPaginated(
   const offset = options?.offset ?? 0
 
   // Get all messages for the thread
-  const allResults = await store.query(
+  const allResults = store.query(
     tables.messages.where({ thread_id: threadId }).orderBy('created_at', 'asc')
   )
 
@@ -112,7 +114,8 @@ export async function deleteMessage(id: string): Promise<boolean> {
   const store = await getStore()
 
   // Check if message exists before deleting
-  const existing = await store.query(tables.messages.where({ id }).first())
+  const existingRows = store.query(tables.messages.where({ id }).limit(1))
+  const existing = firstOrNull(existingRows)
 
   if (!existing) {
     return false
@@ -131,7 +134,7 @@ export async function deleteThreadMessages(threadId: string): Promise<number> {
   const store = await getStore()
 
   // Get all messages for the thread
-  const messages = await store.query(tables.messages.where({ thread_id: threadId }))
+  const messages = store.query(tables.messages.where({ thread_id: threadId }))
 
   // Commit delete event for each message
   for (const message of messages) {
@@ -147,7 +150,8 @@ export async function deleteThreadMessages(threadId: string): Promise<number> {
 export async function getMessageCount(threadId: string): Promise<number> {
   const store = await getStore()
 
-  const count = await store.query(tables.messages.where({ thread_id: threadId }).count())
+  // LiveStore may not support .count() directly - use length instead
+  const messages = store.query(tables.messages.where({ thread_id: threadId }))
 
-  return count
+  return messages.length
 }
