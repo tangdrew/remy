@@ -187,3 +187,6 @@ export function createThreadFromSchedule(schedule: Schedule): {
     allowedTools: schedule.allowedTools,
   }
 }
+
+// Re-export cron utilities
+export { getNextRunTime, expandTemplate } from './cron.js'
