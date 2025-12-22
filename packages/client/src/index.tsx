@@ -4,42 +4,42 @@
  * Terminal-based UI for interacting with Remy PACS hub
  */
 
-import { createCliRenderer } from '@opentui/core'
-import { createRoot } from '@opentui/react'
-import { useCallback, useEffect, useState } from 'react'
-import { ApprovalModal } from './components/ApprovalModal'
-import { ChatView } from './components/ChatView'
-import { ThreadList } from './components/ThreadList'
-import { WorkerStatus } from './components/WorkerStatus'
-import { useConnection } from './hooks/useConnection'
-import type { State } from './store'
-import { getState, subscribe } from './store'
+import { createCliRenderer } from "@opentui/core";
+import { createRoot } from "@opentui/react";
+import { useCallback, useEffect, useState } from "react";
+import { ApprovalModal } from "./components/ApprovalModal";
+import { ChatView } from "./components/ChatView";
+import { ThreadList } from "./components/ThreadList";
+import { WorkerStatus } from "./components/WorkerStatus";
+import { useConnection } from "./hooks/useConnection";
+import type { State } from "./store";
+import { getState, subscribe } from "./store";
 
 /**
  * Get connection options from environment
  */
 function getConnectionOptions() {
   return {
-    hubUrl: process.env.REMY_HUB_URL || 'http://localhost:4567',
-    clientId: process.env.REMY_CLIENT_ID || 'cl_default',
-    clientSecret: process.env.REMY_CLIENT_SECRET || 'remy_ck_dev',
-  }
+    hubUrl: process.env.REMY_HUB_URL || "http://localhost:3000",
+    clientId: process.env.REMY_CLIENT_ID || "cl_default",
+    clientSecret: process.env.REMY_CLIENT_SECRET || "remy_ck_dev",
+  };
 }
 
 /**
  * Main App component
  */
 function App() {
-  const [state, setState] = useState<State>(getState())
-  const connectionOptions = getConnectionOptions()
-  const { send } = useConnection(connectionOptions)
+  const [state, setState] = useState<State>(getState());
+  const connectionOptions = getConnectionOptions();
+  const { send } = useConnection(connectionOptions);
 
   // Subscribe to store changes
   useEffect(() => {
-    return subscribe(() => setState(getState()))
-  }, [])
+    return subscribe(() => setState(getState()));
+  }, []);
 
-  const { pendingApprovals } = state
+  const { pendingApprovals } = state;
 
   /**
    * Handle approval decision
@@ -47,24 +47,24 @@ function App() {
   const handleApprove = useCallback(
     (approvalId: string) => {
       send({
-        type: 'approval.resolve',
+        type: "approval.resolve",
         approvalId,
-        decision: 'approved',
-      }).catch(console.error)
+        decision: "approved",
+      }).catch(console.error);
     },
-    [send]
-  )
+    [send],
+  );
 
   const handleDeny = useCallback(
     (approvalId: string) => {
       send({
-        type: 'approval.resolve',
+        type: "approval.resolve",
         approvalId,
-        decision: 'denied',
-      }).catch(console.error)
+        decision: "denied",
+      }).catch(console.error);
     },
-    [send]
-  )
+    [send],
+  );
 
   return (
     <box flexDirection="row" width="100%" height="100%">
@@ -84,28 +84,28 @@ function App() {
         <ApprovalModal onApprove={handleApprove} onDeny={handleDeny} />
       )}
     </box>
-  )
+  );
 }
 
 /**
  * Entry point
  */
 async function main() {
-  const renderer = await createCliRenderer()
-  const root = createRoot(renderer)
+  const renderer = await createCliRenderer();
+  const root = createRoot(renderer);
 
-  root.render(<App />)
+  root.render(<App />);
 
   // Handle cleanup on exit
-  process.on('SIGINT', () => {
-    root.unmount()
-    process.exit(0)
-  })
+  process.on("SIGINT", () => {
+    root.unmount();
+    process.exit(0);
+  });
 
-  process.on('SIGTERM', () => {
-    root.unmount()
-    process.exit(0)
-  })
+  process.on("SIGTERM", () => {
+    root.unmount();
+    process.exit(0);
+  });
 }
 
-main().catch(console.error)
+main().catch(console.error);
