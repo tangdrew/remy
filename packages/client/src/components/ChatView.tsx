@@ -8,6 +8,27 @@ import { TextAttributes } from "@opentui/core";
 import { useEffect, useState } from "react";
 import { getState, setInputValue, type State, subscribe } from "../store";
 
+// Module-level state for keyboard handling
+// This allows the parent's global keyboard handler to control chat input
+let chatViewCallback: ((action: "clear") => void) | null = null;
+
+export function setChatViewCallback(callback: typeof chatViewCallback) {
+  chatViewCallback = callback;
+}
+
+export function handleChatViewKey(key: {
+  name: string;
+  shift?: boolean;
+  ctrl?: boolean;
+  meta?: boolean;
+}) {
+  if (!chatViewCallback) return;
+
+  if (key.name === "escape" && !key.ctrl && !key.meta) {
+    chatViewCallback("clear");
+  }
+}
+
 export interface ChatViewProps {
   sendMessage?: (content: string) => void;
 }
@@ -44,6 +65,15 @@ function getRoleFg(role: string): string | undefined {
   }
 }
 
+/**
+ * Format time for display
+ * Handles both Date objects and ISO string dates (from JSON)
+ */
+function formatTime(date: Date | string): string {
+  const d = typeof date === "string" ? new Date(date) : date;
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 export function ChatView({ sendMessage }: ChatViewProps) {
   const [state, setState] = useState<State>(getState());
 
@@ -52,9 +82,30 @@ export function ChatView({ sendMessage }: ChatViewProps) {
     return subscribe(() => setState(getState()));
   }, []);
 
-  const { messages, currentThreadId, isStreaming, inputValue, focusedPanel } =
-    state;
+  const {
+    messages,
+    currentThreadId,
+    isStreaming,
+    isLoadingMessages,
+    inputValue,
+    focusedPanel,
+  } = state;
   const isFocused = focusedPanel === "chat";
+
+  // Register callback for parent's keyboard handler
+  useEffect(() => {
+    const callback = (action: "clear") => {
+      if (action === "clear") {
+        setInputValue("");
+      }
+    };
+
+    setChatViewCallback(callback);
+
+    return () => {
+      setChatViewCallback(null);
+    };
+  }, []);
 
   /**
    * Handle input value changes
@@ -130,10 +181,7 @@ export function ChatView({ sendMessage }: ChatViewProps) {
                 </text>
                 <text attributes={TextAttributes.DIM}>
                   {" "}
-                  {message.createdAt.toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
+                  {formatTime(message.createdAt)}
                 </text>
               </box>
               {/* Message content */}
@@ -142,6 +190,15 @@ export function ChatView({ sendMessage }: ChatViewProps) {
               </box>
             </box>
           ))}
+
+          {/* Loading messages indicator */}
+          {isLoadingMessages && (
+            <box marginTop={1}>
+              <text fg="yellow" attributes={TextAttributes.DIM}>
+                Loading messages...
+              </text>
+            </box>
+          )}
 
           {/* Streaming indicator */}
           {isStreaming && (
