@@ -2,9 +2,10 @@
  * Dev Command - Start all Remy components in one process
  *
  * This command starts:
- * 1. Hub server (database + SSE endpoints)
- * 2. Worker runtime (plugin loading + tool execution)
- * 3. Client TUI (terminal interface) - TODO: Phase 5
+ * 1. OpenCode server (LLM orchestration sidecar)
+ * 2. Hub server (database + SSE endpoints + MCP server)
+ * 3. Worker runtime (plugin loading + tool execution)
+ * 4. Client TUI (terminal interface) - TODO: Phase 5
  *
  * Features:
  * - Single process for easy development
@@ -15,6 +16,7 @@
 
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { spawn, type Subprocess } from "bun";
 import { createServer } from "@remy/hub";
 import { createDatabase, setDatabase } from "@remy/hub/db";
 import { WorkerRuntime } from "@remy/worker";
@@ -26,6 +28,30 @@ interface DevOptions {
   verbose?: boolean;
   dataDir?: string;
   inMemory?: boolean;
+  opencodePort?: string;
+  noOpencode?: boolean;
+}
+
+/**
+ * Wait for OpenCode server to be ready
+ */
+async function waitForOpenCode(
+  url: string,
+  timeoutMs = 30000,
+): Promise<boolean> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const response = await fetch(`${url}/health`);
+      if (response.ok) {
+        return true;
+      }
+    } catch {
+      // Server not ready yet
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  return false;
 }
 
 /**
@@ -35,6 +61,11 @@ async function startDev(options: DevOptions): Promise<void> {
   const port = options.port ? parseInt(options.port, 10) : 3000;
   const hubUrl = options.hubUrl ?? `http://localhost:${port}`;
   const verbose = options.verbose ?? false;
+  const opencodePort = options.opencodePort
+    ? parseInt(options.opencodePort, 10)
+    : 4096;
+  const opencodeUrl = `http://localhost:${opencodePort}`;
+  const skipOpencode = options.noOpencode ?? false;
 
   // Determine data directory for persistent storage
   const defaultDataDir = join(process.cwd(), ".data");
@@ -45,6 +76,7 @@ async function startDev(options: DevOptions): Promise<void> {
   console.log("🚀 Starting Remy in development mode...\n");
 
   // Track components for graceful shutdown
+  let opencodeProcess: Subprocess | null = null;
   let hubServer: Awaited<ReturnType<typeof createServer>> | null = null;
   let workerRuntime: WorkerRuntime | null = null;
   let isShuttingDown = false;
@@ -76,6 +108,13 @@ async function startDev(options: DevOptions): Promise<void> {
         console.log("✅ Hub stopped");
       }
 
+      // Finally stop OpenCode sidecar
+      if (opencodeProcess) {
+        console.log("🤖 Stopping OpenCode...");
+        opencodeProcess.kill();
+        console.log("✅ OpenCode stopped");
+      }
+
       console.log("👋 Goodbye!\n");
       process.exit(0);
     } catch (error) {
@@ -89,7 +128,53 @@ async function startDev(options: DevOptions): Promise<void> {
   process.on("SIGTERM", () => shutdown("SIGTERM"));
 
   try {
-    // 1. Start Hub Server
+    // 1. Start OpenCode sidecar (if not disabled)
+    if (!skipOpencode) {
+      console.log("🤖 Starting OpenCode server...");
+
+      // Check if opencode command exists
+      const whichResult = spawn(["which", "opencode"], {
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      await whichResult.exited;
+
+      if (whichResult.exitCode !== 0) {
+        console.log(
+          "⚠️  OpenCode not found in PATH. Install with: npm install -g opencode",
+        );
+        console.log("   Continuing without OpenCode (LLM processing disabled)");
+      } else {
+        opencodeProcess = spawn(
+          ["opencode", "serve", "--port", String(opencodePort)],
+          {
+            stdout: verbose ? "inherit" : "ignore",
+            stderr: verbose ? "inherit" : "pipe",
+          },
+        );
+
+        // Wait for OpenCode to be ready
+        const ready = await waitForOpenCode(opencodeUrl);
+        if (ready) {
+          console.log(
+            `✅ OpenCode server running on http://localhost:${opencodePort}\n`,
+          );
+          // Set environment variable for hub to use
+          process.env.OPENCODE_URL = opencodeUrl;
+        } else {
+          console.log("⚠️  OpenCode failed to start within timeout");
+          console.log(
+            "   Continuing without OpenCode (LLM processing disabled)",
+          );
+          opencodeProcess.kill();
+          opencodeProcess = null;
+        }
+      }
+    } else {
+      console.log("⏭️  Skipping OpenCode (--no-opencode flag set)\n");
+    }
+
+    // 2. Start Hub Server
     console.log("🏢 Starting hub server...");
 
     // Create data directory if using persistent storage
@@ -105,22 +190,16 @@ async function startDev(options: DevOptions): Promise<void> {
     const db = await createDatabase(dataDir);
     setDatabase(db); // Set as global instance for query functions
 
-    // Get Anthropic API key from environment
-    const anthropicApiKey = process.env.ANTHROPIC_API_KEY;
-    if (!anthropicApiKey) {
-      console.log("⚠️  ANTHROPIC_API_KEY not set - LLM processing disabled");
-    }
-
     hubServer = await createServer({
       db,
       port,
       hostname: "localhost",
       verbose,
-      anthropicApiKey,
+      opencodeUrl: process.env.OPENCODE_URL,
     });
     console.log(`✅ Hub server running on http://localhost:${port}\n`);
 
-    // 2. Start Worker Runtime with dev defaults
+    // 3. Start Worker Runtime with dev defaults
     console.log("🔧 Starting worker...");
     // Set dev defaults via environment if not already set
     if (!process.env.REMY_WORKER_ID) {
@@ -137,7 +216,7 @@ async function startDev(options: DevOptions): Promise<void> {
     await workerRuntime.start();
     console.log("✅ Worker started\n");
 
-    // 3. TODO: Start Client TUI (Phase 5)
+    // 4. TODO: Start Client TUI (Phase 5)
     // console.log('🖥️  Starting client TUI...')
     // const client = await startClient({ hubUrl })
     // console.log('✅ Client started\n')
@@ -145,9 +224,12 @@ async function startDev(options: DevOptions): Promise<void> {
     console.log("━".repeat(50));
     console.log("✨ Remy is ready!");
     console.log("━".repeat(50));
-    console.log(`Hub:    http://localhost:${port}`);
+    if (opencodeProcess) {
+      console.log(`OpenCode: http://localhost:${opencodePort}`);
+    }
+    console.log(`Hub:      http://localhost:${port}`);
     console.log(
-      `Worker: Connected (${workerRuntime.getStats().toolCount} tools)`,
+      `Worker:   Connected (${workerRuntime.getStats().toolCount} tools)`,
     );
     console.log("━".repeat(50));
     console.log("\nPress Ctrl+C to stop\n");
@@ -164,6 +246,9 @@ async function startDev(options: DevOptions): Promise<void> {
     if (hubServer) {
       await hubServer.stop().catch(console.error);
     }
+    if (opencodeProcess) {
+      opencodeProcess.kill();
+    }
 
     process.exit(1);
   }
@@ -173,8 +258,10 @@ async function startDev(options: DevOptions): Promise<void> {
  * Dev command definition
  */
 export const devCommand = new Command("dev")
-  .description("Start hub, worker, and client in development mode")
+  .description("Start OpenCode, hub, worker, and client in development mode")
   .option("-p, --port <port>", "Hub server port", "3000")
+  .option("--opencode-port <port>", "OpenCode server port", "4096")
+  .option("--no-opencode", "Skip starting OpenCode sidecar")
   .option("--hub-url <url>", "Hub URL for worker connection")
   .option("-v, --verbose", "Enable verbose logging", false)
   .option(
