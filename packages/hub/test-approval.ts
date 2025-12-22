@@ -5,6 +5,8 @@
 import { ApprovalManager } from './src/approval/manager'
 import { StreamManager } from './src/streams'
 import { createDatabase } from './src/db/client'
+import { createThread } from './src/db/queries/threads'
+import { createToolCall } from './src/db/queries/tool-calls'
 import type { ToolCall, ToolDefinition } from '@remy/core'
 
 async function testApprovalManager() {
@@ -13,6 +15,14 @@ async function testApprovalManager() {
   // Initialize database
   const db = await createDatabase()
   console.log('✓ Database initialized')
+
+  // Create test thread (required by FK constraint)
+  await createThread({
+    id: 'th_test123',
+    sourceType: 'test',
+    status: 'active',
+  })
+  console.log('✓ Test thread created')
 
   // Create stream manager
   const streamManager = new StreamManager()
@@ -45,19 +55,12 @@ async function testApprovalManager() {
   // Test 2: requestApproval (with timeout)
   console.log('\nTest requestApproval with auto-expire:')
 
-  const toolCall: ToolCall = {
+  const toolCall = await createToolCall({
     id: 'tc_test123',
     threadId: 'th_test123',
     tool: 'delete-file',
     arguments: { path: '/tmp/test.txt' },
-    workerId: null,
-    status: 'pending',
-    result: null,
-    error: null,
-    startedAt: null,
-    completedAt: null,
-    createdAt: new Date(),
-  }
+  })
 
   // Use short timeout for test
   const shortTimeoutTool: ToolDefinition = {
@@ -79,19 +82,12 @@ async function testApprovalManager() {
   // Test 3: Manual approval resolution
   console.log('\nTest manual approval resolution:')
 
-  const toolCall2: ToolCall = {
+  const toolCall2 = await createToolCall({
     id: 'tc_test456',
     threadId: 'th_test123',
     tool: 'delete-file',
     arguments: { path: '/tmp/test2.txt' },
-    workerId: null,
-    status: 'pending',
-    result: null,
-    error: null,
-    startedAt: null,
-    completedAt: null,
-    createdAt: new Date(),
-  }
+  })
 
   const approval2Promise = approvalManager.requestApproval(toolCall2, destructiveTool)
 

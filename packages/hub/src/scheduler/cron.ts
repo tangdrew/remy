@@ -2,19 +2,19 @@
  * Cron parser utilities for schedule management
  */
 
-import parseExpression from 'cron-parser'
+import { CronExpressionParser } from 'cron-parser'
 import type { Schedule } from '@remy/core/types'
 
 /**
  * Get the next run time for a cron expression
- * @param cronExpr - Cron expression (e.g., "0 9 * * 1-5")
+ * @param cronExpr - Cron expression (e.g., "0 9 * * *")
  * @param after - Calculate next run after this date (defaults to now)
  * @returns Next scheduled run time
  * @throws Error if cron expression is invalid
  */
 export function getNextRunTime(cronExpr: string, after?: Date): Date {
   try {
-    const interval = parseExpression(cronExpr, {
+    const interval = CronExpressionParser.parse(cronExpr, {
       currentDate: after || new Date(),
       tz: 'UTC',
     })
