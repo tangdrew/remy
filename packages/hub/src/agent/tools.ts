@@ -60,7 +60,7 @@ export async function routeToolCall(store: Store, toolName: string): Promise<Wor
  * @returns Worker that provides the tool, or null if not found
  */
 export async function findWorkerForTool(store: Store, toolName: string): Promise<Worker | null> {
-  return await routeToolCall(db, toolName)
+  return await routeToolCall(store, toolName)
 }
 
 /**

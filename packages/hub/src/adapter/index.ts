@@ -3,7 +3,7 @@
  *
  * Provides a high-level interface for:
  * - Running conversations via OpenCode backend
- * - Syncing OpenCode sessions to PGlite threads
+ * - Syncing OpenCode sessions to LiveStore threads
  * - Forwarding OpenCode events to clients via SSE
  */
 
