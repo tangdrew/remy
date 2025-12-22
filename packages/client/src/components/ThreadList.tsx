@@ -38,20 +38,22 @@ export function handleThreadListNavigation(key: {
 
 /**
  * Format date for display
+ * Handles both Date objects and ISO string dates (from JSON)
  */
-function formatDate(date: Date): string {
+function formatDate(date: Date | string): string {
+  const d = typeof date === "string" ? new Date(date) : date;
   const now = new Date();
-  const diff = now.getTime() - date.getTime();
+  const diff = now.getTime() - d.getTime();
   const days = Math.floor(diff / (1000 * 60 * 60 * 24));
 
   if (days === 0) {
-    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   } else if (days === 1) {
     return "Yesterday";
   } else if (days < 7) {
-    return date.toLocaleDateString([], { weekday: "short" });
+    return d.toLocaleDateString([], { weekday: "short" });
   } else {
-    return date.toLocaleDateString([], { month: "short", day: "numeric" });
+    return d.toLocaleDateString([], { month: "short", day: "numeric" });
   }
 }
 
