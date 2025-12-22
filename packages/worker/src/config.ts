@@ -12,11 +12,11 @@
  * - REMY_WORKER_SECRET: worker secret
  */
 
-import { z } from 'zod'
+import { existsSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { parse as parseYAML } from 'yaml'
-import { readFileSync, existsSync } from 'fs'
-import { homedir } from 'os'
-import { join } from 'path'
+import { z } from 'zod'
 
 /**
  * Plugin configuration schema

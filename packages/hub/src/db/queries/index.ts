@@ -4,52 +4,50 @@
  * Exports all query functions for threads, messages, and tool calls
  */
 
-// Thread queries
+// Approval queries (from approval module)
 export {
-  createThread,
-  getThread,
-  listThreads,
-  updateThread,
-  deleteThread,
-  getThreadsBySource,
-} from './threads'
+  createApproval,
+  deleteApproval,
+  getApproval,
+  getApprovalByCallId,
+  getExpiredApprovals,
+  getPendingApprovals,
+  listApprovals,
+  listApprovalsByStatus,
+  markExpiredApprovals,
+  updateApproval,
+} from '../../approval/queries'
 
 // Message queries
 export {
   createMessage,
-  getMessage,
-  listMessages,
-  listMessagesPaginated,
   deleteMessage,
   deleteThreadMessages,
+  getMessage,
   getMessageCount,
+  listMessages,
+  listMessagesPaginated,
 } from './messages'
-
+// Thread queries
+export {
+  createThread,
+  deleteThread,
+  getThread,
+  getThreadsBySource,
+  listThreads,
+  updateThread,
+} from './threads'
 // Tool call queries
 export {
+  claimToolCall,
+  completeToolCall,
   createToolCall,
+  deleteToolCall,
+  failToolCall,
+  getPendingToolCalls,
   getToolCall,
   listToolCalls,
   listToolCallsByStatus,
   listToolCallsByWorker,
   updateToolCall,
-  deleteToolCall,
-  getPendingToolCalls,
-  claimToolCall,
-  completeToolCall,
-  failToolCall,
 } from './tool-calls'
-
-// Approval queries (from approval module)
-export {
-  createApproval,
-  getApproval,
-  getApprovalByCallId,
-  listApprovals,
-  listApprovalsByStatus,
-  updateApproval,
-  deleteApproval,
-  getPendingApprovals,
-  getExpiredApprovals,
-  markExpiredApprovals,
-} from '../../approval/queries'

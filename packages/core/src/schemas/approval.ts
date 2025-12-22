@@ -2,9 +2,9 @@
  * Approval Zod schemas - runtime validation for approval entities
  */
 
-import { z } from "zod"
+import { z } from 'zod'
 
-export const ApprovalStatusSchema = z.enum(["pending", "approved", "denied", "expired"])
+export const ApprovalStatusSchema = z.enum(['pending', 'approved', 'denied', 'expired'])
 
 export const ApprovalSchema = z.object({
   id: z.string(),
@@ -38,6 +38,6 @@ export const UpdateApprovalInputSchema = z.object({
 
 export const ApprovalDecisionSchema = z.object({
   approvalId: z.string(),
-  decision: z.enum(["approved", "denied"]),
+  decision: z.enum(['approved', 'denied']),
   decidedBy: z.string().optional(),
 })

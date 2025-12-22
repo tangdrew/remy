@@ -3,19 +3,18 @@
  */
 
 export {
-  registerWorker,
-  updateHeartbeat,
-  getOnlineWorkers,
-  getWorkerByTool,
-  checkWorkerTimeouts,
-} from './workers.js'
-
-export {
-  registerClient,
-  validateClient,
-  getClient,
-  listClients,
-  deleteClient,
   type Client,
   type ClientRegistration,
+  deleteClient,
+  getClient,
+  listClients,
+  registerClient,
+  validateClient,
 } from './clients.js'
+export {
+  checkWorkerTimeouts,
+  getOnlineWorkers,
+  getWorkerByTool,
+  registerWorker,
+  updateHeartbeat,
+} from './workers.js'

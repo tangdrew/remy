@@ -2,15 +2,15 @@
  * Test script for client registry and authentication
  */
 
+import { generateSecret, hashSecret, isLocalConnection, validateBearerToken } from './src/auth'
+import { createDatabase } from './src/db/client'
 import {
-  registerClient,
-  validateClient,
+  deleteClient,
   getClient,
   listClients,
-  deleteClient,
+  registerClient,
+  validateClient,
 } from './src/registry/clients'
-import { hashSecret, generateSecret, validateBearerToken, isLocalConnection } from './src/auth'
-import { createDatabase } from './src/db/client'
 
 async function testAuthFunctions() {
   console.log('Testing auth functions...')

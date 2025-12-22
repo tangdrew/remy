@@ -4,8 +4,8 @@
  */
 
 import { readdir, stat } from 'node:fs/promises'
-import { join, resolve, relative } from 'node:path'
-import type { ToolPlugin, ToolDefinition, ToolResult, ToolError } from '@remy/core/types'
+import { join, relative, resolve } from 'node:path'
+import type { ToolDefinition, ToolPlugin, ToolResult } from '@remy/core/types'
 
 interface FsConfig {
   /** Root directory - all operations restricted to this path */

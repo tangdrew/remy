@@ -2,9 +2,9 @@
  * Database queries for approvals
  */
 
-import { getDatabase } from '../db/client'
-import type { Approval, CreateApprovalInput, UpdateApprovalInput, ApprovalStatus } from '@remy/core'
+import type { Approval, ApprovalStatus, CreateApprovalInput, UpdateApprovalInput } from '@remy/core'
 import { generateApprovalId } from '@remy/core'
+import { getDatabase } from '../db/client'
 
 /**
  * Database row type for approvals (snake_case from SQL)

@@ -2,8 +2,8 @@
  * Test for plugin loader and registry
  */
 
-import { loadPlugin, PluginRegistry } from './src/plugins'
 import type { ToolPlugin } from '@remy/core'
+import { PluginRegistry } from './src/plugins'
 
 // Create a mock plugin for testing
 const mockPlugin: ToolPlugin = {

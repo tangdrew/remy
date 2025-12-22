@@ -8,7 +8,7 @@
  * - Handles plugin lifecycle (destroy)
  */
 
-import type { ToolPlugin, ToolDefinition, ToolResult } from '@remy/core'
+import type { ToolDefinition, ToolPlugin, ToolResult } from '@remy/core'
 
 /**
  * Error thrown when tool execution fails

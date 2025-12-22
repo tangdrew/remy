@@ -3,8 +3,8 @@
  * Run with: bun run packages/worker/test-connection.ts
  */
 
-import { HubConnection } from './src/stream/connection'
 import type { WorkerCommand } from '@remy/core/protocol'
+import { HubConnection } from './src/stream/connection'
 
 async function testConnection() {
   console.log('Testing HubConnection...\n')

@@ -13,7 +13,7 @@ The agent module provides LLM orchestration with tool execution for the Remy PAC
 import { createDatabase } from '@remy/hub/db'
 import { AgentRunner } from '@remy/hub'
 
-const db = await createDatabase(':memory:')
+const db = await createDatabase() // undefined = in-memory
 const runner = new AgentRunner(db, {
   apiKey: process.env.ANTHROPIC_API_KEY!,
   model: 'claude-3-5-sonnet-20241022',

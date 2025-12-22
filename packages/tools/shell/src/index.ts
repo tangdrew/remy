@@ -4,7 +4,7 @@
  * Provides secure shell command execution with configurable security controls.
  */
 
-import type { ToolPlugin, ToolDefinition, ToolResult, ToolError } from '@remy/core'
+import type { ToolDefinition, ToolError, ToolPlugin, ToolResult } from '@remy/core'
 
 export interface ShellConfig {
   /** Commands explicitly allowed (whitelist). If set, only these commands can run. */
@@ -64,7 +64,7 @@ function isDangerousCommand(command: string, blockedCommands: string[]): boolean
   // Check exact matches and partial matches
   for (const blocked of blockedCommands) {
     const blockedLower = blocked.toLowerCase()
-    if (trimmed === blockedLower || trimmed.startsWith(blockedLower + ' ')) {
+    if (trimmed === blockedLower || trimmed.startsWith(`${blockedLower} `)) {
       return true
     }
   }

@@ -2,15 +2,17 @@
  * Worker Zod schemas - runtime validation for worker entities
  */
 
-import { z } from "zod"
+import { z } from 'zod'
 
-export const WorkerStatusSchema = z.enum(["online", "offline"])
+export const WorkerStatusSchema = z.enum(['online', 'offline'])
 
-export const WorkerPlatformSchema = z.object({
-  os: z.string().optional(),
-  arch: z.string().optional(),
-  hostname: z.string().optional(),
-}).passthrough()
+export const WorkerPlatformSchema = z
+  .object({
+    os: z.string().optional(),
+    arch: z.string().optional(),
+    hostname: z.string().optional(),
+  })
+  .passthrough()
 
 export const WorkerSchema = z.object({
   id: z.string(),

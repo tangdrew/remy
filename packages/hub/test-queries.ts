@@ -4,13 +4,12 @@
 
 import { createDatabase } from './src/db/client'
 import {
-  createThread,
-  getThread,
-  listThreads,
   createMessage,
-  listMessages,
+  createThread,
   createToolCall,
-  getToolCall,
+  getThread,
+  listMessages,
+  listThreads,
   updateToolCall,
 } from './src/db/queries'
 

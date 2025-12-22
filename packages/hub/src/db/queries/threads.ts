@@ -2,9 +2,9 @@
  * Database queries for threads
  */
 
-import { getDatabase } from '../client'
-import type { Thread, CreateThreadInput, UpdateThreadInput, ThreadStatus } from '@remy/core'
+import type { CreateThreadInput, Thread, ThreadStatus, UpdateThreadInput } from '@remy/core'
 import { generateThreadId } from '@remy/core'
+import { getDatabase } from '../client'
 
 /**
  * Database row type for threads (snake_case from SQL)

@@ -4,10 +4,10 @@
  * Manages SSE connection to hub and sends commands via fetch
  */
 
-import { useEffect, useCallback, useRef } from 'react'
+import type { ClientCommand, ClientEvent } from '@remy/core/protocol'
 import { EventSource as EventSourcePolyfill } from 'eventsource'
-import type { ClientEvent, ClientCommand } from '@remy/core/protocol'
-import { setConnectionState, addMessage, setWorkers, addApproval, setStreaming } from '../store'
+import { useCallback, useEffect, useRef } from 'react'
+import { addApproval, addMessage, setConnectionState, setStreaming, setWorkers } from '../store'
 
 // Use polyfill for Node/Bun environments
 const EventSourceImpl =
@@ -96,7 +96,7 @@ export function useConnection(options: ConnectionOptions) {
 
       // Calculate backoff delay
       const delay = Math.min(
-        initialReconnectDelay * Math.pow(2, reconnectAttempts.current),
+        initialReconnectDelay * 2 ** reconnectAttempts.current,
         maxReconnectDelay
       )
       reconnectAttempts.current++

@@ -10,18 +10,18 @@
  */
 
 import Anthropic from '@anthropic-ai/sdk'
-import type { Database } from '../db/client.js'
-import { listMessages, createMessage } from '../db/queries/messages.js'
-import { createToolCall, updateToolCall } from '../db/queries/tool-calls.js'
-import { updateThread } from '../db/queries/threads.js'
-import { getAvailableTools, routeToolCall, type AnthropicTool } from './tools.js'
-import type { Message } from '@remy/core/types/message'
 import type {
-  MessageParam,
   ContentBlock,
+  MessageParam,
   TextBlock,
   ToolUseBlock,
 } from '@anthropic-ai/sdk/resources/messages'
+import type { Message } from '@remy/core/types/message'
+import type { Database } from '../db/client.js'
+import { createMessage, listMessages } from '../db/queries/messages.js'
+import { updateThread } from '../db/queries/threads.js'
+import { createToolCall, updateToolCall } from '../db/queries/tool-calls.js'
+import { getAvailableTools, routeToolCall } from './tools.js'
 
 /**
  * Configuration for AgentRunner

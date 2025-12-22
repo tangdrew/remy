@@ -5,8 +5,8 @@
  * Clients are applications that consume the PACS Hub API.
  */
 
-import { getDatabase } from '../db/client.js'
 import { generateSecret, hashSecret } from '../auth.js'
+import { getDatabase } from '../db/client.js'
 
 export interface Client {
   id: string

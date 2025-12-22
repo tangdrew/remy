@@ -11,12 +11,12 @@
  * 7. Handles graceful shutdown (SIGINT/SIGTERM)
  */
 
+import type { WorkerCommand, WorkerEvent } from '@remy/core/protocol'
+import { isToolCallCommand, isToolCancelCommand } from '@remy/core/protocol'
 import { loadConfig, type WorkerConfig } from './config'
 import { loadPlugins } from './plugins/loader'
 import { PluginRegistry } from './plugins/registry'
 import { HubConnection } from './stream/connection'
-import type { WorkerCommand, WorkerEvent } from '@remy/core/protocol'
-import { isToolCallCommand, isToolCancelCommand } from '@remy/core/protocol'
 
 /**
  * Active tool call tracking

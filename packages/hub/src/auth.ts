@@ -47,7 +47,7 @@ export async function validateBearerToken(
     return null
   }
 
-  const [type, id, secret] = parts
+  const [type, id, _secret] = parts
 
   // Validate type
   if (type !== 'worker' && type !== 'client') {

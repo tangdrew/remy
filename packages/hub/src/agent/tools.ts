@@ -9,8 +9,8 @@
 
 import type { ToolDefinition } from '@remy/core/types/tool'
 import type { Worker } from '@remy/core/types/worker'
-import { getOnlineWorkers, getWorkerByTool } from '../registry/workers.js'
 import type { Database } from '../db/client.js'
+import { getOnlineWorkers, getWorkerByTool } from '../registry/workers.js'
 
 /**
  * Tool formatted for Anthropic SDK

@@ -2,9 +2,9 @@
  * Database queries for tool calls
  */
 
-import { getDatabase } from '../client'
-import type { ToolCall, CreateToolCallInput, UpdateToolCallInput, ToolCallStatus } from '@remy/core'
+import type { CreateToolCallInput, ToolCall, ToolCallStatus, UpdateToolCallInput } from '@remy/core'
 import { generateToolCallId } from '@remy/core'
+import { getDatabase } from '../client'
 
 /**
  * Database row type for tool calls (snake_case from SQL)

@@ -13,9 +13,10 @@
  * - Hides: routing, SSE details, connection management, error handling
  */
 
+import type { ClientCommand, WorkerEvent } from '@remy/core/protocol'
+import { Hono } from 'hono'
 import type { Database } from './db/client'
 import { StreamManager } from './streams'
-import type { WorkerEvent, ClientCommand } from '@remy/core/protocol'
 
 export interface ServerOptions {
   /** Database instance */
@@ -57,146 +58,128 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     }
   }
 
+  // Create Hono app
+  const app = new Hono()
+
+  // Logging middleware
+  app.use('*', async (c, next) => {
+    log(`${c.req.method} ${c.req.path}`)
+    await next()
+  })
+
+  // ============================================================
+  // Health Check
+  // ============================================================
+  app.get('/health', (c) => {
+    return c.json({
+      status: 'ok',
+      timestamp: new Date().toISOString(),
+      connections: streams.getSubscriptionCount(),
+    })
+  })
+
+  // ============================================================
+  // Worker SSE Connection (GET /workers/:id/commands)
+  // ============================================================
+  app.get('/workers/:workerId/commands', (c) => {
+    const workerId = c.req.param('workerId')
+    if (!workerId) {
+      return c.text('Missing worker ID', 400)
+    }
+
+    log(`Worker connecting: ${workerId}`)
+
+    const stream = streams.subscribe('worker', workerId)
+
+    return new Response(stream, {
+      headers: {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+        Connection: 'keep-alive',
+      },
+    })
+  })
+
+  // ============================================================
+  // Client SSE Connection (GET /clients/:id/events)
+  // ============================================================
+  app.get('/clients/:clientId/events', (c) => {
+    const clientId = c.req.param('clientId')
+    if (!clientId) {
+      return c.text('Missing client ID', 400)
+    }
+
+    log(`Client connecting: ${clientId}`)
+
+    const stream = streams.subscribe('client', clientId)
+
+    return new Response(stream, {
+      headers: {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+        Connection: 'keep-alive',
+      },
+    })
+  })
+
+  // ============================================================
+  // Worker Events (Worker → Hub) POST /workers/:id/events
+  // ============================================================
+  app.post('/workers/:workerId/events', async (c) => {
+    const workerId = c.req.param('workerId')
+    if (!workerId) {
+      return c.text('Missing worker ID', 400)
+    }
+
+    try {
+      const event = (await c.req.json()) as WorkerEvent
+      log(`Worker event: ${workerId} -> ${event.type}`)
+
+      // Handle worker events
+      await handleWorkerEvent(db, streams, workerId, event)
+
+      return c.json({ success: true })
+    } catch (error) {
+      log(`Error handling worker event: ${error}`)
+      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+    }
+  })
+
+  // ============================================================
+  // Client Commands (Client → Hub) POST /clients/:id/commands
+  // ============================================================
+  app.post('/clients/:clientId/commands', async (c) => {
+    const clientId = c.req.param('clientId')
+    if (!clientId) {
+      return c.text('Missing client ID', 400)
+    }
+
+    try {
+      const command = (await c.req.json()) as ClientCommand
+      log(`Client command: ${clientId} -> ${command.type}`)
+
+      // Handle client commands
+      await handleClientCommand(db, streams, clientId, command)
+
+      return c.json({ success: true })
+    } catch (error) {
+      log(`Error handling client command: ${error}`)
+      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+    }
+  })
+
+  // ============================================================
+  // 404 Handler
+  // ============================================================
+  app.notFound((c) => {
+    return c.text('Not Found', 404)
+  })
+
+  // Start server with Hono app
   const server = Bun.serve({
     hostname,
     port,
-    async fetch(req) {
-      const url = new URL(req.url)
-      const method = req.method
-
-      log(`${method} ${url.pathname}`)
-
-      // ============================================================
-      // Health Check
-      // ============================================================
-      if (method === 'GET' && url.pathname === '/health') {
-        return new Response(
-          JSON.stringify({
-            status: 'ok',
-            timestamp: new Date().toISOString(),
-            connections: streams.getSubscriptionCount(),
-          }),
-          {
-            headers: { 'Content-Type': 'application/json' },
-          }
-        )
-      }
-
-      // ============================================================
-      // Worker SSE Connection (GET /workers/:id/commands)
-      // ============================================================
-      const workerConnectMatch = url.pathname.match(/^\/workers\/([^/]+)\/commands$/)
-      if (method === 'GET' && workerConnectMatch) {
-        const workerId = workerConnectMatch[1]
-        if (!workerId) {
-          return new Response('Missing worker ID', { status: 400 })
-        }
-
-        log(`Worker connecting: ${workerId}`)
-
-        const stream = streams.subscribe('worker', workerId)
-
-        return new Response(stream, {
-          headers: {
-            'Content-Type': 'text/event-stream',
-            'Cache-Control': 'no-cache',
-            Connection: 'keep-alive',
-          },
-        })
-      }
-
-      // ============================================================
-      // Client SSE Connection (GET /clients/:id/events)
-      // ============================================================
-      const clientConnectMatch = url.pathname.match(/^\/clients\/([^/]+)\/events$/)
-      if (method === 'GET' && clientConnectMatch) {
-        const clientId = clientConnectMatch[1]
-        if (!clientId) {
-          return new Response('Missing client ID', { status: 400 })
-        }
-
-        log(`Client connecting: ${clientId}`)
-
-        const stream = streams.subscribe('client', clientId)
-
-        return new Response(stream, {
-          headers: {
-            'Content-Type': 'text/event-stream',
-            'Cache-Control': 'no-cache',
-            Connection: 'keep-alive',
-          },
-        })
-      }
-
-      // ============================================================
-      // Worker Events (Worker → Hub) POST /workers/:id/events
-      // ============================================================
-      const workerEventsMatch = url.pathname.match(/^\/workers\/([^/]+)\/events$/)
-      if (method === 'POST' && workerEventsMatch) {
-        const workerId = workerEventsMatch[1]
-        if (!workerId) {
-          return new Response('Missing worker ID', { status: 400 })
-        }
-
-        try {
-          const event = (await req.json()) as WorkerEvent
-          log(`Worker event: ${workerId} -> ${event.type}`)
-
-          // Handle worker events
-          await handleWorkerEvent(db, streams, workerId, event)
-
-          return new Response(JSON.stringify({ success: true }), {
-            headers: { 'Content-Type': 'application/json' },
-          })
-        } catch (error) {
-          log(`Error handling worker event: ${error}`)
-          return new Response(
-            JSON.stringify({ error: error instanceof Error ? error.message : 'Unknown error' }),
-            {
-              status: 500,
-              headers: { 'Content-Type': 'application/json' },
-            }
-          )
-        }
-      }
-
-      // ============================================================
-      // Client Commands (Client → Hub) POST /clients/:id/commands
-      // ============================================================
-      const clientCommandsMatch = url.pathname.match(/^\/clients\/([^/]+)\/commands$/)
-      if (method === 'POST' && clientCommandsMatch) {
-        const clientId = clientCommandsMatch[1]
-        if (!clientId) {
-          return new Response('Missing client ID', { status: 400 })
-        }
-
-        try {
-          const command = (await req.json()) as ClientCommand
-          log(`Client command: ${clientId} -> ${command.type}`)
-
-          // Handle client commands
-          await handleClientCommand(db, streams, clientId, command)
-
-          return new Response(JSON.stringify({ success: true }), {
-            headers: { 'Content-Type': 'application/json' },
-          })
-        } catch (error) {
-          log(`Error handling client command: ${error}`)
-          return new Response(
-            JSON.stringify({ error: error instanceof Error ? error.message : 'Unknown error' }),
-            {
-              status: 500,
-              headers: { 'Content-Type': 'application/json' },
-            }
-          )
-        }
-      }
-
-      // ============================================================
-      // Not Found
-      // ============================================================
-      return new Response('Not Found', { status: 404 })
-    },
+    fetch: app.fetch,
   })
 
   log(`Server started on http://${hostname}:${port}`)
@@ -218,7 +201,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
  */
 async function handleWorkerEvent(
   db: Database,
-  streams: StreamManager,
+  _streams: StreamManager,
   workerId: string,
   event: WorkerEvent
 ): Promise<void> {
@@ -288,9 +271,9 @@ async function handleWorkerEvent(
  * Handle client commands (internal - complexity hidden)
  */
 async function handleClientCommand(
-  db: Database,
-  streams: StreamManager,
-  clientId: string,
+  _db: Database,
+  _streams: StreamManager,
+  _clientId: string,
   command: ClientCommand
 ): Promise<void> {
   switch (command.type) {

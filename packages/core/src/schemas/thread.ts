@@ -2,10 +2,10 @@
  * Thread Zod schemas - runtime validation for thread entities
  */
 
-import { z } from "zod"
+import { z } from 'zod'
 
-export const ThreadStatusSchema = z.enum(["active", "completed", "error", "cancelled"])
-export const ThreadSourceTypeSchema = z.enum(["user", "schedule"])
+export const ThreadStatusSchema = z.enum(['active', 'completed', 'error', 'cancelled'])
+export const ThreadSourceTypeSchema = z.enum(['user', 'schedule'])
 
 export const ThreadSchema = z.object({
   id: z.string(),

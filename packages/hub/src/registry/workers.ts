@@ -5,10 +5,9 @@
  * and are marked offline if no heartbeat received for 90s.
  */
 
-import type { Database } from '../db/client.js'
 import type { WorkerRegisterEvent } from '@remy/core/protocol/worker'
-import type { Worker, WorkerPlatform } from '@remy/core/types/worker'
-import { generateId } from '@remy/core/utils/id'
+import type { Worker } from '@remy/core/types/worker'
+import type { Database } from '../db/client.js'
 
 const DEFAULT_TIMEOUT_MS = 90_000 // 90 seconds
 

@@ -32,4 +32,4 @@
  */
 
 export { loadPlugin, loadPlugins, PluginLoadError } from './loader'
-export { PluginRegistry, ToolExecutionError, DuplicateNamespaceError } from './registry'
+export { DuplicateNamespaceError, PluginRegistry, ToolExecutionError } from './registry'

@@ -25,6 +25,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/) format:
 **Types:** `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`
 
 **Examples:**
+
 - `feat(core): add worker scheduling support`
 - `fix(api): handle null thread references`
 - `docs: update README with setup instructions`
@@ -51,8 +52,8 @@ Use [Conventional Commits](https://www.conventionalcommits.org/) format:
 7. **Hand off** - Provide context for next session
 
 **CRITICAL RULES:**
+
 - Work is NOT complete until `git push` succeeds
 - NEVER stop before pushing - that leaves work stranded locally
 - NEVER say "ready to push when you are" - YOU must push
 - If push fails, resolve and retry until it succeeds
-

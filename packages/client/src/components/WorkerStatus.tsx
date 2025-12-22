@@ -4,10 +4,10 @@
  * Displays connected workers and their status
  */
 
-import { useState, useEffect } from 'react'
 import { TextAttributes } from '@opentui/core'
-import { getState, subscribe, type State } from '../store'
 import type { Worker } from '@remy/core'
+import { useEffect, useState } from 'react'
+import { getState, type State, subscribe } from '../store'
 
 /**
  * Get status color

@@ -12,7 +12,7 @@
  * - unsubscribe() - clean up when connection closes
  */
 
-import type { WorkerCommand, WorkerEvent, ClientEvent, ClientCommand } from '@remy/core/protocol'
+import type { ClientEvent, WorkerCommand } from '@remy/core/protocol'
 
 /**
  * SSE message format

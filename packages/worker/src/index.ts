@@ -12,5 +12,5 @@
 
 export * from './config'
 export * from './plugins'
-export * from './stream/connection'
 export * from './runtime'
+export * from './stream/connection'
