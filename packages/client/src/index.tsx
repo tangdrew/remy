@@ -37,8 +37,11 @@ if (debugLogEnabled) {
   console.log("=== Debug logging started ===");
 }
 
+import { makeAdapter } from "@livestore/adapter-node";
+import { LiveStoreProvider } from "@livestore/react";
 import { createCliRenderer, TextAttributes } from "@opentui/core";
 import { createRoot, useKeyboard } from "@opentui/react";
+import { schema } from "@remy/hub/db";
 import { useCallback, useEffect, useState } from "react";
 import { ApprovalModal } from "./components/ApprovalModal";
 import { ChatView, handleChatViewKey } from "./components/ChatView";
@@ -433,13 +436,36 @@ function App() {
 }
 
 /**
+ * Batch updates function for LiveStore
+ * React 19 has automatic batching, so this is a simple passthrough
+ */
+const batchUpdates = (fn: () => void) => fn();
+
+/**
  * Entry point
  */
 async function main() {
   const renderer = await createCliRenderer();
   const root = createRoot(renderer);
 
-  root.render(<App />);
+  // Get data directory from environment or use default
+  const dataDir = process.env.REMY_DATA_DIR || ".data";
+
+  // Create LiveStore adapter connected to the same database the hub uses
+  const adapter = makeAdapter({
+    storage: { type: "fs", baseDirectory: dataDir },
+  });
+
+  // Wrap App in LiveStoreProvider to enable reactive database queries
+  root.render(
+    <LiveStoreProvider
+      schema={schema}
+      adapter={adapter}
+      batchUpdates={batchUpdates}
+    >
+      <App />
+    </LiveStoreProvider>,
+  );
 
   // Handle cleanup on exit
   process.on("SIGINT", () => {
