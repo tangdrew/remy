@@ -46,8 +46,6 @@ export interface ServerOptions {
   verbose?: boolean;
   /** OpenCode backend URL (default: http://localhost:4096) */
   opencodeUrl?: string;
-  /** Factory function for creating OpenCode client */
-  createOpencodeClient?: (config: { baseUrl: string }) => any;
 }
 
 export interface Server {
@@ -78,8 +76,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     port = 3000,
     hostname = "localhost",
     verbose = false,
-    opencodeUrl = process.env.OPENCODE_URL || "http://localhost:4096",
-    createOpencodeClient,
+    opencodeUrl = process.env.OPENCODE_URL,
   } = options;
 
   const streams = new StreamManager();
@@ -89,12 +86,10 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   let adapter: OpencodeAdapter | undefined;
   if (opencodeUrl) {
     try {
-      adapter = await createOpencodeAdapter(
-        db,
-        streams,
-        { baseUrl: opencodeUrl, verbose },
-        createOpencodeClient, // Uses built-in HTTP client if not provided
-      );
+      adapter = await createOpencodeAdapter(db, streams, {
+        baseUrl: opencodeUrl,
+        verbose,
+      });
       if (verbose) {
         console.log(`[server] OpenCode adapter created for ${opencodeUrl}`);
       }
