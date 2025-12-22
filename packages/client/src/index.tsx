@@ -158,12 +158,17 @@ function App() {
 
   /**
    * Handle new conversation creation
-   * To be implemented by worker handling thread creation
+   * Sends an empty message with no threadId to create a new thread
    */
   const handleNewConversation = useCallback(() => {
-    // Placeholder for new conversation handler
-    // Will send message to create new thread
-  }, []);
+    send({
+      type: "message.send",
+      content: "",
+    }).catch((error) => {
+      // Error already set by send(), just log for debugging
+      console.error("Failed to create new thread:", error);
+    });
+  }, [send]);
 
   /**
    * Handle approval decision
@@ -225,7 +230,7 @@ function App() {
       <box flexDirection="row" flexGrow={1}>
         {/* Sidebar */}
         <box width={35} borderStyle="single" flexDirection="column">
-          <ThreadList />
+          <ThreadList onNewThread={handleNewConversation} />
           <WorkerStatus />
         </box>
 
