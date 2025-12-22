@@ -31,6 +31,7 @@ import {
   markExpiredApprovals,
   updateApproval,
 } from "./queries";
+import { createSyntheticToolCall, type McpApprovalResult } from "./mcp.js";
 
 /**
  * Default timeout for approvals: 5 minutes
@@ -272,6 +273,43 @@ export class ApprovalManager {
    */
   async getApprovalForCall(callId: string): Promise<Approval | null> {
     return getApprovalByCallId(callId);
+  }
+
+  /**
+   * Request approval for an MCP tool call
+   *
+   * Creates a synthetic tool call for the approval system from MCP context.
+   * This allows MCP servers to use the same approval flow as Anthropic SDK.
+   *
+   * @param workerId - Worker ID executing the tool
+   * @param toolName - Name of the tool being executed
+   * @param args - Tool arguments
+   * @param toolDef - Tool definition (for destructiveHint, timeout, etc.)
+   * @param threadId - Thread ID for approval tracking (required)
+   * @returns Promise resolving to approval status
+   */
+  async requestApprovalMcp(
+    workerId: string,
+    toolName: string,
+    args: unknown,
+    toolDef: ToolDefinition,
+    threadId: string,
+  ): Promise<McpApprovalResult> {
+    // Create synthetic tool call for approval system
+    const syntheticToolCall = createSyntheticToolCall(
+      workerId,
+      toolName,
+      args,
+      threadId,
+    );
+
+    // Use existing approval flow
+    const decision = await this.requestApproval(syntheticToolCall, toolDef);
+
+    // Map to MCP result format
+    return {
+      status: decision.decision === "approved" ? "approved" : "denied",
+    };
   }
 
   /**

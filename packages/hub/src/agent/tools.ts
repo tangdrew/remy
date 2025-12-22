@@ -1,72 +1,41 @@
 /**
- * Tool routing and management for agent runner
+ * Tool routing and management for MCP server
  *
  * Handles:
  * - Aggregating tools from online workers
  * - Routing tool calls to appropriate workers
- * - Converting worker tools to Anthropic-compatible format
  */
 
-import type { ToolDefinition } from '@remy/core/types/tool'
-import type { Worker } from '@remy/core/types/worker'
-import type { Database } from '../db/client.js'
-import { getOnlineWorkers, getWorkerByTool } from '../registry/workers.js'
-
-/**
- * Tool formatted for Anthropic SDK
- */
-export interface AnthropicTool {
-  name: string
-  description: string
-  input_schema: {
-    type: 'object'
-    properties?: Record<string, any>
-    required?: string[]
-  }
-}
+import type { ToolDefinition } from "@remy/core/types/tool";
+import type { Worker } from "@remy/core/types/worker";
+import type { Database } from "../db/client.js";
+import { getOnlineWorkers, getWorkerByTool } from "../registry/workers.js";
 
 /**
  * Get all available tools from online workers
  *
- * Aggregates tools from all currently online workers and converts them
- * to Anthropic-compatible format.
+ * Aggregates tools from all currently online workers.
  *
  * @param db - Database instance
- * @returns Array of tools in Anthropic format
+ * @returns Array of tools in MCP format
  */
-export async function getAvailableTools(db: Database): Promise<AnthropicTool[]> {
-  const workers = await getOnlineWorkers(db)
-  const tools: AnthropicTool[] = []
+export async function getAvailableTools(
+  db: Database,
+): Promise<ToolDefinition[]> {
+  const workers = await getOnlineWorkers(db);
+  const tools: ToolDefinition[] = [];
 
   for (const worker of workers) {
     if (!worker.tools || !Array.isArray(worker.tools)) {
-      continue
+      continue;
     }
 
     for (const tool of worker.tools as ToolDefinition[]) {
-      tools.push(convertToAnthropicTool(tool))
+      tools.push(tool);
     }
   }
 
-  return tools
-}
-
-/**
- * Convert MCP tool definition to Anthropic format
- *
- * @param tool - Tool definition from worker
- * @returns Tool in Anthropic SDK format
- */
-function convertToAnthropicTool(tool: ToolDefinition): AnthropicTool {
-  return {
-    name: tool.name,
-    description: tool.description,
-    input_schema: {
-      type: 'object',
-      properties: tool.inputSchema.properties,
-      required: tool.inputSchema.required,
-    },
-  }
+  return tools;
 }
 
 /**
@@ -79,8 +48,11 @@ function convertToAnthropicTool(tool: ToolDefinition): AnthropicTool {
  * @param toolName - Name of the tool to route
  * @returns Worker that can handle the tool, or null if none found
  */
-export async function routeToolCall(db: Database, toolName: string): Promise<Worker | null> {
-  return await getWorkerByTool(db, toolName)
+export async function routeToolCall(
+  db: Database,
+  toolName: string,
+): Promise<Worker | null> {
+  return await getWorkerByTool(db, toolName);
 }
 
 /**
@@ -92,8 +64,11 @@ export async function routeToolCall(db: Database, toolName: string): Promise<Wor
  * @param toolName - Name of the tool to find
  * @returns Worker that provides the tool, or null if not found
  */
-export async function findWorkerForTool(db: Database, toolName: string): Promise<Worker | null> {
-  return await routeToolCall(db, toolName)
+export async function findWorkerForTool(
+  db: Database,
+  toolName: string,
+): Promise<Worker | null> {
+  return await routeToolCall(db, toolName);
 }
 
 /**
@@ -103,7 +78,7 @@ export async function findWorkerForTool(db: Database, toolName: string): Promise
  * @returns True if the tool requires approval
  */
 export function requiresApproval(tool: ToolDefinition): boolean {
-  return tool.annotations?.destructiveHint === true
+  return tool.annotations?.destructiveHint === true;
 }
 
 /**
@@ -113,11 +88,16 @@ export function requiresApproval(tool: ToolDefinition): boolean {
  * @param toolName - Name of the tool to find
  * @returns Tool definition if found, null otherwise
  */
-export function getToolFromWorker(worker: Worker, toolName: string): ToolDefinition | null {
+export function getToolFromWorker(
+  worker: Worker,
+  toolName: string,
+): ToolDefinition | null {
   if (!worker.tools || !Array.isArray(worker.tools)) {
-    return null
+    return null;
   }
 
-  const tool = (worker.tools as ToolDefinition[]).find((t) => t.name === toolName)
-  return tool || null
+  const tool = (worker.tools as ToolDefinition[]).find(
+    (t) => t.name === toolName,
+  );
+  return tool || null;
 }

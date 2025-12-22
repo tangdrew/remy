@@ -12,7 +12,6 @@
     "typescript": "^5"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "0.71.2",
     "@electric-sql/pglite": "^0.2.13",
     "@modelcontextprotocol/sdk": "^1.0.4",
     "@remy/core": "workspace:*",

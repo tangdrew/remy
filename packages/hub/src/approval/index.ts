@@ -4,9 +4,10 @@
  * Exports:
  * - ApprovalManager - main approval flow manager
  * - Query functions - database operations for approvals
+ * - MCP helpers - utilities for integrating approval with MCP tools
  */
 
-export { ApprovalManager } from './manager'
+export { ApprovalManager } from "./manager";
 
 export {
   createApproval,
@@ -19,4 +20,10 @@ export {
   listApprovalsByStatus,
   markExpiredApprovals,
   updateApproval,
-} from './queries'
+} from "./queries";
+
+export {
+  createSyntheticToolCall,
+  toolNeedsApproval,
+  type McpApprovalResult,
+} from "./mcp";
