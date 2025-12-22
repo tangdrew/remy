@@ -7,11 +7,15 @@
     "packages/*"
   ],
   "scripts": {
+    "dev": "bun packages/cli/src/index.ts dev",
+    "dev:verbose": "bun packages/cli/src/index.ts dev -v",
+    "client": "bun packages/client/src/index.tsx",
+    "test:local": "bun test-local.ts",
     "check": "biome check .",
     "format": "biome format . --write",
     "lint": "biome lint .",
     "lint:fix": "biome lint . --write",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && cd packages/client && bunx tsc --noEmit",
     "test": "bun test",
     "build": "bun run --filter '*' build",
     "validate": "bun run check && bun run typecheck"
