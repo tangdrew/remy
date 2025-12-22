@@ -208,31 +208,6 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   });
 
   /**
-   * GET /threads/:threadId
-   * Returns a single thread
-   */
-  app.get("/threads/:threadId", async (c) => {
-    const threadId = c.req.param("threadId");
-    if (!threadId) {
-      return c.text("Missing thread ID", 400);
-    }
-
-    try {
-      const thread = await getThread(threadId);
-      if (!thread) {
-        return c.text("Thread not found", 404);
-      }
-      return c.json({ thread });
-    } catch (error) {
-      log(`Error fetching thread: ${error}`);
-      return c.json(
-        { error: error instanceof Error ? error.message : "Unknown error" },
-        500,
-      );
-    }
-  });
-
-  /**
    * GET /threads/:threadId/messages
    * Returns messages for a thread
    */

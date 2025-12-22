@@ -125,7 +125,22 @@ export function setConnectionState(connectionState: ConnectionState) {
  * Set threads
  */
 export function setThreads(threads: Thread[]) {
+  console.log(
+    "[DEBUG:STORE] setThreads called with",
+    threads.length,
+    "threads",
+  );
+  if (threads.length > 0) {
+    console.log(
+      "[DEBUG:STORE] Thread IDs:",
+      threads.map((t) => t.id),
+    );
+  }
   setState({ threads });
+  console.log(
+    "[DEBUG:STORE] State updated, threads count:",
+    state.threads.length,
+  );
 }
 
 /**
