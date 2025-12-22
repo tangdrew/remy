@@ -52,4 +52,4 @@ export {
   getPendingApprovals,
   getExpiredApprovals,
   markExpiredApprovals,
-} from '../approval/queries'
+} from '../../approval/queries'

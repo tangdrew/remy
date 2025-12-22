@@ -14,13 +14,16 @@ import type { ToolPlugin, ToolDefinition, ToolResult } from '@remy/core'
  * Error thrown when tool execution fails
  */
 export class ToolExecutionError extends Error {
+  override readonly cause?: Error
+
   constructor(
     message: string,
     public readonly toolName: string,
-    public readonly cause?: Error
+    cause?: Error
   ) {
     super(message)
     this.name = 'ToolExecutionError'
+    this.cause = cause
   }
 }
 

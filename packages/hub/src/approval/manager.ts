@@ -133,7 +133,7 @@ export class ApprovalManager {
     // Update approval in DB
     const approval = await updateApproval(id, {
       status: decision,
-      decidedBy: decidedBy || null,
+      decidedBy: decidedBy ?? undefined,
       decidedAt: new Date(),
     })
 

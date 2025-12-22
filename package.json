@@ -16,5 +16,8 @@
   },
   "peerDependencies": {
     "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "eventsource": "4.1.0"
   }
 }
