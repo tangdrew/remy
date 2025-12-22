@@ -222,6 +222,36 @@ function App() {
   }, [send]);
 
   /**
+   * Handle sending a message in the current thread
+   */
+  const handleSendMessage = useCallback(
+    (content: string) => {
+      if (!state.currentThreadId) {
+        console.error("No thread selected");
+        return;
+      }
+      console.log(
+        "[DEBUG] Sending message to thread:",
+        state.currentThreadId,
+        "content:",
+        content,
+      );
+      send({
+        type: "message.send",
+        threadId: state.currentThreadId,
+        content,
+      })
+        .then((response) => {
+          console.log("[DEBUG] Message sent successfully:", response);
+        })
+        .catch((error) => {
+          console.error("Failed to send message:", error);
+        });
+    },
+    [send, state.currentThreadId],
+  );
+
+  /**
    * Handle approval decision
    */
   const handleApprove = useCallback(
@@ -287,7 +317,7 @@ function App() {
 
         {/* Main content - Chat area */}
         <box flexGrow={1} flexDirection="column" borderStyle="single">
-          <ChatView />
+          <ChatView sendMessage={handleSendMessage} />
         </box>
       </box>
 
