@@ -5,7 +5,7 @@
  * Client → Hub: Commands (send message, resolve approval, cancel thread)
  */
 
-import type { Approval, Message, ToolError, Worker } from '../types'
+import type { Approval, Message, Thread, ToolError, Worker } from "../types";
 
 // ============================================================================
 // Hub → Client Events
@@ -15,51 +15,59 @@ import type { Approval, Message, ToolError, Worker } from '../types'
  * Event sent when a new message is added to a thread
  */
 export interface MessageEvent {
-  type: 'message'
-  message: Message
+  type: "message";
+  message: Message;
 }
 
 /**
  * Event sent when a tool call is initiated
  */
 export interface ToolCallingEvent {
-  type: 'tool.calling'
-  callId: string
-  tool: string
+  type: "tool.calling";
+  callId: string;
+  tool: string;
 }
 
 /**
  * Event sent when a tool call completes
  */
 export interface ToolResultEvent {
-  type: 'tool.result'
-  callId: string
-  result?: unknown
-  error?: ToolError
+  type: "tool.result";
+  callId: string;
+  result?: unknown;
+  error?: ToolError;
 }
 
 /**
  * Event sent when a tool call requires approval
  */
 export interface ApprovalRequestedEvent {
-  type: 'approval.requested'
-  approval: Approval
+  type: "approval.requested";
+  approval: Approval;
+}
+
+/**
+ * Event sent when a new thread is created
+ */
+export interface ThreadCreatedEvent {
+  type: "thread.created";
+  thread: Thread;
 }
 
 /**
  * Event sent when a thread completes
  */
 export interface ThreadCompletedEvent {
-  type: 'thread.completed'
-  threadId: string
+  type: "thread.completed";
+  threadId: string;
 }
 
 /**
  * Event sent with worker status updates
  */
 export interface WorkerStatusEvent {
-  type: 'worker.status'
-  workers: Worker[]
+  type: "worker.status";
+  workers: Worker[];
 }
 
 /**
@@ -70,8 +78,9 @@ export type ClientEvent =
   | ToolCallingEvent
   | ToolResultEvent
   | ApprovalRequestedEvent
+  | ThreadCreatedEvent
   | ThreadCompletedEvent
-  | WorkerStatusEvent
+  | WorkerStatusEvent;
 
 // ============================================================================
 // Client → Hub Commands
@@ -81,69 +90,94 @@ export type ClientEvent =
  * Command to send a message to a thread
  */
 export interface MessageSendCommand {
-  type: 'message.send'
-  threadId?: string
-  content: string
+  type: "message.send";
+  threadId?: string;
+  content: string;
 }
 
 /**
  * Command to resolve a pending approval
  */
 export interface ApprovalResolveCommand {
-  type: 'approval.resolve'
-  approvalId: string
-  decision: 'approved' | 'denied'
+  type: "approval.resolve";
+  approvalId: string;
+  decision: "approved" | "denied";
 }
 
 /**
  * Command to cancel a running thread
  */
 export interface ThreadCancelCommand {
-  type: 'thread.cancel'
-  threadId: string
+  type: "thread.cancel";
+  threadId: string;
 }
 
 /**
  * All commands that can be sent from Client to Hub
  */
-export type ClientCommand = MessageSendCommand | ApprovalResolveCommand | ThreadCancelCommand
+export type ClientCommand =
+  | MessageSendCommand
+  | ApprovalResolveCommand
+  | ThreadCancelCommand;
 
 // ============================================================================
 // Type Guards
 // ============================================================================
 
 export function isMessageEvent(event: ClientEvent): event is MessageEvent {
-  return event.type === 'message'
+  return event.type === "message";
 }
 
-export function isToolCallingEvent(event: ClientEvent): event is ToolCallingEvent {
-  return event.type === 'tool.calling'
+export function isToolCallingEvent(
+  event: ClientEvent,
+): event is ToolCallingEvent {
+  return event.type === "tool.calling";
 }
 
-export function isToolResultEvent(event: ClientEvent): event is ToolResultEvent {
-  return event.type === 'tool.result'
+export function isToolResultEvent(
+  event: ClientEvent,
+): event is ToolResultEvent {
+  return event.type === "tool.result";
 }
 
-export function isApprovalRequestedEvent(event: ClientEvent): event is ApprovalRequestedEvent {
-  return event.type === 'approval.requested'
+export function isApprovalRequestedEvent(
+  event: ClientEvent,
+): event is ApprovalRequestedEvent {
+  return event.type === "approval.requested";
 }
 
-export function isThreadCompletedEvent(event: ClientEvent): event is ThreadCompletedEvent {
-  return event.type === 'thread.completed'
+export function isThreadCreatedEvent(
+  event: ClientEvent,
+): event is ThreadCreatedEvent {
+  return event.type === "thread.created";
 }
 
-export function isWorkerStatusEvent(event: ClientEvent): event is WorkerStatusEvent {
-  return event.type === 'worker.status'
+export function isThreadCompletedEvent(
+  event: ClientEvent,
+): event is ThreadCompletedEvent {
+  return event.type === "thread.completed";
 }
 
-export function isMessageSendCommand(cmd: ClientCommand): cmd is MessageSendCommand {
-  return cmd.type === 'message.send'
+export function isWorkerStatusEvent(
+  event: ClientEvent,
+): event is WorkerStatusEvent {
+  return event.type === "worker.status";
 }
 
-export function isApprovalResolveCommand(cmd: ClientCommand): cmd is ApprovalResolveCommand {
-  return cmd.type === 'approval.resolve'
+export function isMessageSendCommand(
+  cmd: ClientCommand,
+): cmd is MessageSendCommand {
+  return cmd.type === "message.send";
 }
 
-export function isThreadCancelCommand(cmd: ClientCommand): cmd is ThreadCancelCommand {
-  return cmd.type === 'thread.cancel'
+export function isApprovalResolveCommand(
+  cmd: ClientCommand,
+): cmd is ApprovalResolveCommand {
+  return cmd.type === "approval.resolve";
+}
+
+export function isThreadCancelCommand(
+  cmd: ClientCommand,
+): cmd is ThreadCancelCommand {
+  return cmd.type === "thread.cancel";
 }

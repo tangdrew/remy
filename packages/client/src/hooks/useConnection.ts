@@ -5,6 +5,7 @@
  */
 
 import type { ClientCommand, ClientEvent } from "@remy/core/protocol";
+import type { Thread } from "@remy/core";
 import { EventSource as EventSourcePolyfill } from "eventsource";
 import { useCallback, useEffect, useRef } from "react";
 import {
@@ -14,7 +15,9 @@ import {
   setConnectionState,
   setError,
   setStreaming,
+  setThreads,
   setWorkers,
+  upsertThread,
 } from "../store";
 
 // Use polyfill for Node/Bun environments
@@ -45,6 +48,7 @@ export function useConnection(options: ConnectionOptions) {
    * Handle incoming event from hub
    */
   const handleEvent = useCallback((event: ClientEvent) => {
+    console.log("[DEBUG] Received event from hub:", event.type);
     switch (event.type) {
       case "message":
         addMessage(event.message);
@@ -60,6 +64,11 @@ export function useConnection(options: ConnectionOptions) {
 
       case "approval.requested":
         addApproval(event.approval);
+        break;
+
+      case "thread.created":
+        console.log("[DEBUG] Adding thread to store:", event.thread);
+        upsertThread(event.thread);
         break;
 
       case "thread.completed":
@@ -88,10 +97,30 @@ export function useConnection(options: ConnectionOptions) {
     const eventSource = new EventSourceImpl(url.toString()) as EventSource;
     eventSourceRef.current = eventSource;
 
-    eventSource.onopen = () => {
+    eventSource.onopen = async () => {
       setConnectionState("connected");
       setConnectionError(null);
       reconnectAttempts.current = 0;
+
+      // Fetch initial threads when connected
+      try {
+        const url = `${options.hubUrl}/clients/${options.clientId}/threads`;
+        const response = await fetch(url, {
+          headers: {
+            Authorization: `Bearer ${options.clientSecret}`,
+          },
+        });
+
+        if (response.ok) {
+          const data = (await response.json()) as { threads: Thread[] };
+          setThreads(data.threads);
+        } else {
+          console.error("Failed to fetch threads:", response.statusText);
+        }
+      } catch (error) {
+        console.error("Error fetching threads:", error);
+        // Don't set connection error - this is not critical
+      }
     };
 
     eventSource.onmessage = (event) => {
@@ -153,16 +182,23 @@ export function useConnection(options: ConnectionOptions) {
   const send = useCallback(
     async (command: ClientCommand) => {
       try {
-        const response = await fetch(
-          `${options.hubUrl}/clients/${options.clientId}/commands`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${options.clientSecret}`,
-            },
-            body: JSON.stringify(command),
+        console.log("[DEBUG] Sending command to hub:", command);
+        const url = `${options.hubUrl}/clients/${options.clientId}/commands`;
+        console.log("[DEBUG] Request URL:", url);
+
+        const response = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${options.clientSecret}`,
           },
+          body: JSON.stringify(command),
+        });
+
+        console.log(
+          "[DEBUG] Response status:",
+          response.status,
+          response.statusText,
         );
 
         if (!response.ok) {
@@ -171,8 +207,11 @@ export function useConnection(options: ConnectionOptions) {
           throw new Error(errorMessage);
         }
 
-        return response.json();
+        const result = await response.json();
+        console.log("[DEBUG] Response data:", result);
+        return result;
       } catch (error) {
+        console.error("[DEBUG] Error sending command:", error);
         const errorMessage =
           error instanceof Error ? error.message : "Failed to send command";
         setError(errorMessage);
