@@ -2,7 +2,7 @@
  * Session sync - Maps OpenCode sessions to Remy threads
  *
  * Maintains the mapping between OpenCode session IDs and Remy thread IDs,
- * and syncs messages from OpenCode to our PGlite database.
+ * and syncs messages from OpenCode to our LiveStore database.
  */
 
 import type { Store } from '../db/client.js'
