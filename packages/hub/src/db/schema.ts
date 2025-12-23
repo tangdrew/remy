@@ -246,7 +246,8 @@ export const events = {
     }),
   }),
 
-  // Session Mapping Events
+  // DEPRECATED: Session mapping events - no longer used after AI SDK migration
+  // Kept for backwards compatibility with existing data
   sessionLinked: Events.synced({
     name: 'v1.SessionLinked',
     schema: Schema.Struct({
@@ -379,6 +380,8 @@ export const tables = {
     },
   }),
 
+  // DEPRECATED: Session mappings table - no longer used after AI SDK migration
+  // Kept for backwards compatibility with existing data
   session_mappings: State.SQLite.table({
     name: 'session_mappings',
     columns: {
@@ -444,8 +447,7 @@ const materializers = State.SQLite.materializers(events, {
   'v1.ClientSubscriptionDeleted': ({ client_id, thread_id }) =>
     tables.client_subscriptions.delete().where({ client_id, thread_id }),
 
-  // Session Mapping Materializers
-  // Use onConflict('replace') to handle event replays gracefully
+  // DEPRECATED: Session Mapping Materializers - no longer used after AI SDK migration
   'v1.SessionLinked': (payload) =>
     tables.session_mappings.insert(payload).onConflict('id', 'replace'),
   'v1.SessionUnlinked': ({ id }) => tables.session_mappings.delete().where({ id }),
