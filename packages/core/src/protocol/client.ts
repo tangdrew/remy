@@ -82,6 +82,91 @@ export interface ApprovalRequestedEvent {
 }
 
 /**
+ * Event sent when reasoning starts
+ */
+export interface ReasoningStartEvent {
+  type: 'reasoning.start'
+  threadId: string
+  reasoningId: string
+}
+
+/**
+ * Event sent for each chunk of reasoning content
+ */
+export interface ReasoningDeltaEvent {
+  type: 'reasoning.delta'
+  threadId: string
+  reasoningId: string
+  delta: string
+}
+
+/**
+ * Event sent when reasoning completes
+ */
+export interface ReasoningEndEvent {
+  type: 'reasoning.end'
+  threadId: string
+  reasoningId: string
+}
+
+/**
+ * Event sent when a source URL is referenced
+ */
+export interface SourceUrlEvent {
+  type: 'source.url'
+  threadId: string
+  sourceId: string
+  url: string
+  title?: string
+}
+
+/**
+ * Event sent when a source document is referenced
+ */
+export interface SourceDocumentEvent {
+  type: 'source.document'
+  threadId: string
+  sourceId: string
+  documentId: string
+  title?: string
+  mediaType?: string
+}
+
+/**
+ * Event sent when a tool call requires approval (AI SDK compatible)
+ */
+export interface ToolApprovalRequestedEvent {
+  type: 'tool.approval.requested'
+  threadId: string
+  toolCallId: string
+  toolName: string
+  input: unknown
+  approval: {
+    id: string
+    expiresAt: string
+  }
+}
+
+/**
+ * Event sent when a multi-step turn starts a new step
+ */
+export interface StepStartEvent {
+  type: 'step.start'
+  threadId: string
+  stepIndex: number
+}
+
+/**
+ * Event sent when a multi-step turn completes a step
+ */
+export interface StepFinishEvent {
+  type: 'step.finish'
+  threadId: string
+  stepIndex: number
+  finishReason: string
+}
+
+/**
  * Event sent when a new thread is created
  */
 export interface ThreadCreatedEvent {
@@ -157,6 +242,14 @@ export type ClientEvent =
   | AssistantStreamingDeltaEvent
   | AssistantStreamingEndEvent
   | ToolProgressEvent
+  | ReasoningStartEvent
+  | ReasoningDeltaEvent
+  | ReasoningEndEvent
+  | SourceUrlEvent
+  | SourceDocumentEvent
+  | ToolApprovalRequestedEvent
+  | StepStartEvent
+  | StepFinishEvent
 
 // ============================================================================
 // Client → Hub Commands
@@ -278,4 +371,38 @@ export function isAssistantStreamingEndEvent(
 
 export function isToolProgressEvent(event: ClientEvent): event is ToolProgressEvent {
   return event.type === 'tool.progress'
+}
+
+export function isReasoningStartEvent(event: ClientEvent): event is ReasoningStartEvent {
+  return event.type === 'reasoning.start'
+}
+
+export function isReasoningDeltaEvent(event: ClientEvent): event is ReasoningDeltaEvent {
+  return event.type === 'reasoning.delta'
+}
+
+export function isReasoningEndEvent(event: ClientEvent): event is ReasoningEndEvent {
+  return event.type === 'reasoning.end'
+}
+
+export function isSourceUrlEvent(event: ClientEvent): event is SourceUrlEvent {
+  return event.type === 'source.url'
+}
+
+export function isSourceDocumentEvent(event: ClientEvent): event is SourceDocumentEvent {
+  return event.type === 'source.document'
+}
+
+export function isToolApprovalRequestedEvent(
+  event: ClientEvent
+): event is ToolApprovalRequestedEvent {
+  return event.type === 'tool.approval.requested'
+}
+
+export function isStepStartEvent(event: ClientEvent): event is StepStartEvent {
+  return event.type === 'step.start'
+}
+
+export function isStepFinishEvent(event: ClientEvent): event is StepFinishEvent {
+  return event.type === 'step.finish'
 }
