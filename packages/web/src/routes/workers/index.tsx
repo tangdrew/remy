@@ -1,16 +1,26 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { WorkerCard } from "@/components/workers/WorkerCard";
 import { useWorkers } from "@/hooks/useWorkers";
-import { WorkerCardSkeleton } from "@/components/LoadingStates";
 import { Button } from "@/components/ui/button";
 import { RefreshCw, Server, AlertCircle } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useLiveStoreReady } from "@/store";
 
 export const Route = createFileRoute("/workers/")({
 	component: WorkersPage,
 });
 
 function WorkersPage() {
+	const isReady = useLiveStoreReady();
+
+	if (!isReady) {
+		return <WorkersPageSkeleton />;
+	}
+
+	return <WorkersPageContent />;
+}
+
+function WorkersPageContent() {
 	const workers = useWorkers();
 	const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -37,11 +47,6 @@ function WorkersPage() {
 		console.log("Refreshing all workers");
 		setTimeout(() => setIsRefreshing(false), 1000);
 	};
-
-	// Show loading skeleton while workers are being fetched
-	// Note: useWorkers returns empty array initially, so we show skeleton briefly
-	const [isInitialLoad] = useState(true);
-	const showSkeleton = isInitialLoad && workers.length === 0;
 
 	return (
 		<div className="p-6 space-y-6">
@@ -101,9 +106,7 @@ function WorkersPage() {
 			)}
 
 			{/* Workers Grid */}
-			{showSkeleton ? (
-				<WorkerCardSkeleton count={3} />
-			) : workers.length > 0 ? (
+			{workers.length > 0 ? (
 				<div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
 					{workers.map((worker) => (
 						<WorkerCard
@@ -127,6 +130,28 @@ function WorkersPage() {
 					</Button>
 				</div>
 			)}
+		</div>
+	);
+}
+
+function WorkersPageSkeleton() {
+	return (
+		<div className="p-6 space-y-6">
+			<div className="flex items-start justify-between">
+				<div>
+					<h1 className="text-3xl font-bold mb-2">Workers</h1>
+					<p className="text-muted-foreground">
+						Manage and monitor connected worker instances
+					</p>
+				</div>
+				<Button variant="outline" size="sm" disabled>
+					<RefreshCw className="w-4 h-4" />
+					Refresh
+				</Button>
+			</div>
+			<div className="flex items-center justify-center py-12">
+				<p className="text-muted-foreground">Loading workers...</p>
+			</div>
 		</div>
 	);
 }

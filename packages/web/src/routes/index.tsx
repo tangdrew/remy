@@ -20,12 +20,24 @@ import {
 import { useThreads } from "@/hooks/useThreads";
 import { useWorkers } from "@/hooks/useWorkers";
 import { clientConfig } from "@/lib/config";
+import { useLiveStoreReady } from "@/store";
 
 export const Route = createFileRoute("/")({
 	component: Dashboard,
 });
 
 function Dashboard() {
+	const isReady = useLiveStoreReady();
+
+	// Show loading state during SSR or while store is initializing
+	if (!isReady) {
+		return <DashboardSkeleton />;
+	}
+
+	return <DashboardContent />;
+}
+
+function DashboardContent() {
 	const [isCreating, setIsCreating] = useState(false);
 	const threads = useThreads();
 	const workers = useWorkers();
@@ -281,4 +293,44 @@ function formatRelativeTime(date: Date): string {
 	if (diffHours < 24) return `${diffHours}h ago`;
 	if (diffDays < 7) return `${diffDays}d ago`;
 	return date.toLocaleDateString();
+}
+
+/**
+ * Skeleton loading state for Dashboard during SSR
+ */
+function DashboardSkeleton() {
+	return (
+		<div className="p-8 max-w-6xl mx-auto">
+			<div className="mb-8">
+				<h1 className="text-4xl font-bold mb-2">Welcome to Remy</h1>
+				<p className="text-muted-foreground text-lg">
+					Your AI-powered development assistant
+				</p>
+			</div>
+
+			{/* Disabled button during loading */}
+			<Button size="lg" className="w-full mb-8 h-14 text-lg" disabled>
+				<PlusIcon className="w-5 h-5 mr-2" />
+				Loading...
+			</Button>
+
+			{/* Grid Layout with skeleton cards */}
+			<div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+				<Card className="md:col-span-2">
+					<CardHeader>
+						<CardTitle className="flex items-center gap-2">
+							<MessageSquare className="w-5 h-5" />
+							Recent Threads
+						</CardTitle>
+						<CardDescription>Loading...</CardDescription>
+					</CardHeader>
+					<CardContent>
+						<div className="h-24 flex items-center justify-center">
+							<p className="text-sm text-muted-foreground">Loading threads...</p>
+						</div>
+					</CardContent>
+				</Card>
+			</div>
+		</div>
+	);
 }
