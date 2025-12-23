@@ -28,15 +28,6 @@ export {
   listMessages,
   listMessagesPaginated,
 } from './messages'
-export type { SessionMapping } from './sessions'
-// Session mapping queries
-export {
-  getSessionForThread,
-  getThreadForSession,
-  linkSessionToThread,
-  listSessionMappings,
-  unlinkSession,
-} from './sessions'
 // Thread queries
 export {
   createThread,

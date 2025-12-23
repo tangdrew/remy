@@ -3,10 +3,9 @@
  *
  * This command starts:
  * 1. Durable Streams server (in-memory event log for sync)
- * 2. OpenCode server (LLM orchestration sidecar)
- * 3. Hub server (database + SSE endpoints + sync proxy)
- * 4. Worker runtime (plugin loading + tool execution)
- * 5. Client TUI (terminal interface) - run separately with `bun client`
+ * 2. Hub server (database + SSE endpoints + sync proxy)
+ * 3. Worker runtime (plugin loading + tool execution)
+ * 4. Client TUI (terminal interface) - run separately with `bun client`
  *
  * Features:
  * - Single process for easy development
@@ -24,7 +23,6 @@ import {
   type DevDurableStreamsServer,
 } from '@remy/hub/durable-streams-dev'
 import { WorkerRuntime } from '@remy/worker'
-import { type Subprocess, spawn } from 'bun'
 import { Command } from 'commander'
 
 interface DevOptions {
@@ -33,29 +31,8 @@ interface DevOptions {
   verbose?: boolean
   dataDir?: string
   inMemory?: boolean
-  opencodePort?: string
-  noOpencode?: boolean
   dsPort?: string
   noSync?: boolean
-}
-
-/**
- * Wait for OpenCode server to be ready
- */
-async function waitForOpenCode(url: string, timeoutMs = 30000): Promise<boolean> {
-  const start = Date.now()
-  while (Date.now() - start < timeoutMs) {
-    try {
-      const response = await fetch(`${url}/health`)
-      if (response.ok) {
-        return true
-      }
-    } catch {
-      // Server not ready yet
-    }
-    await new Promise((resolve) => setTimeout(resolve, 500))
-  }
-  return false
 }
 
 /**
@@ -65,9 +42,6 @@ async function startDev(options: DevOptions): Promise<void> {
   const port = options.port ? parseInt(options.port, 10) : 3000
   const hubUrl = options.hubUrl ?? `http://localhost:${port}`
   const verbose = options.verbose ?? false
-  const opencodePort = options.opencodePort ? parseInt(options.opencodePort, 10) : 4096
-  const opencodeUrl = `http://localhost:${opencodePort}`
-  const skipOpencode = options.noOpencode ?? false
   const dsPort = options.dsPort ? parseInt(options.dsPort, 10) : 4437
   const skipSync = options.noSync ?? false
 
@@ -79,7 +53,6 @@ async function startDev(options: DevOptions): Promise<void> {
 
   // Track components for graceful shutdown
   let dsServer: DevDurableStreamsServer | null = null
-  let opencodeProcess: Subprocess | null = null
   let hubServer: Awaited<ReturnType<typeof createServer>> | null = null
   let workerRuntime: WorkerRuntime | null = null
   let isShuttingDown = false
@@ -118,13 +91,6 @@ async function startDev(options: DevOptions): Promise<void> {
         console.log('✅ Durable Streams stopped')
       }
 
-      // Finally stop OpenCode sidecar
-      if (opencodeProcess) {
-        console.log('🤖 Stopping OpenCode...')
-        opencodeProcess.kill()
-        console.log('✅ OpenCode stopped')
-      }
-
       console.log('👋 Goodbye!\n')
       process.exit(0)
     } catch (error) {
@@ -150,44 +116,7 @@ async function startDev(options: DevOptions): Promise<void> {
       console.log('⏭️  Skipping Durable Streams (--no-sync flag set)\n')
     }
 
-    // 2. Start OpenCode sidecar (if not disabled)
-    if (!skipOpencode) {
-      console.log('🤖 Starting OpenCode server...')
-
-      // Check if opencode command exists
-      const whichResult = spawn(['which', 'opencode'], {
-        stdout: 'pipe',
-        stderr: 'pipe',
-      })
-      await whichResult.exited
-
-      if (whichResult.exitCode !== 0) {
-        console.log('⚠️  OpenCode not found in PATH. Install with: npm install -g opencode')
-        console.log('   Continuing without OpenCode (LLM processing disabled)')
-      } else {
-        opencodeProcess = spawn(['opencode', 'serve', '--port', String(opencodePort)], {
-          stdout: verbose ? 'inherit' : 'ignore',
-          stderr: verbose ? 'inherit' : 'pipe',
-        })
-
-        // Wait for OpenCode to be ready
-        const ready = await waitForOpenCode(opencodeUrl)
-        if (ready) {
-          console.log(`✅ OpenCode server running on http://localhost:${opencodePort}\n`)
-          // Set environment variable for hub to use
-          process.env.OPENCODE_URL = opencodeUrl
-        } else {
-          console.log('⚠️  OpenCode failed to start within timeout')
-          console.log('   Continuing without OpenCode (LLM processing disabled)')
-          opencodeProcess.kill()
-          opencodeProcess = null
-        }
-      }
-    } else {
-      console.log('⏭️  Skipping OpenCode (--no-opencode flag set)\n')
-    }
-
-    // 3. Start Hub Server
+    // 2. Start Hub Server
     console.log('🏢 Starting hub server...')
 
     // Create data directory if using persistent storage
@@ -217,12 +146,11 @@ async function startDev(options: DevOptions): Promise<void> {
       port,
       hostname: 'localhost',
       verbose,
-      opencodeUrl: process.env.OPENCODE_URL,
       sync: syncConfig,
     })
     console.log(`✅ Hub server running on http://localhost:${port}\n`)
 
-    // 4. Start Worker Runtime with dev defaults
+    // 3. Start Worker Runtime with dev defaults
     console.log('🔧 Starting worker...')
     // Set dev defaults via environment if not already set
     if (!process.env.REMY_WORKER_ID) {
@@ -239,16 +167,13 @@ async function startDev(options: DevOptions): Promise<void> {
     await workerRuntime.start()
     console.log('✅ Worker started\n')
 
-    // 5. Client TUI - run separately with `bun client`
+    // 4. Client TUI - run separately with `bun client`
 
     console.log('━'.repeat(50))
     console.log('✨ Remy is ready!')
     console.log('━'.repeat(50))
     if (dsServer) {
       console.log(`DurableStreams: ${dsServer.url}`)
-    }
-    if (opencodeProcess) {
-      console.log(`OpenCode: http://localhost:${opencodePort}`)
     }
     console.log(`Hub:      http://localhost:${port}`)
     if (dsServer) {
@@ -274,9 +199,6 @@ async function startDev(options: DevOptions): Promise<void> {
     if (dsServer) {
       await dsServer.stop().catch(console.error)
     }
-    if (opencodeProcess) {
-      opencodeProcess.kill()
-    }
 
     process.exit(1)
   }
@@ -289,8 +211,6 @@ export const devCommand = new Command('dev')
   .description('Start all Remy services in development mode (DS, hub, worker)')
   .option('-p, --port <port>', 'Hub server port', '3100')
   .option('--ds-port <port>', 'Durable Streams server port', '4437')
-  .option('--opencode-port <port>', 'OpenCode server port', '4096')
-  .option('--no-opencode', 'Skip starting OpenCode sidecar')
   .option('--no-sync', 'Disable sync (skip Durable Streams)')
   .option('--hub-url <url>', 'Hub URL for worker connection')
   .option('-v, --verbose', 'Enable verbose logging', false)
