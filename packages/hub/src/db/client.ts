@@ -1,4 +1,5 @@
 import { makeAdapter } from '@livestore/adapter-node'
+import type { SyncOptions } from '@livestore/common'
 import { createStorePromise } from '@livestore/livestore'
 import { events, schema, tables } from './schema.ts'
 
@@ -23,12 +24,26 @@ export type Store = Awaited<ReturnType<typeof createStorePromise<typeof schema>>
 /**
  * Create a new store instance
  * @param dataDir - Directory for persistent storage, or undefined for in-memory
+ * @param syncOptions - Optional sync configuration for LiveStore sync backend.
+ *                      Use createHubSync().syncOptions to enable Durable Streams persistence.
+ * @example
+ * ```typescript
+ * import { createStore, createHubSync } from '@remy/hub'
+ *
+ * // With sync enabled:
+ * const sync = createHubSync({ ... })
+ * const store = await createStore('./data', sync.syncOptions)
+ *
+ * // Without sync (local only):
+ * const store = await createStore('./data')
+ * ```
  */
-export async function createStore(dataDir?: string): Promise<Store> {
+export async function createStore(dataDir?: string, syncOptions?: SyncOptions): Promise<Store> {
   // Create the Node.js adapter with filesystem storage
   // If dataDir is undefined, it will use in-memory storage
   const adapter = makeAdapter({
     storage: dataDir ? { type: 'fs', baseDirectory: dataDir } : { type: 'in-memory' },
+    sync: syncOptions,
   })
 
   // Create and initialize the store
@@ -49,9 +64,9 @@ let defaultInstance: Store | null = null
 /**
  * Get or create the default store instance
  */
-export async function getStore(dataDir?: string): Promise<Store> {
+export async function getStore(dataDir?: string, syncOptions?: SyncOptions): Promise<Store> {
   if (!defaultInstance) {
-    defaultInstance = await createStore(dataDir)
+    defaultInstance = await createStore(dataDir, syncOptions)
   }
   return defaultInstance
 }

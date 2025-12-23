@@ -1,52 +1,75 @@
 /**
- * LiveStore instance with DurableSyncBackend
+ * LiveStore adapter configuration
  *
- * Creates and exports a LiveStore instance configured to sync with the hub
- * via the durable sync backend. This enables real-time synchronization of
- * threads, messages, approvals, and workers.
+ * Creates a LiveStore adapter with optional sync backend.
+ * Sync is only enabled when REMY_SYNC_ENABLED=1 is set.
+ *
+ * For local development without Durable Streams, the client runs
+ * in local-only mode with filesystem persistence.
  */
 
-import { makeAdapter } from '@livestore/adapter-node'
-import { Effect } from 'effect'
-import { createDurableSyncBackend } from '@remy/livestore-sync-durable/client'
 import { join } from 'node:path'
+import { makeAdapter } from '@livestore/adapter-node'
 
 /**
  * Get hub URL from environment
  */
 function getHubUrl(): string {
-  return process.env.REMY_HUB_URL || 'http://localhost:3000'
+  return process.env.REMY_HUB_URL || 'http://localhost:3100'
 }
 
 /**
  * Get data directory from environment
  */
 function getDataDir(): string {
-  const defaultDataDir = join(process.cwd(), '.data')
+  const defaultDataDir = join(process.cwd(), '.data', 'client')
   return process.env.REMY_DATA_DIR || defaultDataDir
 }
 
 /**
- * Create LiveStore adapter with sync backend
+ * Check if sync is enabled
+ * Sync requires Durable Streams server to be running
+ */
+function isSyncEnabled(): boolean {
+  return process.env.REMY_SYNC_ENABLED === '1'
+}
+
+/**
+ * Create LiveStore adapter
+ *
+ * By default, runs in local-only mode with filesystem persistence.
+ * Set REMY_SYNC_ENABLED=1 to enable sync with hub via Durable Streams.
  */
 export function createLiveStoreAdapter() {
-  const hubUrl = getHubUrl()
   const dataDir = getDataDir()
+  const syncEnabled = isSyncEnabled()
 
-  // Create adapter with both local storage and sync
-  // The backend is a factory function that LiveStore calls with store metadata
-  const adapter = makeAdapter({
+  if (syncEnabled) {
+    // Dynamic import to avoid loading sync dependencies when not needed
+    const { Effect } = require('effect')
+    const { createDurableSyncBackend } = require('@remy/livestore-sync-durable/client')
+    const hubUrl = getHubUrl()
+
+    console.log(`[LiveStore] Sync enabled, connecting to ${hubUrl}/sync`)
+
+    return makeAdapter({
+      storage: { type: 'fs', baseDirectory: dataDir },
+      sync: {
+        backend: (args: { storeId: string; clientId: string; payload: unknown }) =>
+          Effect.sync(() =>
+            createDurableSyncBackend({
+              baseUrl: `${hubUrl}/sync`,
+              logId: args.storeId,
+            })
+          ),
+      },
+    })
+  }
+
+  // Local-only mode (default)
+  console.log(`[LiveStore] Running in local-only mode (set REMY_SYNC_ENABLED=1 to enable sync)`)
+
+  return makeAdapter({
     storage: { type: 'fs', baseDirectory: dataDir },
-    sync: {
-      backend: (args: { storeId: string; clientId: string; payload: unknown }) =>
-        Effect.sync(() =>
-          createDurableSyncBackend({
-            baseUrl: `${hubUrl}/v1/livestore`,
-            logId: args.storeId,
-          })
-        ),
-    },
   })
-
-  return adapter
 }

@@ -1,310 +1,216 @@
 /**
  * Markdown Component
  *
- * Parses and renders markdown content with @opentui primitives.
+ * Renders markdown content with proper text wrapping and formatting.
+ * Uses a simple approach: render as plain text with minimal formatting
+ * to avoid OpenTUI rendering issues.
  */
 
-import { TextAttributes } from "@opentui/core";
-import { useTheme } from "../theme";
-import { CodeBlock } from "./CodeBlock";
+import { TextAttributes } from '@opentui/core'
+import { useTheme } from '../theme'
 
 export interface MarkdownProps {
-  content: string;
+  content: string
+  /** Maximum width for text wrapping (0 = no wrap) */
+  maxWidth?: number
 }
 
 /**
- * Parse markdown content into structured nodes
+ * Word wrap text to fit within maxWidth
  */
-interface MarkdownNode {
-  type:
-    | "paragraph"
-    | "heading"
-    | "code-block"
-    | "list"
-    | "list-item"
-    | "text"
-    | "bold"
-    | "italic"
-    | "code"
-    | "link";
-  content?: string;
-  level?: number; // for headings
-  language?: string; // for code blocks
-  children?: MarkdownNode[];
-  url?: string; // for links
+function wordWrap(text: string, maxWidth: number): string[] {
+  if (maxWidth <= 0) return [text]
+
+  const lines: string[] = []
+  const paragraphs = text.split('\n')
+
+  for (const paragraph of paragraphs) {
+    if (paragraph.trim() === '') {
+      lines.push('')
+      continue
+    }
+
+    const words = paragraph.split(/\s+/)
+    let currentLine = ''
+
+    for (const word of words) {
+      if (currentLine.length === 0) {
+        currentLine = word
+      } else if (currentLine.length + 1 + word.length <= maxWidth) {
+        currentLine += ' ' + word
+      } else {
+        lines.push(currentLine)
+        currentLine = word
+      }
+    }
+
+    if (currentLine.length > 0) {
+      lines.push(currentLine)
+    }
+  }
+
+  return lines
 }
 
 /**
- * Simple markdown parser
+ * Parse and render markdown content
  *
- * Supports:
+ * Handles:
+ * - Code blocks (```lang ... ```)
  * - Headers (# ## ###)
+ * - Lists (- item)
  * - Bold (**text**)
- * - Italic (*text*)
  * - Inline code (`code`)
- * - Code blocks (```lang\ncode\n```)
- * - Lists (- item or * item)
- * - Links ([text](url))
+ * - Regular paragraphs with word wrapping
  */
-function parseMarkdown(content: string): MarkdownNode[] {
-  const lines = content.split("\n");
-  const nodes: MarkdownNode[] = [];
-  let i = 0;
+export function Markdown({ content, maxWidth = 80 }: MarkdownProps) {
+  const { theme } = useTheme()
+
+  if (!content || content.trim() === '') {
+    return null
+  }
+
+  const elements: React.ReactNode[] = []
+  const lines = content.split('\n')
+  let i = 0
+  let elementKey = 0
 
   while (i < lines.length) {
-    const line = lines[i];
-    if (!line) {
-      i++;
-      continue;
-    }
+    const line = lines[i] ?? ''
 
-    // Code blocks
-    if (line.startsWith("```")) {
-      const language = line.slice(3).trim() || "text";
-      const codeLines: string[] = [];
-      i++;
+    // Code block
+    if (line.startsWith('```')) {
+      const language = line.slice(3).trim() || 'text'
+      const codeLines: string[] = []
+      i++
 
       while (i < lines.length) {
-        const currentLine = lines[i];
-        if (!currentLine || currentLine.startsWith("```")) break;
-        codeLines.push(currentLine);
-        i++;
-      }
-
-      nodes.push({
-        type: "code-block",
-        content: codeLines.join("\n"),
-        language,
-      });
-      i++; // Skip closing ```
-      continue;
-    }
-
-    // Headings
-    const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
-    if (headingMatch && headingMatch[1] && headingMatch[2]) {
-      nodes.push({
-        type: "heading",
-        level: headingMatch[1].length,
-        content: headingMatch[2],
-      });
-      i++;
-      continue;
-    }
-
-    // Lists
-    const listMatch = line.match(/^[\s]*[-*]\s+(.+)$/);
-    if (listMatch) {
-      const listItems: MarkdownNode[] = [];
-
-      while (i < lines.length) {
-        const currentLine = lines[i];
-        if (!currentLine) break;
-        const itemMatch = currentLine.match(/^[\s]*[-*]\s+(.+)$/);
-        if (!itemMatch || !itemMatch[1]) break;
-
-        listItems.push({
-          type: "list-item",
-          children: parseInline(itemMatch[1]),
-        });
-        i++;
-      }
-
-      nodes.push({
-        type: "list",
-        children: listItems,
-      });
-      continue;
-    }
-
-    // Empty lines
-    if (line.trim() === "") {
-      i++;
-      continue;
-    }
-
-    // Paragraphs
-    nodes.push({
-      type: "paragraph",
-      children: parseInline(line),
-    });
-    i++;
-  }
-
-  return nodes;
-}
-
-/**
- * Parse inline markdown elements (bold, italic, code, links)
- */
-function parseInline(text: string): MarkdownNode[] {
-  const nodes: MarkdownNode[] = [];
-  let remaining = text;
-
-  while (remaining.length > 0) {
-    // Bold (**text**)
-    const boldMatch = remaining.match(/^\*\*([^*]+)\*\*/);
-    if (boldMatch) {
-      nodes.push({
-        type: "bold",
-        content: boldMatch[1],
-      });
-      remaining = remaining.slice(boldMatch[0].length);
-      continue;
-    }
-
-    // Italic (*text*)
-    const italicMatch = remaining.match(/^\*([^*]+)\*/);
-    if (italicMatch) {
-      nodes.push({
-        type: "italic",
-        content: italicMatch[1],
-      });
-      remaining = remaining.slice(italicMatch[0].length);
-      continue;
-    }
-
-    // Inline code (`code`)
-    const codeMatch = remaining.match(/^`([^`]+)`/);
-    if (codeMatch) {
-      nodes.push({
-        type: "code",
-        content: codeMatch[1],
-      });
-      remaining = remaining.slice(codeMatch[0].length);
-      continue;
-    }
-
-    // Links ([text](url))
-    const linkMatch = remaining.match(/^\[([^\]]+)\]\(([^)]+)\)/);
-    if (linkMatch) {
-      nodes.push({
-        type: "link",
-        content: linkMatch[1],
-        url: linkMatch[2],
-      });
-      remaining = remaining.slice(linkMatch[0].length);
-      continue;
-    }
-
-    // Regular text - consume until next special character
-    const textMatch = remaining.match(/^[^*`[]+/);
-    if (textMatch) {
-      nodes.push({
-        type: "text",
-        content: textMatch[0],
-      });
-      remaining = remaining.slice(textMatch[0].length);
-      continue;
-    }
-
-    // Fallback: consume one character
-    nodes.push({
-      type: "text",
-      content: remaining[0],
-    });
-    remaining = remaining.slice(1);
-  }
-
-  return nodes;
-}
-
-/**
- * Render inline markdown nodes
- */
-function renderInline(nodes: MarkdownNode[], theme: any) {
-  return nodes.map((node, i) => {
-    switch (node.type) {
-      case "bold":
-        return (
-          <text key={i} attributes={TextAttributes.BOLD}>
-            {node.content}
-          </text>
-        );
-      case "italic":
-        return (
-          <text key={i} attributes={TextAttributes.ITALIC}>
-            {node.content}
-          </text>
-        );
-      case "code":
-        return (
-          <text key={i} fg={theme.colors.syntax.string}>
-            `{node.content}`
-          </text>
-        );
-      case "link":
-        return (
-          <text
-            key={i}
-            fg={theme.colors.info}
-            attributes={TextAttributes.UNDERLINE}
-          >
-            {node.content}
-          </text>
-        );
-      case "text":
-      default:
-        return <text key={i}>{node.content}</text>;
-    }
-  });
-}
-
-/**
- * Markdown component
- */
-export function Markdown({ content }: MarkdownProps) {
-  const { theme } = useTheme();
-  const nodes = parseMarkdown(content);
-
-  return (
-    <box flexDirection="column">
-      {nodes.map((node, i) => {
-        switch (node.type) {
-          case "heading":
-            return (
-              <box key={i} marginBottom={1}>
-                <text
-                  fg={theme.colors.primary}
-                  attributes={TextAttributes.BOLD}
-                >
-                  {"#".repeat(node.level || 1)} {node.content}
-                </text>
-              </box>
-            );
-
-          case "code-block":
-            return (
-              <CodeBlock
-                key={i}
-                code={node.content || ""}
-                language={node.language}
-              />
-            );
-
-          case "list":
-            return (
-              <box key={i} flexDirection="column" marginBottom={1}>
-                {node.children?.map((item, j) => (
-                  <box key={j} marginLeft={2}>
-                    <text fg={theme.colors.primary}>• </text>
-                    <text>{renderInline(item.children || [], theme)}</text>
-                  </box>
-                ))}
-              </box>
-            );
-
-          case "paragraph":
-            return (
-              <box key={i} marginBottom={1}>
-                <text>{renderInline(node.children || [], theme)}</text>
-              </box>
-            );
-
-          default:
-            return null;
+        const codeLine = lines[i] ?? ''
+        if (codeLine.startsWith('```')) {
+          i++
+          break
         }
-      })}
-    </box>
-  );
+        codeLines.push(codeLine)
+        i++
+      }
+
+      elements.push(
+        <box key={elementKey++} flexDirection="column" marginTop={1} marginBottom={1}>
+          <text fg={theme.colors.muted} attributes={TextAttributes.DIM}>
+            {'─'.repeat(3)} {language} {'─'.repeat(Math.max(0, maxWidth - language.length - 6))}
+          </text>
+          <box
+            borderStyle="single"
+            borderColor={theme.colors.border}
+            paddingLeft={1}
+            paddingRight={1}
+          >
+            <box flexDirection="column">
+              {codeLines.map((codeLine, j) => (
+                <text key={j} fg={theme.colors.syntax.string}>
+                  {codeLine}
+                </text>
+              ))}
+            </box>
+          </box>
+        </box>
+      )
+      continue
+    }
+
+    // Header
+    const headerMatch = line.match(/^(#{1,6})\s+(.*)$/)
+    if (headerMatch) {
+      const level = headerMatch[1]?.length ?? 1
+      const headerText = headerMatch[2] ?? ''
+      elements.push(
+        <box key={elementKey++} marginTop={1} marginBottom={1}>
+          <text fg={theme.colors.primary} attributes={TextAttributes.BOLD}>
+            {headerText}
+          </text>
+        </box>
+      )
+      i++
+      continue
+    }
+
+    // List item
+    const listMatch = line.match(/^(\s*)[-*]\s+(.*)$/)
+    if (listMatch) {
+      const indent = listMatch[1]?.length ?? 0
+      const itemText = listMatch[2] ?? ''
+      const wrappedLines = wordWrap(itemText, maxWidth - indent - 4)
+
+      elements.push(
+        <box key={elementKey++} flexDirection="column" marginLeft={indent}>
+          {wrappedLines.map((wrappedLine, j) => (
+            <text key={j}>
+              {j === 0 ? '  • ' : '    '}
+              {formatInlineText(wrappedLine, theme)}
+            </text>
+          ))}
+        </box>
+      )
+      i++
+      continue
+    }
+
+    // Empty line - add spacing
+    if (line.trim() === '') {
+      elements.push(<box key={elementKey++} height={1} />)
+      i++
+      continue
+    }
+
+    // Regular paragraph - collect consecutive non-special lines
+    const paragraphLines: string[] = [line]
+    i++
+
+    while (i < lines.length) {
+      const nextLine = lines[i] ?? ''
+      // Stop if we hit a special line
+      if (
+        nextLine.trim() === '' ||
+        nextLine.startsWith('```') ||
+        nextLine.match(/^#{1,6}\s/) ||
+        nextLine.match(/^[-*]\s/)
+      ) {
+        break
+      }
+      paragraphLines.push(nextLine)
+      i++
+    }
+
+    const paragraphText = paragraphLines.join(' ')
+    const wrappedLines = wordWrap(paragraphText, maxWidth)
+
+    elements.push(
+      <box key={elementKey++} flexDirection="column" marginBottom={1}>
+        {wrappedLines.map((wrappedLine, j) => (
+          <text key={j}>{formatInlineText(wrappedLine, theme)}</text>
+        ))}
+      </box>
+    )
+  }
+
+  return <box flexDirection="column">{elements}</box>
+}
+
+/**
+ * Format inline markdown (bold, code, etc.) - returns plain string
+ * We use a simple approach to avoid React element nesting issues
+ */
+function formatInlineText(text: string, _theme: any): string {
+  // Remove markdown formatting but keep the text readable
+  return (
+    text
+      // Bold **text** -> text
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      // Italic *text* -> text
+      .replace(/\*([^*]+)\*/g, '$1')
+      // Inline code `code` -> code
+      .replace(/`([^`]+)`/g, '$1')
+      // Links [text](url) -> text
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+  )
 }

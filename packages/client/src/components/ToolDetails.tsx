@@ -4,67 +4,53 @@
  * Collapsible component showing tool execution details
  */
 
-import { TextAttributes } from "@opentui/core";
-import { useEffect, useState } from "react";
-
-export interface ToolCall {
-  id: string;
-  thread_id: string;
-  tool: string;
-  arguments: string; // JSON string
-  worker_id: string | null;
-  status: "pending" | "running" | "completed" | "failed" | "cancelled";
-  result: string | null; // JSON string
-  error: string | null; // JSON string
-  started_at: string | null;
-  completed_at: string | null;
-  created_at: string;
-}
+import { TextAttributes } from '@opentui/core'
+import type { ToolCall } from '@remy/core'
+import { useEffect, useState } from 'react'
+import { DiffView } from './DiffView'
 
 export interface ToolDetailsProps {
-  toolCall: ToolCall;
-  expanded?: boolean;
-  onToggle?: () => void;
+  toolCall: ToolCall
+  expanded?: boolean
+  onToggle?: () => void
 }
 
 // Spinner frames for running status
-const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-const FRAME_INTERVAL_MS = 100;
+const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
+const FRAME_INTERVAL_MS = 100
 
 /**
  * Get status color based on tool call status
  */
-function getStatusColor(
-  status: ToolCall["status"],
-): "yellow" | "cyan" | "green" | "red" {
+function getStatusColor(status: ToolCall['status']): 'yellow' | 'cyan' | 'green' | 'red' {
   switch (status) {
-    case "pending":
-      return "yellow";
-    case "running":
-      return "cyan";
-    case "completed":
-      return "green";
-    case "failed":
-    case "cancelled":
-      return "red";
+    case 'pending':
+      return 'yellow'
+    case 'running':
+      return 'cyan'
+    case 'completed':
+      return 'green'
+    case 'failed':
+    case 'cancelled':
+      return 'red'
   }
 }
 
 /**
  * Get status icon/indicator
  */
-function getStatusIcon(status: ToolCall["status"]): string {
+function getStatusIcon(status: ToolCall['status']): string {
   switch (status) {
-    case "pending":
-      return "○";
-    case "running":
-      return "◐";
-    case "completed":
-      return "✓";
-    case "failed":
-      return "✗";
-    case "cancelled":
-      return "⊗";
+    case 'pending':
+      return '○'
+    case 'running':
+      return '◐'
+    case 'completed':
+      return '✓'
+    case 'failed':
+      return '✗'
+    case 'cancelled':
+      return '⊗'
   }
 }
 
@@ -72,92 +58,113 @@ function getStatusIcon(status: ToolCall["status"]): string {
  * Calculate duration in milliseconds
  */
 function calculateDuration(toolCall: ToolCall): number | null {
-  if (!toolCall.started_at) return null;
+  if (!toolCall.startedAt) return null
 
-  const startTime = new Date(toolCall.started_at).getTime();
-  const endTime = toolCall.completed_at
-    ? new Date(toolCall.completed_at).getTime()
-    : Date.now();
+  const startTime = toolCall.startedAt.getTime()
+  const endTime = toolCall.completedAt ? toolCall.completedAt.getTime() : Date.now()
 
-  return endTime - startTime;
+  return endTime - startTime
 }
 
 /**
  * Format duration as human-readable string
  */
 function formatDuration(ms: number): string {
-  if (ms < 1000) return `${ms}ms`;
-  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
-  const minutes = Math.floor(ms / 60000);
-  const seconds = Math.floor((ms % 60000) / 1000);
-  return `${minutes}m ${seconds}s`;
+  if (ms < 1000) return `${ms}ms`
+  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`
+  const minutes = Math.floor(ms / 60000)
+  const seconds = Math.floor((ms % 60000) / 1000)
+  return `${minutes}m ${seconds}s`
 }
 
 /**
  * Format JSON with indentation for display
  */
-function formatJson(jsonString: string | null): string {
-  if (!jsonString) return "N/A";
+function formatJson(data: unknown): string {
+  if (data === null || data === undefined) return 'N/A'
   try {
-    const parsed = JSON.parse(jsonString);
-    return JSON.stringify(parsed, null, 2);
+    return JSON.stringify(data, null, 2)
   } catch {
-    return jsonString;
+    return String(data)
   }
 }
 
-export function ToolDetails({
-  toolCall,
-  expanded = false,
-  onToggle,
-}: ToolDetailsProps) {
-  const [frame, setFrame] = useState(0);
-  const [currentDuration, setCurrentDuration] = useState<number | null>(null);
+/**
+ * Check if a tool is a file edit tool
+ */
+function isFileEditTool(toolName: string): boolean {
+  const editTools = ['edit', 'write', 'Edit', 'Write']
+  return editTools.includes(toolName)
+}
+
+/**
+ * Check if result contains diff-related content
+ */
+function hasDiffContent(result: unknown): result is {
+  oldContent?: string
+  newContent?: string
+  diff?: string
+  filename?: string
+  path?: string
+} {
+  if (!result || typeof result !== 'object') return false
+  const obj = result as Record<string, unknown>
+  return (
+    (typeof obj.oldContent === 'string' && typeof obj.newContent === 'string') ||
+    typeof obj.diff === 'string'
+  )
+}
+
+export function ToolDetails({ toolCall, expanded = false, onToggle }: ToolDetailsProps) {
+  const [frame, setFrame] = useState(0)
+  const [currentDuration, setCurrentDuration] = useState<number | null>(null)
 
   // Spinner animation for running status
   useEffect(() => {
-    if (toolCall.status !== "running") {
-      setFrame(0);
-      return;
+    if (toolCall.status !== 'running') {
+      setFrame(0)
+      return
     }
 
     const intervalId = setInterval(() => {
-      setFrame((f) => (f + 1) % SPINNER_FRAMES.length);
-    }, FRAME_INTERVAL_MS);
+      setFrame((f) => (f + 1) % SPINNER_FRAMES.length)
+    }, FRAME_INTERVAL_MS)
 
-    return () => clearInterval(intervalId);
-  }, [toolCall.status]);
+    return () => clearInterval(intervalId)
+  }, [toolCall.status])
 
   // Update duration while running
   useEffect(() => {
-    if (toolCall.status !== "running") {
-      setCurrentDuration(calculateDuration(toolCall));
-      return;
+    if (toolCall.status !== 'running') {
+      setCurrentDuration(calculateDuration(toolCall))
+      return
     }
 
     // Update every second
     const intervalId = setInterval(() => {
-      setCurrentDuration(calculateDuration(toolCall));
-    }, 1000);
+      setCurrentDuration(calculateDuration(toolCall))
+    }, 1000)
 
-    return () => clearInterval(intervalId);
-  }, [toolCall.status, toolCall.started_at, toolCall.completed_at]);
+    return () => clearInterval(intervalId)
+  }, [toolCall])
 
-  const statusColor = getStatusColor(toolCall.status);
-  const duration = currentDuration ?? calculateDuration(toolCall);
+  const statusColor = getStatusColor(toolCall.status)
+  const duration = currentDuration ?? calculateDuration(toolCall)
+  const workerId = toolCall.workerId
+  const toolArguments = toolCall.arguments
+  const toolResult = toolCall.result
+  const toolError = toolCall.error
 
   return (
     <box flexDirection="column" marginBottom={1}>
       {/* Header - always visible */}
       <box flexDirection="row" gap={1}>
         {/* Expand/collapse indicator */}
-        <text attributes={TextAttributes.DIM}>{expanded ? "▼" : "▶"}</text>
+        <text attributes={TextAttributes.DIM}>{expanded ? '▼' : '▶'}</text>
 
         {/* Status indicator */}
         <text fg={statusColor}>
-          {toolCall.status === "running"
-            ? SPINNER_FRAMES[frame]
-            : getStatusIcon(toolCall.status)}
+          {toolCall.status === 'running' ? SPINNER_FRAMES[frame] : getStatusIcon(toolCall.status)}
         </text>
 
         {/* Tool name */}
@@ -170,9 +177,7 @@ export function ToolDetails({
 
         {/* Duration */}
         {duration !== null && (
-          <text attributes={TextAttributes.DIM}>
-            {formatDuration(duration)}
-          </text>
+          <text attributes={TextAttributes.DIM}>{formatDuration(duration)}</text>
         )}
       </box>
 
@@ -185,83 +190,79 @@ export function ToolDetails({
             <text>{toolCall.id}</text>
           </box>
 
-          {/* Worker ID */}
-          {toolCall.worker_id && (
+          {workerId ? (
             <box flexDirection="row" gap={1}>
               <text attributes={TextAttributes.DIM}>Worker:</text>
-              <text>{toolCall.worker_id}</text>
+              <text>{workerId}</text>
             </box>
-          )}
-
-          {/* Arguments */}
+          ) : null}
           <box flexDirection="column" marginTop={1}>
             <text attributes={TextAttributes.DIM}>Arguments:</text>
-            <box
-              marginLeft={2}
-              marginTop={1}
-              borderStyle="single"
-              borderColor="gray"
-              padding={1}
-            >
+            <box marginLeft={2} marginTop={1} borderStyle="single" borderColor="gray" padding={1}>
               <text>{formatJson(toolCall.arguments)}</text>
             </box>
           </box>
 
           {/* Result (if completed) */}
-          {toolCall.status === "completed" && toolCall.result && (
+          {toolCall.status === 'completed' && toolResult !== null ? (
             <box flexDirection="column" marginTop={1}>
               <text fg="green" attributes={TextAttributes.DIM}>
                 Result:
               </text>
-              <box
-                marginLeft={2}
-                marginTop={1}
-                borderStyle="single"
-                borderColor="green"
-                padding={1}
-              >
-                <text>{formatJson(toolCall.result)}</text>
-              </box>
-            </box>
-          )}
-
-          {/* Error (if failed) */}
-          {(toolCall.status === "failed" || toolCall.status === "cancelled") &&
-            toolCall.error && (
-              <box flexDirection="column" marginTop={1}>
-                <text fg="red" attributes={TextAttributes.DIM}>
-                  Error:
-                </text>
+              {isFileEditTool(toolCall.tool) && hasDiffContent(toolResult) ? (
+                <box marginLeft={2} marginTop={1}>
+                  <DiffView
+                    oldContent={toolResult.oldContent ?? ''}
+                    newContent={toolResult.newContent ?? ''}
+                    filename={toolResult.filename ?? toolResult.path}
+                    mode="auto"
+                  />
+                </box>
+              ) : (
                 <box
                   marginLeft={2}
                   marginTop={1}
                   borderStyle="single"
-                  borderColor="red"
+                  borderColor="green"
                   padding={1}
                 >
-                  <text fg="red">{formatJson(toolCall.error)}</text>
+                  <text>{formatJson(toolResult)}</text>
                 </box>
+              )}
+            </box>
+          ) : null}
+
+          {/* Error (if failed) */}
+          {(toolCall.status === 'failed' || toolCall.status === 'cancelled') &&
+          toolError !== null ? (
+            <box flexDirection="column" marginTop={1}>
+              <text fg="red" attributes={TextAttributes.DIM}>
+                Error:
+              </text>
+              <box marginLeft={2} marginTop={1} borderStyle="single" borderColor="red" padding={1}>
+                <text fg="red">{formatJson(toolError)}</text>
               </box>
-            )}
+            </box>
+          ) : null}
 
           {/* Timestamps */}
           <box flexDirection="column" marginTop={1}>
             <text attributes={TextAttributes.DIM}>
-              Created: {new Date(toolCall.created_at).toLocaleString()}
+              Created: {toolCall.createdAt.toLocaleString()}
             </text>
-            {toolCall.started_at && (
+            {toolCall.startedAt && (
               <text attributes={TextAttributes.DIM}>
-                Started: {new Date(toolCall.started_at).toLocaleString()}
+                Started: {toolCall.startedAt.toLocaleString()}
               </text>
             )}
-            {toolCall.completed_at && (
+            {toolCall.completedAt && (
               <text attributes={TextAttributes.DIM}>
-                Completed: {new Date(toolCall.completed_at).toLocaleString()}
+                Completed: {toolCall.completedAt.toLocaleString()}
               </text>
             )}
           </box>
         </box>
       )}
     </box>
-  );
+  )
 }

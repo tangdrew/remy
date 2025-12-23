@@ -15,17 +15,14 @@
   },
   "dependencies": {
     "@livestore/livestore": "0.3.1",
-    "effect": "3.15.5"
+    "effect": "3.15.5",
+    "hono": "^4.6.0"
   },
   "peerDependencies": {
-    "@durable-streams/client": "*",
-    "hono": "*"
+    "@durable-streams/client": "*"
   },
   "peerDependenciesMeta": {
     "@durable-streams/client": {
-      "optional": true
-    },
-    "hono": {
       "optional": true
     }
   }

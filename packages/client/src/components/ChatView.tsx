@@ -1,233 +1,170 @@
 /**
- * ChatView Component
- *
- * Displays messages and input for the current thread
+ * ChatView Component - Simple text-based message display
  */
 
-import { TextAttributes } from "@opentui/core";
-import { useEffect, useState } from "react";
-import { getState, setInputValue, type State, subscribe } from "../store";
-import { useMessages } from "../hooks/useLiveStore";
+import { TextAttributes } from '@opentui/core'
+import { useEffect, useState } from 'react'
+import { useMessages } from '../hooks/useLiveStore'
+import { getState, setInputValue, subscribe, type State } from '../store'
 
-// Module-level state for keyboard handling
-// This allows the parent's global keyboard handler to control chat input
-let chatViewCallback: ((action: "clear") => void) | null = null;
+let chatViewCallback: ((action: 'clear') => void) | null = null
 
 export function setChatViewCallback(callback: typeof chatViewCallback) {
-  chatViewCallback = callback;
+  chatViewCallback = callback
 }
 
 export function handleChatViewKey(key: {
-  name: string;
-  shift?: boolean;
-  ctrl?: boolean;
-  meta?: boolean;
+  name: string
+  shift?: boolean
+  ctrl?: boolean
+  meta?: boolean
 }) {
-  if (!chatViewCallback) return;
-
-  if (key.name === "escape" && !key.ctrl && !key.meta) {
-    chatViewCallback("clear");
+  if (!chatViewCallback) return
+  if (key.name === 'escape' && !key.ctrl && !key.meta) {
+    chatViewCallback('clear')
   }
 }
 
 export interface ChatViewProps {
-  sendMessage?: (content: string) => void;
+  sendMessage?: (content: string) => void
 }
 
-/**
- * Format role for display
- */
-function getRolePrefix(role: string): string {
-  switch (role) {
-    case "user":
-      return "You";
-    case "assistant":
-      return "Remy";
-    case "system":
-      return "System";
-    default:
-      return role;
-  }
-}
-
-/**
- * Get role foreground color
- */
-function getRoleFg(role: string): string | undefined {
-  switch (role) {
-    case "user":
-      return "cyan";
-    case "assistant":
-      return "green";
-    case "system":
-      return "yellow";
-    default:
-      return undefined;
-  }
-}
-
-/**
- * Format time for display
- * Handles both Date objects and ISO string dates (from JSON)
- */
 function formatTime(date: Date | string): string {
-  const d = typeof date === "string" ? new Date(date) : date;
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const d = typeof date === 'string' ? new Date(date) : date
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
+
+function getRoleInfo(role: string): { name: string; color: string } {
+  if (role === 'user') return { name: 'You', color: 'cyan' }
+  if (role === 'assistant') return { name: 'Remy', color: 'green' }
+  if (role === 'system') return { name: 'System', color: 'yellow' }
+  return { name: role, color: 'white' }
+}
+
+// Simple word wrap - split text into lines of maxWidth
+function wrapText(text: string, maxWidth: number): string[] {
+  if (!text) return ['']
+
+  const allLines: string[] = []
+
+  for (const paragraph of text.split('\n')) {
+    if (paragraph.length <= maxWidth) {
+      allLines.push(paragraph)
+      continue
+    }
+
+    let line = ''
+    for (const word of paragraph.split(' ')) {
+      if (line === '') {
+        line = word
+      } else if (line.length + 1 + word.length <= maxWidth) {
+        line = line + ' ' + word
+      } else {
+        allLines.push(line)
+        line = word
+      }
+    }
+    if (line) allLines.push(line)
+  }
+
+  return allLines.length > 0 ? allLines : ['']
 }
 
 export function ChatView({ sendMessage }: ChatViewProps) {
-  const [state, setState] = useState<State>(getState());
+  const [state, setState] = useState<State>(getState())
 
-  // Subscribe to store changes for UI state only
   useEffect(() => {
-    return subscribe(() => {
-      setState(getState());
-    });
-  }, []);
+    return subscribe(() => setState(getState()))
+  }, [])
 
-  const { currentThreadId, isStreaming, inputValue, focusedPanel } = state;
+  const { currentThreadId, isStreaming, inputValue, focusedPanel } = state
+  const messages = useMessages(currentThreadId)
+  const isFocused = focusedPanel === 'chat'
 
-  // Get messages from LiveStore (reactive)
-  const messages = useMessages(currentThreadId);
-
-  const isFocused = focusedPanel === "chat";
-
-  // Register callback for parent's keyboard handler
   useEffect(() => {
-    const callback = (action: "clear") => {
-      if (action === "clear") {
-        setInputValue("");
-      }
-    };
-
-    setChatViewCallback(callback);
-
-    return () => {
-      setChatViewCallback(null);
-    };
-  }, []);
-
-  /**
-   * Handle input value changes
-   */
-  const handleInputChange = (value: string) => {
-    setInputValue(value);
-  };
-
-  /**
-   * Handle Enter key - send message
-   */
-  const handleSubmit = (value: string) => {
-    // Prevent sending empty messages
-    if (!value.trim()) {
-      return;
+    const callback = (action: 'clear') => {
+      if (action === 'clear') setInputValue('')
     }
+    setChatViewCallback(callback)
+    return () => setChatViewCallback(null)
+  }, [])
 
-    // Send message if handler provided
-    if (sendMessage) {
-      sendMessage(value);
-    }
-
-    // Clear input after sending
-    setInputValue("");
-  };
-
-  // No thread selected
   if (!currentThreadId) {
     return (
-      <box
-        flexDirection="column"
-        flexGrow={1}
-        alignItems="center"
-        justifyContent="center"
-      >
-        <text attributes={TextAttributes.DIM}>
-          Select a thread to view messages
-        </text>
-        <text attributes={TextAttributes.DIM}>
-          or press 'n' to start a new conversation
-        </text>
+      <box flexDirection="column" flexGrow={1} width="100%" height="100%">
+        <box flexGrow={1} alignItems="center" justifyContent="center">
+          <text attributes={TextAttributes.DIM}>Select a thread or press n for new</text>
+        </box>
       </box>
-    );
+    )
   }
 
   return (
-    <box flexDirection="column" flexGrow={1} width="100%">
-      {/* Messages area */}
-      {messages.length === 0 ? (
-        <box
-          flexDirection="column"
-          alignItems="center"
-          justifyContent="center"
-          flexGrow={1}
-          width="100%"
-        >
-          <text attributes={TextAttributes.DIM}>No messages yet</text>
-          <text attributes={TextAttributes.DIM}>
-            Type a message below to start the conversation
-          </text>
-        </box>
-      ) : (
-        <box flexDirection="column" flexGrow={1} overflow="scroll" padding={1}>
-          {messages.map((message) => (
-            <box key={message.id} flexDirection="column" marginBottom={1}>
-              {/* Message header */}
-              <box>
-                <text
-                  fg={getRoleFg(message.role)}
-                  attributes={TextAttributes.BOLD}
-                >
-                  {getRolePrefix(message.role)}
-                </text>
-                <text attributes={TextAttributes.DIM}>
-                  {" "}
-                  {formatTime(message.createdAt)}
+    <box flexDirection="column" flexGrow={1} width="100%" height="100%">
+      {/* Messages area - takes up remaining space */}
+      <box flexDirection="column" flexGrow={1} overflow="scroll" width="100%">
+        {messages.length === 0 ? (
+          <box flexGrow={1} alignItems="center" justifyContent="center">
+            <text attributes={TextAttributes.DIM}>No messages yet. Type below to start.</text>
+          </box>
+        ) : (
+          <box flexDirection="column" width="100%" padding={1}>
+            {messages.map((msg, idx) => {
+              const { name, color } = getRoleInfo(msg.role)
+              const time = formatTime(msg.createdAt)
+              const lines = wrapText(msg.content || '', 100)
+
+              return (
+                <box key={msg.id} flexDirection="column" width="100%" marginTop={idx > 0 ? 1 : 0}>
+                  <text fg={color} attributes={TextAttributes.BOLD}>
+                    {name + ' [' + time + ']'}
+                  </text>
+                  {lines.map((line, lineIdx) => (
+                    <text key={msg.id + '-' + String(lineIdx)}>{'  ' + line}</text>
+                  ))}
+                </box>
+              )
+            })}
+
+            {isStreaming && (
+              <box marginTop={1} width="100%">
+                <text fg="yellow" attributes={TextAttributes.DIM}>
+                  Thinking...
                 </text>
               </box>
-              {/* Message content */}
-              <box marginLeft={2}>
-                <text>{message.content}</text>
-              </box>
-            </box>
-          ))}
+            )}
+          </box>
+        )}
+      </box>
 
-          {/* Streaming indicator */}
-          {isStreaming && (
-            <box marginTop={1}>
-              <text fg="yellow" attributes={TextAttributes.DIM}>
-                Remy is thinking...
-              </text>
-            </box>
-          )}
-        </box>
-      )}
-
-      {/* Input area */}
+      {/* Input area - fixed at bottom */}
       <box
-        borderStyle="single"
-        borderColor={isFocused ? "blue" : "gray"}
-        padding={1}
         width="100%"
+        borderStyle="single"
+        borderColor={isFocused ? 'cyan' : 'gray'}
+        paddingLeft={1}
+        paddingRight={1}
       >
-        <text fg="cyan">&gt; </text>
+        <text fg="cyan">{'> '}</text>
         <input
           value={inputValue}
-          placeholder="Type your message..."
+          placeholder="Type message..."
           focused={isFocused}
-          onInput={handleInputChange}
-          onSubmit={handleSubmit}
+          onInput={(v) => setInputValue(v)}
+          onSubmit={(v) => {
+            if (v.trim() && sendMessage) {
+              sendMessage(v)
+              setInputValue('')
+            }
+          }}
           flexGrow={1}
         />
       </box>
 
       {/* Help text */}
-      {isFocused && (
-        <box padding={1}>
-          <text attributes={TextAttributes.DIM}>
-            Enter: send | Tab: switch panel | Esc: cancel
-          </text>
-        </box>
-      )}
+      <box width="100%" paddingLeft={1}>
+        <text attributes={TextAttributes.DIM}>Enter: send | Tab: panels | Esc: cancel</text>
+      </box>
     </box>
-  );
+  )
 }

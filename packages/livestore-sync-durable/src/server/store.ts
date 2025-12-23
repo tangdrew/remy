@@ -2,9 +2,11 @@
  * Durable Streams wrapper for LiveStore event storage
  *
  * Handles append/read operations with SyncEvent encoding
+ *
+ * NOTE: @durable-streams/client is a peer dependency and must be installed
+ * separately when using the server module.
  */
 
-import type { DurableStream } from '@durable-streams/client'
 import { encodeSyncEvent } from '../codec.ts'
 import type { SyncEvent } from '../types.ts'
 
@@ -18,13 +20,17 @@ export interface StoreConfig {
   token: string
 }
 
+// Type alias for DurableStream since it's a peer dep
+// biome-ignore lint/suspicious/noExplicitAny: Peer dep type
+type DurableStreamHandle = any
+
 /**
  * Store manages persistence of SyncEvents to Durable Streams
  */
 export class Store {
   private config: StoreConfig
   /** Cache of stream handles by logId */
-  private streams: Map<string, DurableStream> = new Map()
+  private streams: Map<string, DurableStreamHandle> = new Map()
 
   constructor(config: StoreConfig) {
     this.config = config
@@ -33,7 +39,7 @@ export class Store {
   /**
    * Get or create a stream handle for a log
    */
-  private async getStream(logId: string): Promise<DurableStream> {
+  private async getStream(logId: string): Promise<DurableStreamHandle> {
     // Check cache first
     let stream = this.streams.get(logId)
     if (stream) {
