@@ -17,6 +17,7 @@ import {
 	useEffect,
 	useState,
 } from "react";
+import { HubConnection } from "@/components/HubConnection";
 import { schema } from "./schema";
 
 /**
@@ -74,6 +75,7 @@ function LiveStoreProviderInner({ children }: { children: ReactNode }) {
 			storeId="remy-web"
 			batchUpdates={batchUpdates}
 		>
+			<HubConnection />
 			<LiveStoreReadyContext.Provider value={true}>
 				{children}
 			</LiveStoreReadyContext.Provider>
