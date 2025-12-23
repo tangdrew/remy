@@ -47,10 +47,20 @@ export async function runAgentConversation(
 ) {
   const { threadId, clientId } = context
 
+  // Track step index across multiple steps
+  let stepIndex = 0
+
   // Notify streaming start
   streamManager.publish('client', clientId, {
     type: 'assistant.streaming.start',
     threadId,
+  })
+
+  // Emit step.start for the first step
+  streamManager.publish('client', clientId, {
+    type: 'step.start',
+    threadId,
+    stepIndex: 0,
   })
 
   try {
@@ -61,7 +71,7 @@ export async function runAgentConversation(
       prompt,
       tools: workerTools,
       stopWhen: stepCountIs(agentConfig.maxSteps),
-      onStepFinish: ({ toolCalls, toolResults }) => {
+      onStepFinish: ({ toolCalls, toolResults, finishReason }) => {
         // Notify about tool calls
         if (toolCalls && toolCalls.length > 0) {
           for (const toolCall of toolCalls) {
@@ -83,15 +93,52 @@ export async function runAgentConversation(
             })
           }
         }
+
+        // Emit step.finish for the current step
+        streamManager.publish('client', clientId, {
+          type: 'step.finish',
+          threadId,
+          stepIndex,
+          finishReason: finishReason || 'unknown',
+        })
+
+        // Increment step index for next step (if any)
+        stepIndex++
+
+        // If there will be another step (finishReason indicates continuation),
+        // emit step.start for the next step
+        if (finishReason === 'tool-calls' || finishReason === 'length') {
+          streamManager.publish('client', clientId, {
+            type: 'step.start',
+            threadId,
+            stepIndex,
+          })
+        }
       },
     })
 
+    // Track reasoning state for proper event emission
+    let currentReasoningId: string | null = null
+
     // Stream text deltas to client
+    // Note: AI SDK 6 may provide reasoning content via fullStream
+    // For now, we use textStream for backwards compatibility
+    // TODO: Migrate to fullStream to support reasoning events when AI SDK exposes them
     for await (const chunk of result.textStream) {
       streamManager.publish('client', clientId, {
         type: 'assistant.streaming.delta',
         threadId,
         delta: chunk,
+      })
+    }
+
+    // If reasoning was present, emit reasoning.end
+    // This is a placeholder for when AI SDK 6 exposes reasoning content
+    if (currentReasoningId) {
+      streamManager.publish('client', clientId, {
+        type: 'reasoning.end',
+        threadId,
+        reasoningId: currentReasoningId,
       })
     }
 

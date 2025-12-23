@@ -71,10 +71,25 @@ export class ApprovalManager {
     // Store in DB
     // await this.store.commit(events.approvalCreated({ ... }))
 
-    // Notify client
+    // Notify client with legacy event (backwards compatibility)
     this.streamManager.publish('client', clientId, {
       type: 'approval.requested',
       approval,
+    })
+
+    // Also emit AI SDK compatible event
+    this.streamManager.publish('client', clientId, {
+      type: 'tool.approval.requested',
+      threadId,
+      toolCallId,
+      toolName,
+      input,
+      approval: {
+        id,
+        expiresAt:
+          approval.expiresAt?.toISOString() ??
+          new Date(Date.now() + this.defaultTimeoutMs).toISOString(),
+      },
     })
 
     // Wait for decision
