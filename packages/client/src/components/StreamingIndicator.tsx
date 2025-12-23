@@ -65,11 +65,11 @@ export function StreamingIndicator({ isStreaming, label = 'Thinking' }: Streamin
 
   if (!isStreaming) return null
 
-  const elapsedStr = elapsed > 0 ? ' (' + formatElapsed(elapsed) + ')' : ''
+  const elapsedStr = elapsed > 0 ? ` (${formatElapsed(elapsed)})` : ''
 
   return (
     <text fg="yellow" attributes={TextAttributes.DIM}>
-      {SPINNER_FRAMES[frame] + ' ' + label + '...' + elapsedStr}
+      {`${SPINNER_FRAMES[frame]} ${label}...${elapsedStr}`}
     </text>
   )
 }

@@ -8,10 +8,11 @@
  * - Automatic approval based on destructiveHint annotation
  */
 
-import type { CoreTool } from 'ai'
+import type { ToolDefinition } from '@remy/core/types/tool'
+import type { Tool } from 'ai'
 import { tool } from 'ai'
 import { z } from 'zod'
-import type { ToolDefinition } from '@remy/core/types/tool'
+import type { ApprovalManager } from '../approval/manager.js'
 import type { Store } from '../db/client.js'
 import { executeOnWorker } from '../mcp/executor.js'
 import { getOnlineWorkers } from '../registry/workers.js'
@@ -81,22 +82,14 @@ function jsonSchemaToZod(jsonSchema: Record<string, unknown>): z.ZodTypeAny {
 }
 
 /**
- * Approval manager interface (placeholder for future implementation)
- */
-interface ApprovalManager {
-  // Future: methods for handling approvals
-  [key: string]: unknown
-}
-
-/**
  * Creates AI SDK tools from worker tool definitions
  */
 export async function createWorkerTools(
   store: Store,
   streamManager: StreamManager,
   _approvalManager?: ApprovalManager
-): Promise<Record<string, CoreTool>> {
-  const tools: Record<string, CoreTool> = {}
+): Promise<Record<string, Tool>> {
+  const tools: Record<string, Tool> = {}
   const workers = await getOnlineWorkers(store)
 
   for (const worker of workers) {
@@ -149,6 +142,6 @@ export async function refreshWorkerTools(
   store: Store,
   streamManager: StreamManager,
   approvalManager?: ApprovalManager
-): Promise<Record<string, CoreTool>> {
+): Promise<Record<string, Tool>> {
   return createWorkerTools(store, streamManager, approvalManager)
 }

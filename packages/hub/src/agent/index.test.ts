@@ -5,8 +5,8 @@
  */
 
 import { beforeEach, describe, expect, it } from 'bun:test'
-import { createHubAgent, runAgentConversation } from './index'
 import type { LanguageModel } from 'ai'
+import { createHubAgent, runAgentConversation } from './index'
 
 // Mock StreamManager
 function createMockStreamManager() {

@@ -406,7 +406,7 @@ export async function createDevDurableStreamsServer(
 
   return {
     url,
-    port: server.port,
+    port: server.port ?? port,
     stop: async () => {
       server.stop()
     },

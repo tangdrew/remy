@@ -1,4 +1,4 @@
-import { anthropic } from '@ai-sdk/anthropic'
+import { createAnthropic } from '@ai-sdk/anthropic'
 import type { AnthropicAuth } from '../providers/anthropic-oauth'
 import { createAnthropicWithOAuth } from '../providers/anthropic-oauth'
 
@@ -8,25 +8,28 @@ export interface ModelConfig {
   auth: AnthropicAuth
 }
 
+import type { LanguageModel } from 'ai'
+
 /**
  * Creates a language model based on configuration
  */
-export function createModel(config: ModelConfig) {
-  const { provider, modelId, auth } = config
+export function createModel(config: ModelConfig): LanguageModel {
+  const { provider: providerName, modelId, auth } = config
 
-  if (provider !== 'anthropic') {
-    throw new Error(`Unsupported provider: ${provider}`)
+  if (providerName !== 'anthropic') {
+    throw new Error(`Unsupported provider: ${providerName}`)
   }
 
   if (auth.mode === 'oauth') {
-    const provider = createAnthropicWithOAuth({ auth })
-    return provider(modelId)
+    const oauthProvider = createAnthropicWithOAuth({ auth })
+    return oauthProvider(modelId)
   }
 
-  // Standard API key mode
-  return anthropic(modelId, {
+  // Standard API key mode - create a provider with API key, then get model
+  const anthropicProvider = createAnthropic({
     apiKey: auth.apiKey,
   })
+  return anthropicProvider(modelId)
 }
 
 /**

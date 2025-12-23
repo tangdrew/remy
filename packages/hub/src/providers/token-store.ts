@@ -48,7 +48,11 @@ export function createTokenProvider(
       throw new Error(`Token refresh failed: ${response.status}`)
     }
 
-    const data = await response.json()
+    const data = (await response.json()) as {
+      access_token: string
+      refresh_token?: string
+      expires_in: number
+    }
     const newTokens: StoredTokens = {
       accessToken: data.access_token,
       refreshToken: data.refresh_token ?? tokens.refreshToken,

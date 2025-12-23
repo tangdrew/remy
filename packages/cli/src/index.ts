@@ -10,20 +10,17 @@
  * - client: Start only the TUI client
  */
 
-import { Command } from "commander";
-import { devCommand } from "./commands/dev";
-import { testCommand } from "./commands/test";
+import { Command } from 'commander'
+import { devCommand } from './commands/dev'
+import { testCommand } from './commands/test'
 
-const program = new Command();
+const program = new Command()
 
-program
-  .name("remy")
-  .description("Remy PACS - Personal Agent Coordination System")
-  .version("0.1.0");
+program.name('remy').description('Remy PACS - Personal Agent Coordination System').version('0.1.0')
 
 // Register commands
-program.addCommand(devCommand);
-program.addCommand(testCommand);
+program.addCommand(devCommand)
+program.addCommand(testCommand)
 
 // Parse arguments
-program.parse(process.argv);
+program.parse(process.argv)

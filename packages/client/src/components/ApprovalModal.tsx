@@ -4,116 +4,105 @@
  * Modal overlay for approving/denying destructive tool calls
  */
 
-import { TextAttributes } from "@opentui/core";
-import { useEffect, useState } from "react";
-import { getState, type State, subscribe, setFocusedPanel } from "../store";
-import { useApprovals } from "../hooks/useLiveStore";
+import { TextAttributes } from '@opentui/core'
+import { useEffect, useState } from 'react'
+import { useApprovals } from '../hooks/useLiveStore'
+import { getState, type State, setFocusedPanel, subscribe } from '../store'
 
 interface ApprovalModalProps {
-  onApprove?: (approvalId: string) => void;
-  onDeny?: (approvalId: string) => void;
-  onKeyDown?: (handler: ((key: string) => void) | undefined) => void;
+  onApprove?: (approvalId: string) => void
+  onDeny?: (approvalId: string) => void
+  onKeyDown?: (handler: ((key: string) => void) | undefined) => void
 }
 
-export function ApprovalModal({
-  onApprove,
-  onDeny,
-  onKeyDown,
-}: ApprovalModalProps) {
-  const [state, setState] = useState<State>(getState());
-  const [selectedButton, setSelectedButton] = useState<"approve" | "deny">(
-    "deny",
-  );
+export function ApprovalModal({ onApprove, onDeny, onKeyDown }: ApprovalModalProps) {
+  const [state, setState] = useState<State>(getState())
+  const [selectedButton, setSelectedButton] = useState<'approve' | 'deny'>('deny')
 
   // Subscribe to store changes for UI state only
   useEffect(() => {
-    return subscribe(() => setState(getState()));
-  }, []);
+    return subscribe(() => setState(getState()))
+  }, [])
 
-  const { focusedPanel } = state;
+  const { focusedPanel } = state
 
   // Get pending approvals from LiveStore (reactive)
-  const pendingApprovals = useApprovals({ status: "pending" });
+  const pendingApprovals = useApprovals({ status: 'pending' })
 
-  const isFocused = focusedPanel === "approval";
+  const isFocused = focusedPanel === 'approval'
 
-  // No pending approvals
-  if (pendingApprovals.length === 0) {
-    return null;
-  }
-
-  // Get the first pending approval
-  const approval = pendingApprovals[0]!;
+  // Get the first pending approval (or undefined if none)
+  const approval = pendingApprovals[0]
 
   const handleApprove = () => {
-    onApprove?.(approval.id);
+    if (!approval) return
+    onApprove?.(approval.id)
     // LiveStore will automatically update approval status
     // Reset to deny for next approval
-    setSelectedButton("deny");
+    setSelectedButton('deny')
     // If no more approvals, return focus to chat
     if (pendingApprovals.length <= 1) {
-      setFocusedPanel("chat");
+      setFocusedPanel('chat')
     }
-  };
+  }
 
   const handleDeny = () => {
-    onDeny?.(approval.id);
+    if (!approval) return
+    onDeny?.(approval.id)
     // LiveStore will automatically update approval status
     // Reset to deny for next approval
-    setSelectedButton("deny");
+    setSelectedButton('deny')
     // If no more approvals, return focus to chat
     if (pendingApprovals.length <= 1) {
-      setFocusedPanel("chat");
+      setFocusedPanel('chat')
     }
-  };
+  }
 
   const handleDenyAll = () => {
     // Deny all pending approvals
     for (const pendingApproval of pendingApprovals) {
-      onDeny?.(pendingApproval.id);
+      onDeny?.(pendingApproval.id)
     }
-    setSelectedButton("deny");
+    setSelectedButton('deny')
     // Return focus to chat
-    setFocusedPanel("chat");
-  };
+    setFocusedPanel('chat')
+  }
 
-  // Keyboard handler
+  // Keyboard handler - must be called before any conditional returns
   useEffect(() => {
-    if (!isFocused || pendingApprovals.length === 0) return;
+    if (!isFocused || pendingApprovals.length === 0) return
 
     const handler = (key: string) => {
-      if (key === "tab") {
+      if (key === 'tab') {
         // Toggle between approve and deny
-        setSelectedButton((prev) => (prev === "approve" ? "deny" : "approve"));
-      } else if (key === "a") {
-        handleApprove();
-      } else if (key === "d") {
-        handleDeny();
-      } else if (key === "escape") {
-        handleDenyAll();
+        setSelectedButton((prev) => (prev === 'approve' ? 'deny' : 'approve'))
+      } else if (key === 'a') {
+        handleApprove()
+      } else if (key === 'd') {
+        handleDeny()
+      } else if (key === 'escape') {
+        handleDenyAll()
       }
-    };
+    }
 
     // Register with parent
-    onKeyDown?.(handler);
+    onKeyDown?.(handler)
 
     return () => {
-      onKeyDown?.(undefined);
-    };
-  }, [
-    isFocused,
-    pendingApprovals,
-    selectedButton,
-    onApprove,
-    onDeny,
-    onKeyDown,
-  ]);
+      onKeyDown?.(undefined)
+    }
+  }, [isFocused, pendingApprovals.length, onKeyDown])
+
+  // No pending approvals - render nothing
+  if (!approval) {
+    return null
+  }
 
   // Format arguments for display
   const argsDisplay =
-    typeof approval.arguments === "object"
+    typeof approval.arguments === 'object'
       ? JSON.stringify(approval.arguments, null, 2)
-      : String(approval.arguments);
+      : String(approval.arguments)
 
   return (
     <box
@@ -129,7 +118,7 @@ export function ApprovalModal({
       <box
         flexDirection="column"
         borderStyle="double"
-        borderColor={isFocused ? "yellow" : "gray"}
+        borderColor={isFocused ? 'yellow' : 'gray'}
         padding={2}
         minWidth={50}
         maxWidth={80}
@@ -178,36 +167,28 @@ export function ApprovalModal({
           <box
             padding={1}
             borderStyle="single"
-            borderColor={selectedButton === "deny" ? "red" : "gray"}
-            backgroundColor={
-              selectedButton === "deny" && isFocused ? "red" : undefined
-            }
+            borderColor={selectedButton === 'deny' ? 'red' : 'gray'}
+            backgroundColor={selectedButton === 'deny' && isFocused ? 'red' : undefined}
             onMouseDown={handleDeny}
           >
-            <text fg={selectedButton === "deny" ? "white" : "red"}>[D]eny</text>
+            <text fg={selectedButton === 'deny' ? 'white' : 'red'}>[D]eny</text>
           </box>
 
           <box
             padding={1}
             borderStyle="single"
-            borderColor={selectedButton === "approve" ? "green" : "gray"}
-            backgroundColor={
-              selectedButton === "approve" && isFocused ? "green" : undefined
-            }
+            borderColor={selectedButton === 'approve' ? 'green' : 'gray'}
+            backgroundColor={selectedButton === 'approve' && isFocused ? 'green' : undefined}
             onMouseDown={handleApprove}
           >
-            <text fg={selectedButton === "approve" ? "white" : "green"}>
-              [A]pprove
-            </text>
+            <text fg={selectedButton === 'approve' ? 'white' : 'green'}>[A]pprove</text>
           </box>
         </box>
 
         {/* Pending count */}
         {pendingApprovals.length > 1 && (
           <box marginTop={1} justifyContent="center">
-            <text attributes={TextAttributes.DIM}>
-              +{pendingApprovals.length - 1} more pending
-            </text>
+            <text attributes={TextAttributes.DIM}>+{pendingApprovals.length - 1} more pending</text>
           </box>
         )}
 
@@ -219,5 +200,5 @@ export function ApprovalModal({
         </box>
       </box>
     </box>
-  );
+  )
 }

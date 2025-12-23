@@ -1,7 +1,7 @@
 import { makeAdapter } from '@livestore/adapter-node'
 import type { SyncOptions } from '@livestore/common'
 import { createStorePromise } from '@livestore/livestore'
-import { events, schema, tables } from './schema.ts'
+import { schema } from './schema.ts'
 
 // Re-export schema parts for use in query functions
 export { events, schema, tables } from './schema.ts'

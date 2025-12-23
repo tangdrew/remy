@@ -37,7 +37,7 @@ function wordWrap(text: string, maxWidth: number): string[] {
       if (currentLine.length === 0) {
         currentLine = word
       } else if (currentLine.length + 1 + word.length <= maxWidth) {
-        currentLine += ' ' + word
+        currentLine += ` ${word}`
       } else {
         lines.push(currentLine)
         currentLine = word
@@ -121,7 +121,7 @@ export function Markdown({ content, maxWidth = 80 }: MarkdownProps) {
     // Header
     const headerMatch = line.match(/^(#{1,6})\s+(.*)$/)
     if (headerMatch) {
-      const level = headerMatch[1]?.length ?? 1
+      const _level = headerMatch[1]?.length ?? 1
       const headerText = headerMatch[2] ?? ''
       elements.push(
         <box key={elementKey++} marginTop={1} marginBottom={1}>

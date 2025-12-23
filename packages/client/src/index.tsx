@@ -9,8 +9,8 @@ const debugLogEnabled = process.env.DEBUG_LOG === '1'
 if (debugLogEnabled) {
   const logFile = Bun.file('client-debug.log')
   const writer = logFile.writer()
-  const originalLog = console.log
-  const originalError = console.error
+  const _originalLog = console.log
+  const _originalError = console.error
 
   console.log = (...args: unknown[]) => {
     const timestamp = new Date().toISOString()
@@ -37,6 +37,7 @@ import { LiveStoreProvider } from '@livestore/react'
 import { createCliRenderer, TextAttributes } from '@opentui/core'
 import { createRoot, useKeyboard } from '@opentui/react'
 import { schema } from '@remy/hub/db'
+import type React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { ApprovalModal } from './components/ApprovalModal'
 import { ChatView, handleChatViewKey } from './components/ChatView'
@@ -339,7 +340,7 @@ function App() {
       {error && (
         <box padding={1}>
           <text fg="red" attributes={TextAttributes.BOLD}>
-            {'Error: ' + error + ' (Press any key to dismiss)'}
+            {`Error: ${error} (Press any key to dismiss)`}
           </text>
         </box>
       )}
@@ -370,25 +371,29 @@ async function main() {
 
   // Wrap App in LiveStoreProvider to enable reactive database queries
   // Custom render functions for OpenTUI compatibility (text must be in <text> elements)
-  const renderLoading = (status: { stage: string }) => (
-    <box padding={1}>
-      <text fg="yellow">Loading LiveStore ({status.stage})...</text>
-    </box>
-  )
+  // Use type assertions because OpenTUI JSX elements are compatible with ReactElement
+  const renderLoading = (status: { stage: string }) =>
+    (
+      <box padding={1}>
+        <text fg="yellow">Loading LiveStore ({status.stage})...</text>
+      </box>
+    ) as React.ReactElement
 
-  const renderError = (error: unknown) => (
-    <box padding={1}>
-      <text fg="red">
-        LiveStore Error: {error instanceof Error ? error.message : String(error)}
-      </text>
-    </box>
-  )
+  const renderError = (error: unknown) =>
+    (
+      <box padding={1}>
+        <text fg="red">
+          LiveStore Error: {error instanceof Error ? error.message : String(error)}
+        </text>
+      </box>
+    ) as React.ReactElement
 
-  const renderShutdown = (cause: { reason?: string; _tag?: string }) => (
-    <box padding={1}>
-      <text fg="yellow">LiveStore Shutdown: {cause.reason || cause._tag || 'unknown'}</text>
-    </box>
-  )
+  const renderShutdown = (cause: { reason?: string; _tag?: string }) =>
+    (
+      <box padding={1}>
+        <text fg="yellow">LiveStore Shutdown: {cause.reason || cause._tag || 'unknown'}</text>
+      </box>
+    ) as React.ReactElement
 
   root.render(
     <ThemeProvider>

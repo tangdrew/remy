@@ -137,25 +137,17 @@ export async function createRemyMcpServer(config: RemyMcpServerConfig): Promise<
     // Check if approval is required
     if (toolDef.annotations?.destructiveHint) {
       // Note: In full implementation, we'd need thread context
-      // For now, we create a minimal tool call object for approval
-      const approvalDecision = await config.approvalManager.requestApproval(
-        {
-          id: `temp_${Date.now()}`,
-          threadId: 'mcp_thread', // TODO: Get from context
-          tool: toolName,
-          arguments: args,
-          workerId,
-          status: 'pending',
-          result: null,
-          error: null,
-          startedAt: null,
-          completedAt: null,
-          createdAt: new Date(),
-        },
-        toolDef
+      // For MCP, we use placeholder client ID since MCP doesn't have client context
+      const toolCallId = `mcp_${Date.now()}`
+      const approved = await config.approvalManager.requestApproval(
+        'mcp_thread', // threadId - placeholder for MCP context
+        'mcp_client', // clientId - placeholder for MCP context
+        toolCallId,
+        toolName,
+        args
       )
 
-      if (approvalDecision.decision !== 'approved') {
+      if (!approved) {
         return {
           content: [
             {
@@ -163,7 +155,7 @@ export async function createRemyMcpServer(config: RemyMcpServerConfig): Promise<
               text: JSON.stringify({
                 error: {
                   code: 'approval_denied',
-                  message: `Tool execution ${approvalDecision.decision}`,
+                  message: 'Tool execution denied',
                 },
               }),
             },

@@ -6,8 +6,8 @@
 
 import { TextAttributes } from '@opentui/core'
 import { useCallback, useEffect, useState } from 'react'
-import { getState, type State, selectThread, subscribe } from '../store'
 import { useThreads } from '../hooks/useLiveStore'
+import { getState, type State, selectThread, subscribe } from '../store'
 
 // Module-level state for keyboard navigation
 // This allows the parent's global keyboard handler to control navigation
@@ -188,7 +188,7 @@ export function ThreadList({ onNewThread, onDeleteThread }: ThreadListProps = {}
   // Reset selected index when filter changes
   useEffect(() => {
     setSelectedIndex(0)
-  }, [filterText])
+  }, [])
 
   return (
     <box flexDirection="column" flexGrow={1}>

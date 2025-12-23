@@ -192,7 +192,7 @@ async function testSend(message: string, options: TestOptions): Promise<void> {
     const data = msg.data as any
     const role = data?.message?.role || 'unknown'
     const content = data?.message?.content || ''
-    const preview = content.length > 100 ? content.substring(0, 100) + '...' : content
+    const preview = content.length > 100 ? `${content.substring(0, 100)}...` : content
     console.log(`  - [${role}]: ${preview}`)
   }
 
