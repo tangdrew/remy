@@ -2,10 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import {
 	AI_SDK_STREAM_HEADERS,
 	createHubToAISDKStream,
-} from "~/lib/hub-to-aisdk-transform";
-
-const HUB_URL = process.env.REMY_HUB_URL || "http://localhost:3000";
-const CLIENT_ID = process.env.REMY_CLIENT_ID || "web-client";
+} from "@/lib/hub-to-aisdk-transform";
+import { serverConfig } from "@/lib/config";
 
 export const Route = createFileRoute("/api/chat")({
 	server: {
@@ -15,7 +13,7 @@ export const Route = createFileRoute("/api/chat")({
 
 				// Handle approval response
 				if (body.toolApprovalResponse) {
-					await fetch(`${HUB_URL}/clients/${CLIENT_ID}/commands`, {
+					await fetch(`${serverConfig.hubUrl}/clients/${serverConfig.clientId}/commands`, {
 						method: "POST",
 						headers: { "Content-Type": "application/json" },
 						body: JSON.stringify({
@@ -31,13 +29,13 @@ export const Route = createFileRoute("/api/chat")({
 
 				// Send message and stream response
 				const { threadId, content } = body;
-				await fetch(`${HUB_URL}/clients/${CLIENT_ID}/commands`, {
+				await fetch(`${serverConfig.hubUrl}/clients/${serverConfig.clientId}/commands`, {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({ type: "message.send", threadId, content }),
 				});
 
-				const hubSSE = await fetch(`${HUB_URL}/clients/${CLIENT_ID}/events`, {
+				const hubSSE = await fetch(`${serverConfig.hubUrl}/clients/${serverConfig.clientId}/events`, {
 					headers: { Accept: "text/event-stream" },
 				});
 

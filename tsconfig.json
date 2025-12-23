@@ -1,5 +1,11 @@
 {
-  "exclude": ["**/dist/**", "**/node_modules/**", "eslint.config.js", "packages/client/**"],
+  "exclude": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "eslint.config.js",
+    "packages/client/**",
+    "packages/web/**"
+  ],
   "compilerOptions": {
     // Environment setup & latest features
     "lib": ["ESNext"],
