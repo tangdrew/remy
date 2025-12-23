@@ -9,10 +9,10 @@
  * 4. Returning decisions to the caller via promise resolution
  */
 
-import type { StreamManager } from '../streams'
-import type { Store } from '../db/client'
 import type { Approval } from '@remy/core'
-import { ID_PREFIXES, generateId } from '@remy/core'
+import { generateId, ID_PREFIXES } from '@remy/core'
+import type { Store } from '../db/client'
+import type { StreamManager } from '../streams'
 
 /**
  * Simplified ApprovalManager for AI SDK 6
@@ -35,7 +35,7 @@ export class ApprovalManager {
   >()
 
   constructor(
-    private store: Store,
+    _store: Store,
     private streamManager: StreamManager,
     private defaultTimeoutMs = 5 * 60 * 1000 // 5 minutes
   ) {}
@@ -104,7 +104,7 @@ export class ApprovalManager {
   /**
    * Cancel all pending approvals for a thread
    */
-  cancelThread(threadId: string): void {
+  cancelThread(_threadId: string): void {
     // Implementation depends on how we track thread -> approval mapping
   }
 }

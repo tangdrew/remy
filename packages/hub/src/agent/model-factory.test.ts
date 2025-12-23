@@ -51,7 +51,8 @@ describe('createModel', () => {
     const model = createModel(config)
 
     expect(model).toBeDefined()
-    expect(model.modelId).toBe('claude-sonnet-4-20250514')
+    // The model ID is available on LanguageModelV3 but not in union type directly
+    expect((model as { modelId: string }).modelId).toBe('claude-sonnet-4-20250514')
   })
 
   it('throws for unsupported provider', () => {
@@ -80,6 +81,7 @@ describe('createModel', () => {
     const model = createModel(config)
 
     expect(model).toBeDefined()
-    expect(model.modelId).toBe('claude-sonnet-4-20250514')
+    // The model ID is available on LanguageModelV3 but not in union type directly
+    expect((model as { modelId: string }).modelId).toBe('claude-sonnet-4-20250514')
   })
 })

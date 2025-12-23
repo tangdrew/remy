@@ -5,7 +5,7 @@
 import { TextAttributes } from '@opentui/core'
 import { useEffect, useState } from 'react'
 import { useMessages } from '../hooks/useLiveStore'
-import { getState, setInputValue, subscribe, type State } from '../store'
+import { getState, type State, setInputValue, subscribe } from '../store'
 
 let chatViewCallback: ((action: 'clear') => void) | null = null
 
@@ -58,7 +58,7 @@ function wrapText(text: string, maxWidth: number): string[] {
       if (line === '') {
         line = word
       } else if (line.length + 1 + word.length <= maxWidth) {
-        line = line + ' ' + word
+        line = `${line} ${word}`
       } else {
         allLines.push(line)
         line = word
@@ -117,10 +117,10 @@ export function ChatView({ sendMessage }: ChatViewProps) {
               return (
                 <box key={msg.id} flexDirection="column" width="100%" marginTop={idx > 0 ? 1 : 0}>
                   <text fg={color} attributes={TextAttributes.BOLD}>
-                    {name + ' [' + time + ']'}
+                    {`${name} [${time}]`}
                   </text>
                   {lines.map((line, lineIdx) => (
-                    <text key={msg.id + '-' + String(lineIdx)}>{'  ' + line}</text>
+                    <text key={`${msg.id}-${String(lineIdx)}`}>{`  ${line}`}</text>
                   ))}
                 </box>
               )

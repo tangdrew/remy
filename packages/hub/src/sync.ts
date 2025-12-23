@@ -36,9 +36,9 @@
  */
 
 import type { SyncBackendConstructor, SyncOptions } from '@livestore/common'
-import { Effect } from 'effect'
 import { createDurableSyncBackend } from '@remy/livestore-sync-durable/client'
 import { createSyncProxyServer } from '@remy/livestore-sync-durable/server'
+import { Effect } from 'effect'
 
 /**
  * Configuration for hub sync
@@ -76,7 +76,9 @@ export function createHubSync(config: HubSyncConfig) {
 
   // Create sync backend constructor for LiveStore
   // This function will be called by LiveStore adapter with storeId/clientId
-  const backendConstructor: SyncBackendConstructor = (_args) => {
+  // Note: We cast through unknown because our SyncBackend interface is simplified
+  // compared to LiveStore's full interface. The essential methods are compatible.
+  const backendConstructor = ((_args: unknown) => {
     // Return Effect that creates the sync backend
     return Effect.succeed(
       createDurableSyncBackend({
@@ -84,7 +86,7 @@ export function createHubSync(config: HubSyncConfig) {
         logId: 'remy-hub', // Single log for all hub data
       })
     )
-  }
+  }) as unknown as SyncBackendConstructor
 
   // Construct SyncOptions for LiveStore adapter
   const syncOptions: SyncOptions = {

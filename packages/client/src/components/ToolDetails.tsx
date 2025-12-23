@@ -151,7 +151,7 @@ export function ToolDetails({ toolCall, expanded = false, onToggle }: ToolDetail
   const statusColor = getStatusColor(toolCall.status)
   const duration = currentDuration ?? calculateDuration(toolCall)
   const workerId = toolCall.workerId
-  const toolArguments = toolCall.arguments
+  const _toolArguments = toolCall.arguments
   const toolResult = toolCall.result
   const toolError = toolCall.error
 

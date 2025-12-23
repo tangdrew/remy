@@ -5,8 +5,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
+import type { StoredTokens, TokenStore } from './token-store'
 import { createTokenProvider } from './token-store'
-import type { TokenStore, StoredTokens } from './token-store'
 
 // Mock fetch for token refresh tests
 const originalFetch = globalThis.fetch
@@ -71,7 +71,7 @@ describe('createTokenProvider', () => {
           }),
           { status: 200 }
         )
-      }) as typeof fetch
+      }) as unknown as typeof fetch
 
       const provider = createTokenProvider(mockStore, 'test-client-id')
       const token = await provider.getAccessToken()
@@ -96,7 +96,7 @@ describe('createTokenProvider', () => {
           }),
           { status: 200 }
         )
-      }) as typeof fetch
+      }) as unknown as typeof fetch
 
       const provider = createTokenProvider(mockStore, 'test-client-id')
       const token = await provider.getAccessToken()
@@ -113,7 +113,7 @@ describe('createTokenProvider', () => {
 
       globalThis.fetch = mock(async () => {
         return new Response('Unauthorized', { status: 401 })
-      }) as typeof fetch
+      }) as unknown as typeof fetch
 
       const provider = createTokenProvider(mockStore, 'test-client-id')
 
@@ -140,7 +140,7 @@ describe('createTokenProvider', () => {
           }),
           { status: 200 }
         )
-      }) as typeof fetch
+      }) as unknown as typeof fetch
 
       const provider = createTokenProvider(mockStore, 'test-client-id')
 
@@ -176,7 +176,7 @@ describe('createTokenProvider', () => {
           }),
           { status: 200 }
         )
-      }) as typeof fetch
+      }) as unknown as typeof fetch
 
       const provider = createTokenProvider(mockStore, 'test-client-id')
       await provider.getAccessToken()
@@ -202,7 +202,7 @@ describe('createTokenProvider', () => {
           }),
           { status: 200 }
         )
-      }) as typeof fetch
+      }) as unknown as typeof fetch
 
       const provider = createTokenProvider(mockStore, 'test-client-id')
 

@@ -5,8 +5,8 @@
  */
 
 import { describe, expect, it } from 'bun:test'
-import { createAnthropicWithOAuth } from './anthropic-oauth'
 import type { AnthropicOAuthTokenProvider } from './anthropic-oauth'
+import { createAnthropicWithOAuth } from './anthropic-oauth'
 
 describe('createAnthropicWithOAuth', () => {
   describe('API key mode', () => {

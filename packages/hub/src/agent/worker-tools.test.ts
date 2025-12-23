@@ -83,23 +83,20 @@ mock.module('../mcp/executor.js', () => ({
   },
 }))
 
-// Mock store
+// Mock store - cast through unknown for test mocking
 const mockStore = {
   query: async () => [],
   commit: async () => {},
-}
+} as unknown as Parameters<typeof createWorkerTools>[0]
 
-// Mock stream manager
+// Mock stream manager - cast through unknown for test mocking
 const mockStreamManager = {
   publish: () => {},
-}
+} as unknown as Parameters<typeof createWorkerTools>[1]
 
 describe('createWorkerTools', () => {
   it('creates tools from all workers', async () => {
-    const tools = await createWorkerTools(
-      mockStore as Parameters<typeof createWorkerTools>[0],
-      mockStreamManager as Parameters<typeof createWorkerTools>[1]
-    )
+    const tools = await createWorkerTools(mockStore, mockStreamManager)
 
     expect(Object.keys(tools)).toHaveLength(3)
     expect(tools['worker-1:read_file']).toBeDefined()
@@ -108,10 +105,7 @@ describe('createWorkerTools', () => {
   })
 
   it('creates namespaced tool names', async () => {
-    const tools = await createWorkerTools(
-      mockStore as Parameters<typeof createWorkerTools>[0],
-      mockStreamManager as Parameters<typeof createWorkerTools>[1]
-    )
+    const tools = await createWorkerTools(mockStore, mockStreamManager)
 
     // All tool names should be prefixed with worker ID
     for (const toolName of Object.keys(tools)) {
@@ -120,42 +114,39 @@ describe('createWorkerTools', () => {
   })
 
   it('preserves tool descriptions', async () => {
-    const tools = await createWorkerTools(
-      mockStore as Parameters<typeof createWorkerTools>[0],
-      mockStreamManager as Parameters<typeof createWorkerTools>[1]
-    )
+    const tools = await createWorkerTools(mockStore, mockStreamManager)
 
     const readFileTool = tools['worker-1:read_file']
-    expect(readFileTool.description).toBe('Read a file from disk')
+    expect(readFileTool).toBeDefined()
+    expect(readFileTool?.description).toBe('Read a file from disk')
   })
 
   it('sets needsApproval based on destructiveHint', async () => {
-    const tools = await createWorkerTools(
-      mockStore as Parameters<typeof createWorkerTools>[0],
-      mockStreamManager as Parameters<typeof createWorkerTools>[1]
-    )
+    const tools = await createWorkerTools(mockStore, mockStreamManager)
 
     // read_file is not destructive
     const readFileTool = tools['worker-1:read_file']
-    expect(readFileTool.needsApproval).toBeFalsy()
+    expect(readFileTool).toBeDefined()
+    expect(readFileTool?.needsApproval).toBeFalsy()
 
     // write_file is destructive
     const writeFileTool = tools['worker-1:write_file']
-    expect(writeFileTool.needsApproval).toBe(true)
+    expect(writeFileTool).toBeDefined()
+    expect(writeFileTool?.needsApproval).toBe(true)
 
     // shell_exec is destructive
     const shellExecTool = tools['worker-2:shell_exec']
-    expect(shellExecTool.needsApproval).toBe(true)
+    expect(shellExecTool).toBeDefined()
+    expect(shellExecTool?.needsApproval).toBe(true)
   })
 
   it('tool execute function routes to worker', async () => {
-    const tools = await createWorkerTools(
-      mockStore as Parameters<typeof createWorkerTools>[0],
-      mockStreamManager as Parameters<typeof createWorkerTools>[1]
-    )
+    const tools = await createWorkerTools(mockStore, mockStreamManager)
 
     const readFileTool = tools['worker-1:read_file']
-    const result = await readFileTool.execute({ path: '/test/file.txt' }, {} as never)
+    expect(readFileTool).toBeDefined()
+    expect(readFileTool?.execute).toBeDefined()
+    const result = await readFileTool?.execute?.({ path: '/test/file.txt' }, {} as never)
 
     expect(result).toEqual({
       success: true,
@@ -168,39 +159,35 @@ describe('createWorkerTools', () => {
 
 describe('JSON Schema to Zod conversion', () => {
   it('creates executable tools with proper structure', async () => {
-    const tools = await createWorkerTools(
-      mockStore as Parameters<typeof createWorkerTools>[0],
-      mockStreamManager as Parameters<typeof createWorkerTools>[1]
-    )
+    const tools = await createWorkerTools(mockStore, mockStreamManager)
 
     const tool = tools['worker-1:read_file']
+    expect(tool).toBeDefined()
     // AI SDK tools have execute function and description
-    expect(tool.execute).toBeDefined()
-    expect(typeof tool.execute).toBe('function')
-    expect(tool.description).toBe('Read a file from disk')
+    expect(tool?.execute).toBeDefined()
+    expect(typeof tool?.execute).toBe('function')
+    expect(tool?.description).toBe('Read a file from disk')
   })
 
   it('tools can be executed with arguments', async () => {
-    const tools = await createWorkerTools(
-      mockStore as Parameters<typeof createWorkerTools>[0],
-      mockStreamManager as Parameters<typeof createWorkerTools>[1]
-    )
+    const tools = await createWorkerTools(mockStore, mockStreamManager)
 
     const tool = tools['worker-1:read_file']
+    expect(tool).toBeDefined()
+    expect(tool?.execute).toBeDefined()
     // Execute should work with valid args
-    const result = await tool.execute({ path: '/test.txt', encoding: 'utf-8' }, {} as never)
+    const result = await tool?.execute?.({ path: '/test.txt', encoding: 'utf-8' }, {} as never)
     expect(result).toBeDefined()
   })
 
   it('tools work with number properties', async () => {
-    const tools = await createWorkerTools(
-      mockStore as Parameters<typeof createWorkerTools>[0],
-      mockStreamManager as Parameters<typeof createWorkerTools>[1]
-    )
+    const tools = await createWorkerTools(mockStore, mockStreamManager)
 
     const tool = tools['worker-2:shell_exec']
+    expect(tool).toBeDefined()
+    expect(tool?.execute).toBeDefined()
     // Execute with timeout (number property)
-    const result = await tool.execute({ command: 'echo test', timeout: 5000 }, {} as never)
+    const result = await tool?.execute?.({ command: 'echo test', timeout: 5000 }, {} as never)
     expect(result).toBeDefined()
   })
 })

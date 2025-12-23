@@ -172,7 +172,7 @@ function tokenize(code: string, language: string): Token[] {
   ]
 
   let remaining = code
-  let offset = 0
+  let _offset = 0
 
   while (remaining.length > 0) {
     let matched = false
@@ -185,7 +185,7 @@ function tokenize(code: string, language: string): Token[] {
           type: pattern.type,
           value: match[0],
         })
-        offset += match[0].length
+        _offset += match[0].length
         remaining = remaining.slice(match[0].length)
         matched = true
         break
@@ -200,7 +200,7 @@ function tokenize(code: string, language: string): Token[] {
           type: 'keyword',
           value: wordMatch[0],
         })
-        offset += wordMatch[0].length
+        _offset += wordMatch[0].length
         remaining = remaining.slice(wordMatch[0].length)
       } else {
         // Default: consume one character
@@ -211,7 +211,7 @@ function tokenize(code: string, language: string): Token[] {
             value: char,
           })
         }
-        offset += 1
+        _offset += 1
         remaining = remaining.slice(1)
       }
     }
