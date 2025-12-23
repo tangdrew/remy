@@ -1,5 +1,6 @@
 import type { UIDataTypes, UIMessagePart, UITools } from "ai";
 import { cn } from "@/lib/utils";
+import { Markdown } from "./Markdown";
 
 // Use default type parameters for UIMessagePart
 type AnyMessagePart = UIMessagePart<UIDataTypes, UITools>;
@@ -23,11 +24,7 @@ export function MessageParts({ parts }: MessagePartsProps) {
 
 				switch (part.type) {
 					case "text":
-						return (
-							<p key={partKey} className="whitespace-pre-wrap">
-								{part.text}
-							</p>
-						);
+						return <Markdown key={partKey} content={part.text} />;
 
 					case "reasoning":
 						return (
@@ -35,10 +32,12 @@ export function MessageParts({ parts }: MessagePartsProps) {
 								key={partKey}
 								className={cn(
 									"border-l-2 border-blue-400 pl-3 my-2 italic",
-									"text-muted-foreground text-sm"
+									"text-muted-foreground text-sm",
 								)}
 							>
-								<p className="text-xs font-medium mb-1 not-italic">Thinking...</p>
+								<p className="text-xs font-medium mb-1 not-italic">
+									Thinking...
+								</p>
 								<p className="whitespace-pre-wrap">{part.text}</p>
 							</div>
 						);
@@ -73,7 +72,9 @@ export function MessageParts({ parts }: MessagePartsProps) {
 								className="border rounded p-2 my-2 text-xs bg-muted/50"
 							>
 								<p className="font-medium">{part.title || "Document"}</p>
-								<p className="text-muted-foreground truncate">{part.sourceId}</p>
+								<p className="text-muted-foreground truncate">
+									{part.sourceId}
+								</p>
 							</div>
 						);
 
@@ -94,7 +95,7 @@ export function MessageParts({ parts }: MessagePartsProps) {
 								key={partKey}
 								className={cn(
 									"border rounded-md p-3 my-2",
-									"bg-background/50 dark:bg-background/30"
+									"bg-background/50 dark:bg-background/30",
 								)}
 							>
 								<div className="flex items-center justify-between mb-2">
@@ -158,7 +159,7 @@ export function MessageParts({ parts }: MessagePartsProps) {
 									key={partKey}
 									className={cn(
 										"border rounded-md p-3 my-2",
-										"bg-background/50 dark:bg-background/30"
+										"bg-background/50 dark:bg-background/30",
 									)}
 								>
 									<div className="flex items-center justify-between mb-2">
