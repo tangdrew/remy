@@ -32,6 +32,7 @@ import { createRemyMcpServer } from './mcp'
 import { getClientsForThread, subscribeToThread, unsubscribeFromThread } from './registry/clients'
 import { validateWorkerSecret } from './registry/workers'
 import { StreamManager } from './streams'
+import { createHubSync, type HubSyncConfig } from './sync'
 
 export interface ServerOptions {
   /** Store instance */
@@ -44,6 +45,8 @@ export interface ServerOptions {
   verbose?: boolean
   /** OpenCode backend URL (default: http://localhost:4096) */
   opencodeUrl?: string
+  /** Optional sync configuration for LiveStore persistence to Durable Streams */
+  sync?: HubSyncConfig
 }
 
 export interface Server {
@@ -75,10 +78,14 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     hostname = 'localhost',
     verbose = false,
     opencodeUrl = process.env.OPENCODE_URL,
+    sync,
   } = options
 
   const streams = new StreamManager()
   const approvalManager = new ApprovalManager(streams)
+
+  // Create sync proxy if sync config provided
+  const syncProxy = sync ? createHubSync(sync) : undefined
 
   // Create OpenCode adapter if URL is provided
   let adapter: OpencodeAdapter | undefined
@@ -115,6 +122,12 @@ export async function createServer(options: ServerOptions): Promise<Server> {
 
   // Create Hono app
   const app = new Hono()
+
+  // Mount sync proxy routes if configured
+  if (syncProxy) {
+    log('Mounting sync proxy at /sync/*')
+    app.route('/sync', syncProxy.proxyApp)
+  }
 
   // Logging middleware
   app.use('*', async (c, next) => {

@@ -5,36 +5,36 @@
  * Integrates with keyboard shortcuts (Ctrl+b to toggle).
  */
 
-import { TextAttributes } from "@opentui/core";
-import type { ReactNode } from "react";
+import { TextAttributes } from '@opentui/core'
+import type { ReactNode } from 'react'
 
 export interface SidebarProps {
   /**
    * Whether the sidebar is collapsed
    */
-  collapsed: boolean;
+  collapsed: boolean
 
   /**
    * Callback when toggle button is clicked
    */
-  onToggle?: () => void;
+  onToggle?: () => void
 
   /**
    * Width of sidebar when expanded (in characters)
    * @default 35
    */
-  width?: number;
+  width?: number
 
   /**
    * Children to render inside sidebar
    */
-  children?: ReactNode;
+  children?: ReactNode
 
   /**
    * Show toggle indicator
    * @default true
    */
-  showToggle?: boolean;
+  showToggle?: boolean
 }
 
 /**
@@ -54,13 +54,13 @@ export function Sidebar({
   children,
   showToggle = true,
 }: SidebarProps) {
-  const effectiveWidth = collapsed ? 0 : width;
+  const effectiveWidth = collapsed ? 0 : width
 
   return (
     <box
       flexDirection="column"
       width={effectiveWidth}
-      borderStyle={collapsed ? undefined : "single"}
+      borderStyle={collapsed ? undefined : 'single'}
       overflow="hidden"
     >
       {/* Sidebar content */}
@@ -75,11 +75,7 @@ export function Sidebar({
           justifyContent="center"
           onMouseDown={onToggle}
         >
-          <text
-            fg="gray"
-            attributes={TextAttributes.DIM}
-            style={{ cursor: "pointer" }}
-          >
+          <text fg="gray" attributes={TextAttributes.DIM}>
             ›
           </text>
         </box>
@@ -87,22 +83,12 @@ export function Sidebar({
 
       {/* Toggle button - shown when expanded in bottom corner */}
       {!collapsed && showToggle && onToggle && (
-        <box
-          position="absolute"
-          bottom={0}
-          right={0}
-          padding={1}
-          onMouseDown={onToggle}
-        >
-          <text
-            fg="gray"
-            attributes={TextAttributes.DIM}
-            style={{ cursor: "pointer" }}
-          >
+        <box position="absolute" bottom={0} right={0} padding={1} onMouseDown={onToggle}>
+          <text fg="gray" attributes={TextAttributes.DIM}>
             ‹
           </text>
         </box>
       )}
     </box>
-  );
+  )
 }
