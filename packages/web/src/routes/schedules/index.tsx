@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ScheduleCard } from "~/components/schedules/ScheduleCard";
-import { Button } from "~/components/ui/button";
+import { ScheduleCard } from "@/components/schedules/ScheduleCard";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/schedules/")({
 	component: SchedulesPage,

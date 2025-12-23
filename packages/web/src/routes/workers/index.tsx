@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { WorkerCard } from "~/components/workers/WorkerCard";
-import { useWorkers } from "~/hooks/useWorkers";
+import { WorkerCard } from "@/components/workers/WorkerCard";
+import { useWorkers } from "@/hooks/useWorkers";
 
 export const Route = createFileRoute("/workers/")({
 	component: WorkersPage,

@@ -23,7 +23,6 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"],
-      "~/*": ["./src/*"],
       "@remy/core": ["../core/src"],
       "@remy/core/*": ["../core/src/*"]
     }

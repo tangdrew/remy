@@ -1,9 +1,9 @@
-import type { Message } from "ai";
+import type { UIMessage } from "ai";
 import { MessageParts } from "./MessageParts";
 import { StreamingIndicator } from "./StreamingIndicator";
 
 export interface MessageListProps {
-	messages: Message[];
+	messages: UIMessage[];
 	isStreaming: boolean;
 	onApprove: (toolCallId: string) => void;
 	onDeny: (toolCallId: string) => void;
@@ -31,8 +31,8 @@ export function MessageList({
 								: "bg-muted"
 						}`}
 					>
-						<MessageParts
-							parts={message.parts || []}
+						<MessageContent
+							message={message}
 							onApprove={onApprove}
 							onDeny={onDeny}
 						/>
@@ -42,4 +42,27 @@ export function MessageList({
 			{isStreaming && <StreamingIndicator />}
 		</div>
 	);
+}
+
+/**
+ * Renders message content, handling both parts-based and content-based messages
+ */
+function MessageContent({
+	message,
+	onApprove,
+	onDeny,
+}: {
+	message: UIMessage;
+	onApprove: (toolCallId: string) => void;
+	onDeny: (toolCallId: string) => void;
+}) {
+	// UIMessage always has parts in AI SDK v6
+	if (message.parts && message.parts.length > 0) {
+		return (
+			<MessageParts parts={message.parts} onApprove={onApprove} onDeny={onDeny} />
+		);
+	}
+
+	// Nothing to render
+	return null;
 }

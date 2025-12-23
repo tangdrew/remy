@@ -1,5 +1,5 @@
 import { CheckCircle, Server, XCircle } from "lucide-react";
-import type { Worker } from "~/hooks/useWorkers";
+import type { Worker } from "@/hooks/useWorkers";
 
 export function WorkerCard({ worker }: { worker: Worker }) {
 	const isOnline = worker.status === "online";

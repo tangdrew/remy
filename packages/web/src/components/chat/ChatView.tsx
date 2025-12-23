@@ -1,4 +1,6 @@
 import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport } from "ai";
+import { useState, useCallback, useMemo } from "react";
 import { ChatInput } from "./ChatInput";
 import { MessageList } from "./MessageList";
 
@@ -7,34 +9,60 @@ export interface ChatViewProps {
 }
 
 export function ChatView({ threadId }: ChatViewProps) {
+	// Manage input state separately (AI SDK v6 doesn't provide this in useChat)
+	const [input, setInput] = useState("");
+
+	// Create transport with API endpoint
+	const transport = useMemo(
+		() =>
+			new DefaultChatTransport({
+				api: "/api/chat",
+				body: { threadId },
+			}),
+		[threadId]
+	);
+
 	// AI SDK streaming - the main hook
-	const {
-		messages,
-		input,
-		setInput,
-		handleSubmit,
-		status,
-		stop,
-		addToolResult,
-	} = useChat({
+	const { messages, status, stop, addToolResult, sendMessage } = useChat({
 		id: threadId,
-		api: "/api/chat",
-		body: { threadId },
+		transport,
 	});
 
-	const handleApprove = (toolCallId: string) => {
-		addToolResult({
-			toolCallId,
-			result: { approved: true },
-		});
-	};
+	const handleApprove = useCallback(
+		(toolCallId: string) => {
+			addToolResult({
+				toolCallId,
+				tool: "unknown", // We don't have the tool name here
+				output: { approved: true },
+			});
+		},
+		[addToolResult]
+	);
 
-	const handleDeny = (toolCallId: string) => {
-		addToolResult({
-			toolCallId,
-			result: { approved: false },
+	const handleDeny = useCallback(
+		(toolCallId: string) => {
+			addToolResult({
+				toolCallId,
+				tool: "unknown",
+				output: { approved: false },
+			});
+		},
+		[addToolResult]
+	);
+
+	const handleSubmit = useCallback(
+		(e?: { preventDefault?: () => void }) => {
+			e?.preventDefault?.();
+			if (!input.trim()) return;
+
+		sendMessage({
+			role: "user",
+			parts: [{ type: "text", text: input }],
 		});
-	};
+			setInput("");
+		},
+		[input, sendMessage]
+	);
 
 	return (
 		<div className="flex flex-col h-full">

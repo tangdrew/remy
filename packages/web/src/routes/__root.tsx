@@ -1,7 +1,8 @@
 import { createRootRoute, Outlet } from "@tanstack/react-router";
-import { Header } from "~/components/layout/Header";
-import { Sidebar } from "~/components/layout/Sidebar";
-import { StoreProvider } from "~/store";
+import { HubConnection } from "@/components/HubConnection";
+import { Header } from "@/components/layout/Header";
+import { Sidebar } from "@/components/layout/Sidebar";
+import { StoreProvider } from "@/store";
 
 export const Route = createRootRoute({
 	component: RootLayout,
@@ -10,6 +11,7 @@ export const Route = createRootRoute({
 function RootLayout() {
 	return (
 		<StoreProvider>
+			<HubConnection />
 			<div className="flex h-screen">
 				<Sidebar />
 				<div className="flex-1 flex flex-col">

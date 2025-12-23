@@ -1,16 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-
-const HUB_URL = process.env.REMY_HUB_URL || "http://localhost:3000";
-const CLIENT_ID = process.env.REMY_CLIENT_ID || "web-client";
+import { serverConfig } from "@/lib/config";
 
 export const Route = createFileRoute("/api/events")({
 	server: {
 		handlers: {
 			GET: async ({ request }) => {
 				const url = new URL(request.url);
-				const clientId = url.searchParams.get("clientId") || CLIENT_ID;
+				const clientId = url.searchParams.get("clientId") || serverConfig.clientId;
 
-				const hubSSE = await fetch(`${HUB_URL}/clients/${clientId}/events`, {
+				const hubSSE = await fetch(`${serverConfig.hubUrl}/clients/${clientId}/events`, {
 					headers: { Accept: "text/event-stream" },
 				});
 
