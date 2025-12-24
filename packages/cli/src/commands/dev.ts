@@ -129,24 +129,25 @@ async function startDev(options: DevOptions): Promise<void> {
       console.log('💾 Using in-memory database (data will not persist)')
     }
 
+    // Create store WITHOUT sync - Hub is source of truth, doesn't need to sync
+    // Sync is handled by the sync proxy which external clients connect to
+    // TODO: Add manual push to Durable Streams after store commit
     const store = await createStore(dataDir)
     setStore(store) // Set as global instance for query functions
-
-    // Configure sync if Durable Streams is running
-    const syncConfig = dsServer
-      ? {
-          durableStreamsUrl: dsServer.url,
-          durableStreamsToken: '',
-          hubBaseUrl: hubUrl,
-        }
-      : undefined
 
     hubServer = await createServer({
       store,
       port,
       hostname: 'localhost',
       verbose,
-      sync: syncConfig,
+      // Pass full sync config so server mounts the proxy routes
+      sync: dsServer
+        ? {
+            durableStreamsUrl: dsServer.url,
+            durableStreamsToken: '',
+            hubBaseUrl: hubUrl,
+          }
+        : undefined,
     })
     console.log(`✅ Hub server running on http://localhost:${port}\n`)
 

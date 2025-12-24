@@ -646,6 +646,10 @@ packages/tools/shell/
 
 ---
 
+## Related Documentation
+
+- [Web Client Design](./web-client-design.md) - TanStack Start web app with AI SDK 6 integration
+
 ## References
 
 - [PACS v0.2 Specification](../spec.md)
@@ -653,3 +657,6 @@ packages/tools/shell/
 - [OpenCode SDK](https://opencode.ai/docs/sdk/)
 - [PGlite](https://pglite.dev/)
 - [OpenTUI](https://github.com/sst/opentui)
+- [AI SDK 6](https://ai-sdk.dev/docs)
+- [TanStack Start](https://tanstack.com/start)
+- [LiveStore](https://docs.livestore.dev)

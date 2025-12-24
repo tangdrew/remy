@@ -2,25 +2,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { WorkerCard } from "@/components/workers/WorkerCard";
 import { useWorkers } from "@/hooks/useWorkers";
 import { Button } from "@/components/ui/button";
-import { RefreshCw, Server, AlertCircle } from "lucide-react";
+import { RefreshCw, AlertCircle, Server } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useLiveStoreReady } from "@/store";
 
 export const Route = createFileRoute("/workers/")({
 	component: WorkersPage,
 });
 
 function WorkersPage() {
-	const isReady = useLiveStoreReady();
-
-	if (!isReady) {
-		return <WorkersPageSkeleton />;
-	}
-
-	return <WorkersPageContent />;
-}
-
-function WorkersPageContent() {
 	const workers = useWorkers();
 	const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -134,24 +123,4 @@ function WorkersPageContent() {
 	);
 }
 
-function WorkersPageSkeleton() {
-	return (
-		<div className="p-6 space-y-6">
-			<div className="flex items-start justify-between">
-				<div>
-					<h1 className="text-3xl font-bold mb-2">Workers</h1>
-					<p className="text-muted-foreground">
-						Manage and monitor connected worker instances
-					</p>
-				</div>
-				<Button variant="outline" size="sm" disabled>
-					<RefreshCw className="w-4 h-4" />
-					Refresh
-				</Button>
-			</div>
-			<div className="flex items-center justify-center py-12">
-				<p className="text-muted-foreground">Loading workers...</p>
-			</div>
-		</div>
-	);
-}
+

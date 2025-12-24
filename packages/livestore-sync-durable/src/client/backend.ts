@@ -1,39 +1,13 @@
 /**
  * DurableSyncBackend: LiveStore SyncBackend implementation for Durable Streams
+ *
+ * This implements a compatible interface with LiveStore's SyncBackend.
+ * We use 'any' types where needed for compatibility with LiveStore's internal types.
  */
 
-import type { Scope } from 'effect'
-import { Duration, Effect, Ref, Stream } from 'effect'
+import { Effect, Option, Stream, SubscriptionRef } from 'effect'
 import { ENDPOINTS } from '../protocol.ts'
-import type { DurableSyncMetadata, LiveStoreEvent, SyncEvent } from '../types.ts'
-import { ConnectionLost as ConnectionLostError, InvalidPayload } from '../types.ts'
-import { createSSEConnection } from './connection.ts'
-
-/**
- * Pull result item matching LiveStore's PullResItem<TSyncMetadata>
- */
-interface PullResItem {
-  event: LiveStoreEvent
-  metadata: DurableSyncMetadata
-}
-
-/**
- * LiveStore SyncBackend interface
- */
-export interface SyncBackend {
-  connect: Effect.Effect<void, Error, Scope.Scope>
-  pull: (
-    cursor: DurableSyncMetadata | null,
-    options?: { live?: boolean }
-  ) => Stream.Stream<PullResItem, Error>
-  push: (batch: readonly LiveStoreEvent[]) => Effect.Effect<void, Error>
-  ping: Effect.Effect<void, Error>
-  isConnected: Ref.Ref<boolean>
-  supports: {
-    pullPageInfoKnown: boolean
-    pullLive: boolean
-  }
-}
+import type { SyncEvent } from '../types.ts'
 
 export interface DurableSyncBackendConfig {
   /** Base URL of the sync server */
@@ -45,229 +19,224 @@ export interface DurableSyncBackendConfig {
 }
 
 /**
- * DurableSyncBackend: HTTP/SSE client for LiveStore-DurableStreams sync
+ * Create a DurableSyncBackend that is compatible with LiveStore's SyncBackend interface
+ *
+ * The interface requirements from LiveStore:
+ * - connect: Effect<void, IsOfflineError, Scope | HttpClient>
+ * - pull: (cursor) => Stream<{ batch, remaining }, Error, HttpClient>
+ * - push: (batch) => Effect<void, Error, HttpClient>
+ * - isConnected: SubscriptionRef<boolean>
+ * - metadata: { name, description, ... }
  */
-export class DurableSyncBackend implements SyncBackend {
-  private readonly config: DurableSyncBackendConfig
-  private readonly isConnectedRef: Ref.Ref<boolean>
+// biome-ignore lint/suspicious/noExplicitAny: LiveStore SyncBackend has complex internal types
+export function createDurableSyncBackend(config: DurableSyncBackendConfig): any {
+  // Create the SubscriptionRef synchronously
+  const isConnectedRef = Effect.runSync(SubscriptionRef.make(false))
+  const timeout = config.timeout ?? 30_000
 
-  readonly supports = {
-    pullPageInfoKnown: true, // We know batch sizes
-    pullLive: true, // SSE streaming supported
-  }
-
-  constructor(config: DurableSyncBackendConfig) {
-    this.config = config
-    // Initialize with a default value - will be properly set in connect()
-    this.isConnectedRef = Effect.runSync(Ref.make(false))
-  }
-
-  get isConnected(): Ref.Ref<boolean> {
-    return this.isConnectedRef
+  /**
+   * Build URL by appending endpoint to baseUrl
+   */
+  const buildUrl = (endpoint: string): string => {
+    const baseUrl = config.baseUrl.endsWith('/') ? config.baseUrl.slice(0, -1) : config.baseUrl
+    const endpointPath = endpoint.startsWith('/') ? endpoint : `/${endpoint}`
+    return `${baseUrl}${endpointPath}`
   }
 
   /**
-   * Connect to the sync backend (no-op, we connect on-demand)
+   * Fetch JSON with error handling
    */
-  readonly connect = Effect.gen(
-    function* (this: DurableSyncBackend) {
-      // Connection is established lazily on first pull/push
-      // Mark as connected immediately for LiveStore compatibility
-      yield* Ref.set(this.isConnectedRef, true)
-    }.bind(this)
-  )
+  // biome-ignore lint/suspicious/noExplicitAny: generic JSON response
+  const fetchJSON = async (
+    endpoint: string,
+    method: 'GET' | 'POST',
+    body?: unknown
+  ): Promise<any> => {
+    const url = buildUrl(endpoint)
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), timeout)
+
+    try {
+      const response = await fetch(url, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: controller.signal,
+      })
+
+      if (!response.ok) {
+        const errorText = await response.text()
+        throw new Error(`HTTP ${response.status}: ${errorText}`)
+      }
+
+      return await response.json()
+    } finally {
+      clearTimeout(timeoutId)
+    }
+  }
 
   /**
-   * Pull events from the server (batch or live mode)
+   * Connect to the sync backend
    */
-  pull(
-    cursor: DurableSyncMetadata | null,
-    options?: { live?: boolean }
-  ): Stream.Stream<PullResItem, Error> {
-    const self = this
-
-    if (options?.live) {
-      // Live mode: SSE streaming
-      return Stream.unwrapScoped(
-        Effect.gen(function* () {
-          const connection = yield* createSSEConnection({
-            baseUrl: self.config.baseUrl,
-            logId: self.config.logId,
-            initialOffset: cursor?.offset ?? null,
-          })
-
-          // Sync connection status - watch for changes
-          yield* Effect.fork(
-            Effect.gen(function* () {
-              // Subscribe to connection status changes
-              let lastConnected = yield* Ref.get(connection.isConnected)
-              yield* Effect.repeat(
-                Effect.gen(function* () {
-                  const connected = yield* Ref.get(connection.isConnected)
-                  if (connected !== lastConnected) {
-                    yield* Ref.set(self.isConnectedRef, connected)
-                    lastConnected = connected
-                  }
-                }),
-                { while: () => true }
-              )
-            })
-          )
-
-          // Map SyncEvent to PullResItem
-          return Stream.map(connection.events, (syncEvent: SyncEvent) => ({
-            event: syncEvent.event,
-            metadata: {
-              offset: 'unknown', // TODO: Extract from DS message ID
-            } as DurableSyncMetadata,
-          }))
-        })
+  const connect = Effect.gen(function* () {
+    try {
+      const response = yield* Effect.tryPromise(() =>
+        fetchJSON(ENDPOINTS.ping(config.logId), 'GET')
       )
+      if (response.ok) {
+        yield* SubscriptionRef.set(isConnectedRef, true)
+      }
+    } catch {
+      // Ignore connection errors - LiveStore will retry
+    }
+  })
+
+  /**
+   * Pull events from the server
+   *
+   * LiveStore expects: Stream<{ batch: Array<{ eventEncoded, metadata }>, remaining: number }>
+   */
+  // biome-ignore lint/suspicious/noExplicitAny: LiveStore cursor type is complex
+  const pull = (
+    cursorOpt: Option.Option<{ cursor: unknown; metadata: Option.Option<{ offset?: string }> }>
+  ) => {
+    // Extract offset from cursor if available
+    // cursorOpt is Option<{ cursor: EventSequenceNumber, metadata: Option<SyncMetadata> }>
+    let fromOffset: string | undefined
+    if (Option.isSome(cursorOpt)) {
+      const cursorVal = cursorOpt.value
+      if (Option.isSome(cursorVal.metadata)) {
+        fromOffset = cursorVal.metadata.value?.offset
+      }
     }
 
-    // Batch mode: HTTP POST
-    return Stream.fromIterableEffect(
+    // Return a Stream that emits batches
+    return Stream.fromEffect(
       Effect.gen(function* () {
         const requestBody = {
-          logId: self.config.logId,
-          fromOffset: cursor?.offset,
-          limit: 100, // Default batch size
+          logId: config.logId,
+          fromOffset,
+          limit: 100,
         }
 
-        const response = yield* self.fetchJSON<{
-          events: SyncEvent[]
-          metadata: { offset: string }
-          hasMore: boolean
-        }>(ENDPOINTS.pull(self.config.logId), 'POST', requestBody)
+        const response = yield* Effect.tryPromise({
+          try: () => fetchJSON(ENDPOINTS.pull(config.logId), 'POST', requestBody),
+          catch: (e) => new Error(`Pull failed: ${e}`),
+        })
 
-        // Convert SyncEvents to PullResItems
-        return response.events.map((syncEvent) => ({
-          event: syncEvent.event,
-          metadata: {
-            offset: response.metadata.offset,
-          } as DurableSyncMetadata,
-        }))
+        // Convert our SyncEvent format to LiveStore's expected format
+        // LiveStore expects: { eventEncoded: { name, seqNum: { global, client }, args, clientId, parentSeqNum }, metadata }
+        // biome-ignore lint/suspicious/noExplicitAny: SyncEvent to LiveStore event conversion
+        const batch = (response.events as SyncEvent[]).map((syncEvent: SyncEvent) => {
+          const event = syncEvent.event
+          return {
+            eventEncoded: {
+              name: event.name,
+              // LiveStore expects seqNum as { global, client } but our events have just a number
+              // We'll use the seqNum as both global and client for now
+              seqNum: {
+                global: event.seqNum,
+                client: event.seqNum,
+              },
+              args: event.args,
+              clientId: event.clientId,
+              parentSeqNum: event.parentSeqNum
+                ? { global: event.parentSeqNum, client: event.parentSeqNum }
+                : null,
+            },
+            metadata: Option.some({ offset: response.metadata?.offset ?? '' }),
+          }
+        })
+
+        return {
+          batch,
+          remaining: response.hasMore ? 1 : 0,
+        }
       })
     )
   }
 
   /**
    * Push events to the server
+   *
+   * LiveStore sends: Array<{ name, seqNum: { global, client }, args, clientId, parentSeqNum }>
    */
-  readonly push = (batch: readonly LiveStoreEvent[]): Effect.Effect<void, Error> => {
-    const self = this
-
+  // biome-ignore lint/suspicious/noExplicitAny: LiveStore event batch type
+  const push = (batch: any[]) => {
     return Effect.gen(function* () {
       if (batch.length === 0) return
 
+      // Convert LiveStore format back to our format
+      const events = batch.map((event) => ({
+        name: event.name,
+        seqNum: event.seqNum.global ?? event.seqNum,
+        args: event.args,
+        clientId: event.clientId,
+        parentSeqNum: event.parentSeqNum?.global ?? event.parentSeqNum ?? null,
+      }))
+
       const requestBody = {
-        logId: self.config.logId,
-        events: [...batch],
+        logId: config.logId,
+        events,
       }
-
-      const response = yield* self.fetchJSON<{
-        success: boolean
-        count: number
-        metadata: { offset: string }
-      }>(ENDPOINTS.push(self.config.logId), 'POST', requestBody)
-
-      if (!response.success) {
-        yield* Effect.fail(
-          new InvalidPayload({
-            reason: 'Push rejected by server',
-            payload: batch,
-          })
-        )
-      }
-
-      // TODO: Handle SeqNumConflict - server should return expected vs received
-      // For now, we assume optimistic success
-    })
-  }
-
-  /**
-   * Ping the server to check connectivity
-   */
-  readonly ping = Effect.gen(
-    function* (this: DurableSyncBackend) {
-      const response = yield* this.fetchJSON<{ ok: boolean; timestamp: number }>(
-        ENDPOINTS.ping(this.config.logId),
-        'GET'
-      )
-
-      if (!response.ok) {
-        yield* Effect.fail(
-          new ConnectionLostError({
-            logId: this.config.logId,
-            lastOffset: null,
-          })
-        )
-      }
-
-      yield* Ref.set(this.isConnectedRef, true)
-    }.bind(this)
-  )
-
-  /**
-   * Helper: fetch JSON with timeout and error handling
-   */
-  private fetchJSON<T>(
-    endpoint: string,
-    method: 'GET' | 'POST',
-    body?: unknown
-  ): Effect.Effect<T, Error> {
-    const self = this
-    const timeout = this.config.timeout ?? 30_000
-
-    return Effect.gen(function* () {
-      const url = new URL(endpoint, self.config.baseUrl)
 
       const response = yield* Effect.tryPromise({
-        try: () =>
-          fetch(url.toString(), {
-            method,
-            headers: {
-              'Content-Type': 'application/json',
-              Accept: 'application/json',
-            },
-            body: body ? JSON.stringify(body) : undefined,
-          }),
-        catch: (_error) =>
-          new ConnectionLostError({
-            logId: self.config.logId,
-            lastOffset: null,
-          }),
-      }).pipe(Effect.timeout(Duration.millis(timeout)))
-
-      if (!response) {
-        yield* Effect.fail(
-          new ConnectionLostError({
-            logId: self.config.logId,
-            lastOffset: null,
-          })
-        )
-      }
-
-      if (!response.ok) {
-        const errorText = yield* Effect.tryPromise(() => response.text())
-        yield* Effect.fail(
-          new InvalidPayload({
-            reason: `HTTP ${response.status}: ${errorText}`,
-            payload: { endpoint, method, body },
-          })
-        )
-      }
-
-      const json = yield* Effect.tryPromise({
-        try: () => response.json(),
-        catch: (_error) =>
-          new InvalidPayload({
-            reason: 'Invalid JSON response',
-            payload: _error,
-          }),
+        try: () => fetchJSON(ENDPOINTS.push(config.logId), 'POST', requestBody),
+        catch: (e) => new Error(`Push failed: ${e}`),
       })
 
-      return json as T
+      if (!response.success) {
+        yield* Effect.fail(new Error('Push rejected by server'))
+      }
     })
   }
+
+  return {
+    connect,
+    pull,
+    push,
+    isConnected: isConnectedRef,
+    metadata: {
+      name: 'DurableSyncBackend',
+      description: 'Sync backend for Durable Streams',
+      logId: config.logId,
+      baseUrl: config.baseUrl,
+    },
+  }
 }
+
+// Legacy class wrapper for backward compatibility
+export class DurableSyncBackend {
+  // biome-ignore lint/suspicious/noExplicitAny: internal backend instance
+  private backend: any
+
+  constructor(config: DurableSyncBackendConfig) {
+    this.backend = createDurableSyncBackend(config)
+  }
+
+  get connect() {
+    return this.backend.connect
+  }
+
+  get pull() {
+    return this.backend.pull
+  }
+
+  get push() {
+    return this.backend.push
+  }
+
+  get isConnected() {
+    return this.backend.isConnected
+  }
+
+  get metadata() {
+    return this.backend.metadata
+  }
+}
+
+// Re-export the interface type
+export type { DurableSyncBackendConfig as SyncBackendConfig }

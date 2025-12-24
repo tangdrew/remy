@@ -5,22 +5,10 @@
  */
 
 import { queryDb } from "@livestore/livestore";
-import { useQuery } from "@livestore/react";
+import { useStore } from "@livestore/react";
 import { useMemo } from "react";
-import { tables } from "../store/schema";
 
-/**
- * Database row type (snake_case from SQLite)
- */
-interface ThreadRow {
-	readonly id: string;
-	readonly title: string | null;
-	readonly status: string;
-	readonly source_type: string;
-	readonly source_id: string | null;
-	readonly created_at: string;
-	readonly updated_at: string;
-}
+import { tables } from "../store/schema";
 
 /**
  * Thread type (camelCase for TypeScript)
@@ -38,7 +26,7 @@ export interface Thread {
 /**
  * Transform database row to Thread type
  */
-function rowToThread(row: ThreadRow): Thread {
+function rowToThread(row: typeof tables.threads.Type): Thread {
 	return {
 		id: row.id,
 		title: row.title,
@@ -66,6 +54,8 @@ function rowToThread(row: ThreadRow): Thread {
  * ```
  */
 export function useThreads(where?: { id?: string; status?: string }): Thread[] {
+	const { store } = useStore();
+
 	// Extract filter values for stable dependencies
 	const whereId = where?.id;
 	const whereStatus = where?.status;
@@ -80,6 +70,6 @@ export function useThreads(where?: { id?: string; status?: string }): Thread[] {
 		return queryDb(tableQuery, { label: `useThreads:${whereStatus || "all"}` });
 	}, [whereId, whereStatus]);
 
-	const rows = useQuery(queryDef) as ThreadRow[];
+	const rows = store.useQuery(queryDef);
 	return useMemo(() => rows.map(rowToThread), [rows]);
 }

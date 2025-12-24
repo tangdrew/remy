@@ -226,7 +226,7 @@ code {
 
 /* Button Hover States */
 button, a[role="button"], [role="button"] {
-  @apply transition-colors-smooth;
+  transition: color 150ms ease-in-out, background-color 150ms ease-in-out, border-color 150ms ease-in-out;
 }
 
 button:hover:not(:disabled), 
