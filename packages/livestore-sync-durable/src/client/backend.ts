@@ -151,10 +151,11 @@ export function createDurableSyncBackend(
         // Convert our SyncEvent format to LiveStore's expected format
         // LiveStore expects: { eventEncoded: { name, seqNum: { global, client }, args, clientId, parentSeqNum }, metadata }
         // biome-ignore lint/suspicious/noExplicitAny: SyncEvent to LiveStore event conversion
-        const batch = (response.events as SyncEvent[]).map(
-          (syncEvent: SyncEvent) => {
+        const batch: any[] = [];
+        for (const syncEvent of response.events as SyncEvent[]) {
+          try {
             const event = syncEvent.event;
-            return {
+            batch.push({
               eventEncoded: {
                 name: event.name,
                 // LiveStore expects seqNum as { global, client } but our events have just a number
@@ -172,9 +173,23 @@ export function createDurableSyncBackend(
               metadata: Option.some({
                 offset: response.metadata?.offset ?? "",
               }),
-            };
-          },
-        );
+            });
+          } catch (e) {
+            console.error(
+              `[sync-backend] Failed to convert event:`,
+              syncEvent,
+              e,
+            );
+          }
+        }
+
+        // Log first event for debugging
+        if (batch.length > 0) {
+          console.log(
+            `[sync-backend] First event sample:`,
+            JSON.stringify(batch[0], null, 2),
+          );
+        }
 
         return {
           batch,
