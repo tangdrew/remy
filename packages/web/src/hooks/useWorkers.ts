@@ -5,20 +5,10 @@
  */
 
 import { queryDb } from "@livestore/livestore";
-import { useQuery } from "@livestore/react";
+import { useStore } from "@livestore/react";
 import { useMemo } from "react";
-import { tables } from "../store/schema";
 
-/**
- * Database row type (snake_case from SQLite)
- */
-interface WorkerRow {
-	readonly id: string;
-	readonly name: string | null;
-	readonly tools: string | null; // JSON string
-	readonly status: string;
-	readonly last_heartbeat: string | null;
-}
+import { tables } from "../store/schema";
 
 /**
  * Worker type (camelCase for TypeScript)
@@ -34,7 +24,7 @@ export interface Worker {
 /**
  * Transform database row to Worker type
  */
-function rowToWorker(row: WorkerRow): Worker {
+function rowToWorker(row: typeof tables.workers.Type): Worker {
 	return {
 		id: row.id,
 		name: row.name,
@@ -60,6 +50,8 @@ function rowToWorker(row: WorkerRow): Worker {
  * ```
  */
 export function useWorkers(where?: { id?: string; status?: string }): Worker[] {
+	const { store } = useStore();
+
 	// Extract filter values for stable dependencies
 	const whereId = where?.id;
 	const whereStatus = where?.status;
@@ -71,6 +63,6 @@ export function useWorkers(where?: { id?: string; status?: string }): Worker[] {
 		return queryDb(tableQuery, { label: `useWorkers:${whereStatus || "all"}` });
 	}, [whereId, whereStatus]);
 
-	const rows = useQuery(queryDef) as WorkerRow[];
+	const rows = store.useQuery(queryDef);
 	return useMemo(() => rows.map(rowToWorker), [rows]);
 }

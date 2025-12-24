@@ -5,20 +5,10 @@
  */
 
 import { queryDb } from "@livestore/livestore";
-import { useQuery } from "@livestore/react";
+import { useStore } from "@livestore/react";
 import { useMemo } from "react";
-import { tables } from "../store/schema";
 
-/**
- * Database row type (snake_case from SQLite)
- */
-interface MessageRow {
-	readonly id: string;
-	readonly thread_id: string;
-	readonly role: string;
-	readonly content: string;
-	readonly created_at: string;
-}
+import { tables } from "../store/schema";
 
 /**
  * Message type (camelCase for TypeScript)
@@ -34,7 +24,7 @@ export interface Message {
 /**
  * Transform database row to Message type
  */
-function rowToMessage(row: MessageRow): Message {
+function rowToMessage(row: typeof tables.messages.Type): Message {
 	return {
 		id: row.id,
 		threadId: row.thread_id,
@@ -54,14 +44,18 @@ function rowToMessage(row: MessageRow): Message {
  * ```
  */
 export function useMessages(threadId: string): Message[] {
+	const { store } = useStore();
+
 	// Create a memoized query definition
 	const queryDef = useMemo(() => {
 		return queryDb(
-			tables.messages.where({ thread_id: threadId }).orderBy("created_at", "asc"),
-			{ label: `useMessages:${threadId}` }
+			tables.messages
+				.where({ thread_id: threadId })
+				.orderBy("created_at", "asc"),
+			{ label: `useMessages:${threadId}` },
 		);
 	}, [threadId]);
 
-	const rows = useQuery(queryDef) as MessageRow[];
+	const rows = store.useQuery(queryDef);
 	return useMemo(() => rows.map(rowToMessage), [rows]);
 }

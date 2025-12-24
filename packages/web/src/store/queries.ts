@@ -59,17 +59,25 @@ export const queryWorkersByStatus = (status: string) =>
 	});
 
 /**
- * Query tool progress by call ID
+ * Query tool calls by thread ID
  */
-export const queryToolProgress = (callId: string) =>
-	queryDb(tables.tool_progress.where({ call_id: callId }), {
-		label: `queryToolProgress:${callId}`,
+export const queryToolCallsByThread = (threadId: string) =>
+	queryDb(tables.tool_calls.where({ thread_id: threadId }), {
+		label: `queryToolCallsByThread:${threadId}`,
 	});
 
 /**
- * Query all active tool progress
+ * Query a single tool call by ID
  */
-export const queryAllToolProgress = () =>
-	queryDb(tables.tool_progress, {
-		label: "queryAllToolProgress",
+export const queryToolCallById = (callId: string) =>
+	queryDb(tables.tool_calls.where({ id: callId }), {
+		label: `queryToolCallById:${callId}`,
+	});
+
+/**
+ * Query pending approvals for a thread
+ */
+export const queryPendingApprovals = (threadId: string) =>
+	queryDb(tables.approvals.where({ thread_id: threadId, status: "pending" }), {
+		label: `queryPendingApprovals:${threadId}`,
 	});

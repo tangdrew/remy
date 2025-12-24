@@ -2,64 +2,57 @@
  * useToolProgress Hook
  *
  * Reactive hook for tracking tool execution progress.
- * This is ephemeral data that doesn't persist across sessions.
+ * Uses the tool_calls table to track status.
  */
 
 import { queryDb } from "@livestore/livestore";
-import { useQuery } from "@livestore/react";
+import { useStore } from "@livestore/react";
 import { useMemo } from "react";
-import { tables } from "../store/schema";
 
-/**
- * Database row type (snake_case from SQLite)
- */
-interface ToolProgressRow {
-	readonly call_id: string;
-	readonly progress: string; // Stored as string in SQLite
-	readonly message: string | null;
-}
+import { tables } from "../store/schema";
 
 /**
  * ToolProgress type (camelCase for TypeScript)
  */
 export interface ToolProgress {
 	callId: string;
-	progress: number;
-	message: string | null;
+	tool: string;
+	status: "pending" | "running" | "completed" | "failed";
+	result: unknown | null;
+	error: string | null;
 }
 
 /**
  * Transform database row to ToolProgress type
  */
-function rowToToolProgress(row: ToolProgressRow): ToolProgress {
+function rowToToolProgress(row: typeof tables.tool_calls.Type): ToolProgress {
 	return {
-		callId: row.call_id,
-		progress: Number.parseFloat(row.progress) || 0, // Parse string to number
-		message: row.message,
+		callId: row.id,
+		tool: row.tool,
+		status: row.status as ToolProgress["status"],
+		result: row.result ? JSON.parse(row.result) : null,
+		error: row.error,
 	};
 }
 
 /**
- * Hook to query tool progress
+ * Hook to query tool progress for a thread
  *
  * @example
  * ```tsx
- * // Get all tool progress
- * const allProgress = useToolProgress()
- *
- * // Get specific tool call progress
- * const progress = useToolProgress('call-123')
+ * // Get all tool calls for a thread
+ * const progress = useToolProgress('thread-123')
  * ```
  */
-export function useToolProgress(callId?: string): ToolProgress[] {
-	const queryDef = useMemo(() => {
-		const tableQuery = callId
-			? tables.tool_progress.where({ call_id: callId })
-			: tables.tool_progress;
-		return queryDb(tableQuery, { label: `useToolProgress:${callId || "all"}` });
-	}, [callId]);
+export function useToolProgress(threadId: string): ToolProgress[] {
+	const { store } = useStore();
 
-	const rows = useQuery(queryDef) as ToolProgressRow[];
+	const queryDef = useMemo(() => {
+		const tableQuery = tables.tool_calls.where({ thread_id: threadId });
+		return queryDb(tableQuery, { label: `useToolProgress:${threadId}` });
+	}, [threadId]);
+
+	const rows = store.useQuery(queryDef);
 	return useMemo(() => rows.map(rowToToolProgress), [rows]);
 }
 
@@ -73,6 +66,13 @@ export function useToolProgress(callId?: string): ToolProgress[] {
  * ```
  */
 export function useToolCallProgress(callId: string): ToolProgress | null {
-	const progress = useToolProgress(callId);
-	return progress[0] ?? null;
+	const { store } = useStore();
+
+	const queryDef = useMemo(() => {
+		const tableQuery = tables.tool_calls.where({ id: callId });
+		return queryDb(tableQuery, { label: `useToolCallProgress:${callId}` });
+	}, [callId]);
+
+	const rows = store.useQuery(queryDef);
+	return rows[0] ? rowToToolProgress(rows[0]) : null;
 }

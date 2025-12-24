@@ -35,23 +35,23 @@
  * ```
  */
 
-import type { SyncBackendConstructor, SyncOptions } from '@livestore/common'
-import { createDurableSyncBackend } from '@remy/livestore-sync-durable/client'
-import { createSyncProxyServer } from '@remy/livestore-sync-durable/server'
-import { Effect } from 'effect'
+import type { SyncBackendConstructor, SyncOptions } from "@livestore/common";
+import { createDurableSyncBackend } from "@remy/livestore-sync-durable/client";
+import { createSyncProxyServer } from "@remy/livestore-sync-durable/server";
+import { Effect } from "effect";
 
 /**
  * Configuration for hub sync
  */
 export interface HubSyncConfig {
   /** Durable Streams endpoint URL */
-  durableStreamsUrl: string
+  durableStreamsUrl: string;
   /** Durable Streams authentication token */
-  durableStreamsToken: string
+  durableStreamsToken: string;
   /** Hub server base URL (for sync backend to connect back) */
-  hubBaseUrl: string
+  hubBaseUrl: string;
   /** Enable CORS on sync proxy (default: true) */
-  cors?: boolean
+  cors?: boolean;
 }
 
 /**
@@ -65,34 +65,58 @@ export interface HubSyncConfig {
  * @returns Proxy server app and sync options
  */
 export function createHubSync(config: HubSyncConfig) {
-  const { durableStreamsUrl, durableStreamsToken, hubBaseUrl, cors = true } = config
+  const {
+    durableStreamsUrl,
+    durableStreamsToken,
+    hubBaseUrl,
+    cors = true,
+  } = config;
 
   // Create sync proxy server (will be mounted at /sync in hub)
   const proxyServer = createSyncProxyServer({
     endpoint: durableStreamsUrl,
     token: durableStreamsToken,
     cors,
-  })
+  });
 
   // Create sync backend constructor for LiveStore
   // This function will be called by LiveStore adapter with storeId/clientId
-  // Note: We cast through unknown because our SyncBackend interface is simplified
-  // compared to LiveStore's full interface. The essential methods are compatible.
+  // Note: Hub's backend connects DIRECTLY to Durable Streams, not through the sync proxy.
+  // The sync proxy is for external clients (web, TUI).
   const backendConstructor = ((_args: unknown) => {
     // Return Effect that creates the sync backend
-    return Effect.succeed(
-      createDurableSyncBackend({
-        baseUrl: `${hubBaseUrl}/sync`,
-        logId: 'remy-hub', // Single log for all hub data
-      })
-    )
-  }) as unknown as SyncBackendConstructor
+    const backend = createDurableSyncBackend({
+      // Connect directly to Durable Streams server
+      baseUrl: durableStreamsUrl,
+      logId: "remy-hub", // Single log for all hub data
+    });
+
+    // Verify Durable Streams server is reachable
+    // This will attempt to connect and fail fast if unreachable
+    return Effect.gen(function* () {
+      yield* backend.connect;
+      return backend;
+    }).pipe(
+      Effect.catchAll((error) => {
+        return Effect.fail(
+          new Error(
+            `Failed to connect to Durable Streams server at ${durableStreamsUrl}. ` +
+              `Ensure the server is running and accessible. Error: ${error}`,
+          ),
+        );
+      }),
+    );
+  }) as unknown as SyncBackendConstructor;
 
   // Construct SyncOptions for LiveStore adapter
   const syncOptions: SyncOptions = {
     backend: backendConstructor,
-    onSyncError: 'ignore', // Don't crash hub on sync errors
-  }
+    // Use Blocking initial sync - hub should pull any existing data from Durable Streams on startup
+    // This ensures the hub has the complete state even after restarts
+    // Timeout of 30 seconds for initial sync
+    initialSyncOptions: { _tag: "Blocking", timeout: 30_000 },
+    onSyncError: "ignore", // Don't crash hub on sync errors
+  };
 
   return {
     /** Hono app for sync proxy routes */
@@ -103,5 +127,5 @@ export function createHubSync(config: HubSyncConfig) {
     proxyStore: proxyServer.store,
     /** Sequencer instance from proxy (for direct access if needed) */
     proxySequencer: proxyServer.sequencer,
-  }
+  };
 }

@@ -1,10 +1,8 @@
 /**
  * Durable Streams wrapper for LiveStore event storage
  *
- * Handles append/read operations with SyncEvent encoding
- *
- * NOTE: @durable-streams/client is a peer dependency and must be installed
- * separately when using the server module.
+ * Handles append/read operations with SyncEvent encoding.
+ * Uses direct HTTP calls to work with any Durable Streams-compatible server.
  */
 
 import { encodeSyncEvent } from '../codec.ts'
@@ -16,49 +14,41 @@ import type { SyncEvent } from '../types.ts'
 export interface StoreConfig {
   /** Durable Streams API endpoint */
   endpoint: string
-  /** API token for authentication */
-  token: string
+  /** API token for authentication (optional for dev) */
+  token?: string
 }
-
-// Type alias for DurableStream since it's a peer dep
-// biome-ignore lint/suspicious/noExplicitAny: Peer dep type
-type DurableStreamHandle = any
 
 /**
  * Store manages persistence of SyncEvents to Durable Streams
+ * Uses direct HTTP calls instead of @durable-streams/client for compatibility
  */
 export class Store {
   private config: StoreConfig
-  /** Cache of stream handles by logId */
-  private streams: Map<string, DurableStreamHandle> = new Map()
 
   constructor(config: StoreConfig) {
     this.config = config
   }
 
   /**
-   * Get or create a stream handle for a log
+   * Build URL for a stream operation
    */
-  private async getStream(logId: string): Promise<DurableStreamHandle> {
-    // Check cache first
-    let stream = this.streams.get(logId)
-    if (stream) {
-      return stream
+  private streamUrl(logId: string, query?: string): string {
+    const base = this.config.endpoint.replace(/\/$/, '')
+    const url = `${base}/v1/stream/${logId}`
+    return query ? `${url}?${query}` : url
+  }
+
+  /**
+   * Common headers for requests
+   */
+  private headers(): Record<string, string> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
     }
-
-    // Import DurableStream class dynamically (peer dependency)
-    const { DurableStream } = await import('@durable-streams/client')
-
-    // Create new stream handle
-    stream = new DurableStream({
-      endpoint: this.config.endpoint,
-      token: this.config.token,
-      streamId: logId,
-      contentType: 'application/json',
-    })
-
-    this.streams.set(logId, stream)
-    return stream
+    if (this.config.token) {
+      headers.Authorization = `Bearer ${this.config.token}`
+    }
+    return headers
   }
 
   /**
@@ -66,17 +56,27 @@ export class Store {
    * Returns the Durable Streams offset of the last appended event
    */
   async append(logId: string, events: SyncEvent[]): Promise<string> {
-    const stream = await this.getStream(logId)
-
-    // Append events sequentially, tracking last offset
-    let lastOffset = ''
-    for (const event of events) {
-      const encoded = encodeSyncEvent(event)
-      const result = await stream.append(encoded)
-      lastOffset = result.offset
+    if (events.length === 0) {
+      return ''
     }
 
-    return lastOffset
+    // Encode all events to JSON
+    const encoded = events.map((event) => encodeSyncEvent(event))
+
+    const response = await fetch(this.streamUrl(logId), {
+      method: 'POST',
+      headers: this.headers(),
+      body: JSON.stringify(encoded),
+    })
+
+    if (!response.ok) {
+      const text = await response.text()
+      throw new Error(`Failed to append to stream: ${response.status} ${text}`)
+    }
+
+    // Get the next offset from response header
+    const nextOffset = response.headers.get('Stream-Next-Offset') || ''
+    return nextOffset
   }
 
   /**
@@ -84,37 +84,62 @@ export class Store {
    *
    * @param logId - Log to read from
    * @param offset - Durable Streams offset to start from (undefined = from beginning)
-   * @param limit - Maximum number of events to read
+   * @param limit - Maximum number of events to read (not used in basic implementation)
    * @returns Array of events and metadata
    */
   async read(
     logId: string,
     offset?: string,
-    limit?: number
+    _limit?: number
   ): Promise<{ events: SyncEvent[]; lastOffset: string | null; hasMore: boolean }> {
-    const stream = await this.getStream(logId)
+    try {
+      const query = offset ? `offset=${encodeURIComponent(offset)}` : ''
+      const response = await fetch(this.streamUrl(logId, query), {
+        method: 'GET',
+        headers: {
+          ...this.headers(),
+          Accept: 'application/json',
+        },
+      })
 
-    // Read from stream
-    const result = await stream.read({
-      offset,
-      limit,
-    })
+      if (response.status === 404) {
+        // Stream doesn't exist yet - return empty
+        return { events: [], lastOffset: null, hasMore: false }
+      }
 
-    const events: SyncEvent[] = []
-    let lastOffset: string | null = null
+      if (!response.ok) {
+        const text = await response.text()
+        console.error(`[sync-store] Read failed: ${response.status} ${text}`)
+        return { events: [], lastOffset: null, hasMore: false }
+      }
 
-    for (const record of result.records) {
-      // Decode the event
+      const data = await response.json()
+      const nextOffset = response.headers.get('Stream-Next-Offset')
+      const upToDate = response.headers.get('Stream-Up-To-Date') === 'true'
+
+      // Data is an array of raw events from Durable Streams
+      const events: SyncEvent[] = []
       const { decodeSyncEvent } = await import('../codec.ts')
-      const event = decodeSyncEvent(record.data)
-      events.push(event)
-      lastOffset = record.offset
-    }
 
-    return {
-      events,
-      lastOffset,
-      hasMore: result.hasMore ?? false,
+      if (Array.isArray(data)) {
+        for (const item of data) {
+          try {
+            const event = decodeSyncEvent(item)
+            events.push(event)
+          } catch (e) {
+            console.warn('[sync-store] Failed to decode event:', e)
+          }
+        }
+      }
+
+      return {
+        events,
+        lastOffset: nextOffset || null,
+        hasMore: !upToDate,
+      }
+    } catch (error) {
+      console.error(`[sync-store] Error reading from Durable Streams:`, error)
+      return { events: [], lastOffset: null, hasMore: false }
     }
   }
 
@@ -126,21 +151,61 @@ export class Store {
    * @returns ReadableStream for SSE
    */
   async streamSSE(logId: string, offset?: string): Promise<ReadableStream> {
-    const stream = await this.getStream(logId)
+    try {
+      const query = offset ? `offset=${encodeURIComponent(offset)}&live=sse` : 'live=sse'
+      const response = await fetch(this.streamUrl(logId, query), {
+        method: 'GET',
+        headers: {
+          ...this.headers(),
+          Accept: 'text/event-stream',
+        },
+      })
 
-    // Create live stream from Durable Streams
-    const dsStream = await stream.stream({
-      offset,
-      live: 'sse',
-    })
+      if (!response.ok || !response.body) {
+        console.error(`[sync-store] SSE connection failed: ${response.status}`)
+        return new ReadableStream({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(
+                'event: error\ndata: {"message":"SSE connection failed"}\n\n'
+              )
+            )
+            controller.close()
+          },
+        })
+      }
 
-    return dsStream
+      return response.body
+    } catch (error) {
+      console.error(`[sync-store] Error creating SSE stream:`, error)
+      return new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            new TextEncoder().encode(
+              'event: error\ndata: {"message":"Durable Streams unavailable"}\n\n'
+            )
+          )
+          controller.close()
+        },
+      })
+    }
   }
 
   /**
-   * Clear cache (for testing)
+   * Ensure stream exists (creates if needed)
    */
-  reset(): void {
-    this.streams.clear()
+  async ensureStream(logId: string): Promise<void> {
+    try {
+      const response = await fetch(this.streamUrl(logId), {
+        method: 'PUT',
+        headers: this.headers(),
+      })
+
+      if (!response.ok && response.status !== 201) {
+        console.warn(`[sync-store] Failed to create stream ${logId}: ${response.status}`)
+      }
+    } catch (error) {
+      console.warn(`[sync-store] Error ensuring stream exists:`, error)
+    }
   }
 }

@@ -15,6 +15,7 @@
 
 import type { ClientCommand, WorkerEvent } from '@remy/core/protocol'
 import { Hono } from 'hono'
+import { cors } from 'hono/cors'
 import { createHubAgent, runAgentConversation } from './agent'
 import { createModel, getDefaultModelConfig, type ModelConfig } from './agent/model-factory'
 import { createWorkerTools } from './agent/worker-tools'
@@ -111,6 +112,17 @@ export async function createServer(options: ServerOptions): Promise<Server> {
 
   // Create Hono app
   const app = new Hono()
+
+  // Enable CORS for web client access
+  app.use(
+    '*',
+    cors({
+      origin: '*', // Allow any origin in dev - restrict in production
+      allowMethods: ['GET', 'POST', 'OPTIONS'],
+      allowHeaders: ['Content-Type', 'Accept'],
+      exposeHeaders: ['Content-Type'],
+    })
+  )
 
   // Mount sync proxy routes if configured
   if (syncProxy) {

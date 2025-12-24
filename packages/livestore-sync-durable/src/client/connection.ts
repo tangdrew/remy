@@ -65,15 +65,19 @@ export function createSSEConnection(
             const currentOffset = yield* Ref.get(lastOffsetRef)
 
             // Build SSE URL with offset parameter
-            const url = new URL(ENDPOINTS.pullLive(config.logId), config.baseUrl)
-            if (currentOffset) {
-              url.searchParams.set('offset', currentOffset)
-            }
+            // We can't use new URL(endpoint, baseUrl) because if endpoint starts with /
+            // it replaces the path in baseUrl entirely
+            const baseUrl = config.baseUrl.endsWith('/')
+              ? config.baseUrl.slice(0, -1)
+              : config.baseUrl
+            const endpoint = ENDPOINTS.pullLive(config.logId)
+            const endpointPath = endpoint.startsWith('/') ? endpoint : `/${endpoint}`
+            const urlStr = `${baseUrl}${endpointPath}${currentOffset ? `?offset=${encodeURIComponent(currentOffset)}` : ''}`
 
             // Open SSE connection
             const response = yield* Effect.tryPromise({
               try: () =>
-                fetch(url.toString(), {
+                fetch(urlStr, {
                   signal: abortController.signal,
                   headers: {
                     Accept: 'text/event-stream',
