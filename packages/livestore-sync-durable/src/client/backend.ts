@@ -155,6 +155,11 @@ export function createDurableSyncBackend(
         for (const syncEvent of response.events as SyncEvent[]) {
           try {
             const event = syncEvent.event;
+            // Note: parentSeqNum can be 0 (first event), so use explicit null check
+            const parentSeqNum = event.parentSeqNum !== null && event.parentSeqNum !== undefined
+              ? { global: event.parentSeqNum, client: event.parentSeqNum }
+              : null;
+            
             batch.push({
               eventEncoded: {
                 name: event.name,
@@ -166,29 +171,25 @@ export function createDurableSyncBackend(
                 },
                 args: event.args,
                 clientId: event.clientId,
-                parentSeqNum: event.parentSeqNum
-                  ? { global: event.parentSeqNum, client: event.parentSeqNum }
-                  : null,
+                parentSeqNum,
               },
+              // LiveStore expects metadata as Option type
               metadata: Option.some({
                 offset: response.metadata?.offset ?? "",
               }),
             });
           } catch (e) {
-            console.error(
-              `[sync-backend] Failed to convert event:`,
-              syncEvent,
-              e,
-            );
+            console.error(`[sync-backend] Failed to convert event:`, syncEvent, e);
           }
         }
+        }
 
-        // Log first event for debugging
+        // Log first few events for debugging
         if (batch.length > 0) {
-          console.log(
-            `[sync-backend] First event sample:`,
-            JSON.stringify(batch[0], null, 2),
-          );
+          console.log(`[sync-backend] First event sample:`, JSON.stringify(batch[0], null, 2));
+          // Log unique event names
+          const eventNames = [...new Set(batch.map((b: any) => b.eventEncoded.name))];
+          console.log(`[sync-backend] Event types in batch:`, eventNames);
         }
 
         return {
