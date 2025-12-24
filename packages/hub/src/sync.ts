@@ -2,12 +2,21 @@
  * LiveStore Sync Configuration for Hub
  *
  * This module configures the hub as a LiveStore client with sync capabilities:
- * 1. Creates a sync proxy server (routes to Durable Streams)
- * 2. Provides a sync backend constructor for LiveStore adapter
- * 3. Hub's store uses this backend to persist events to Durable Streams
+ * 1. Creates a sync proxy server (routes to Durable Streams) for clients
+ * 2. Provides a sync backend constructor for hub's LiveStore adapter
+ * 3. Hub syncs DIRECTLY to Durable Streams (not through its own proxy)
  *
  * Architecture:
- * Hub Store -> Sync Backend (client) -> Sync Proxy (server) -> Durable Streams
+ * ```
+ * Hub Store ──sync──► Durable Streams (direct, native protocol)
+ *                            │
+ * Clients ──sync──► Hub /sync/* ──► Durable Streams (via proxy)
+ * ```
+ *
+ * Why hub syncs directly to DS:
+ * - Avoids chicken-egg problem (store created before server)
+ * - Hub is source of truth - doesn't need proxy's sequencer
+ * - Simpler, more reliable
  *
  * Usage Example:
  * ```typescript
@@ -20,23 +29,19 @@
  *   hubBaseUrl: 'http://localhost:3000',
  * })
  *
- * // 2. Create store with sync backend
+ * // 2. Create store with sync backend (syncs directly to DS)
  * const store = await createStore('./data', sync.syncOptions)
  *
- * // 3. Create server with sync proxy mounted
+ * // 3. Create server with sync proxy mounted (for clients)
  * const server = await createServer({
  *   store,
- *   sync: {
- *     durableStreamsUrl: 'http://localhost:4437',
- *     durableStreamsToken: process.env.DS_TOKEN || '',
- *     hubBaseUrl: 'http://localhost:3000',
- *   }
+ *   sync: { ... }
  * })
  * ```
  */
 
 import type { SyncBackendConstructor, SyncOptions } from "@livestore/common";
-import { createDurableSyncBackend } from "@remy/livestore-sync-durable/client";
+import { createDSNativeSyncBackend } from "@remy/livestore-sync-durable/client";
 import { createSyncProxyServer } from "@remy/livestore-sync-durable/server";
 import { Effect } from "effect";
 
@@ -68,7 +73,8 @@ export function createHubSync(config: HubSyncConfig) {
   const {
     durableStreamsUrl,
     durableStreamsToken,
-    hubBaseUrl,
+    // hubBaseUrl is kept in config for API compatibility but not used by hub's sync
+    // (hub syncs directly to DS, clients use hub's /sync/* proxy)
     cors = true,
   } = config;
 
@@ -82,19 +88,17 @@ export function createHubSync(config: HubSyncConfig) {
   // Create sync backend constructor for LiveStore
   // This function will be called by LiveStore adapter with storeId/clientId
   //
-  // IMPORTANT: Hub connects through its OWN sync proxy at /sync/*, not directly to DS.
-  // This ensures all sync operations go through our sequencer for proper ordering.
-  // The sync proxy translates our LiveStore events to/from Durable Streams format.
+  // Hub syncs DIRECTLY to Durable Streams using native DS protocol.
+  // This avoids the chicken-egg problem where store needs proxy before server starts.
+  // The sync proxy is only for clients (web, TUI) to connect through.
   const backendConstructor = ((_args: unknown) => {
-    // Return Effect that creates the sync backend
-    // Connect to hub's own sync proxy endpoint
-    const backend = createDurableSyncBackend({
-      baseUrl: `${hubBaseUrl}/sync`,
+    // Create backend that talks directly to Durable Streams
+    const backend = createDSNativeSyncBackend({
+      dsUrl: durableStreamsUrl,
       logId: "remy-hub", // Single log for all hub data
     });
 
-    // Don't verify connection here - the sync proxy may not be mounted yet
-    // LiveStore will handle connection errors gracefully with retries
+    // Return the backend - connection check is non-blocking
     return Effect.succeed(backend);
   }) as unknown as SyncBackendConstructor;
 
@@ -102,8 +106,8 @@ export function createHubSync(config: HubSyncConfig) {
   const syncOptions: SyncOptions = {
     backend: backendConstructor,
     // Skip initial sync - hub IS the source of truth, it doesn't need to pull
-    // Hub will PUSH events to Durable Streams so clients can sync
-    // If hub restarts, it reloads from its local SQLite, not from DS
+    // Hub reloads from its local SQLite on restart, not from DS
+    // Hub PUSHES events to DS so clients can pull
     initialSyncOptions: { _tag: "Skip" },
     onSyncError: "ignore", // Don't crash hub on sync errors
   };
