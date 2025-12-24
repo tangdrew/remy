@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./db": "./src/db/client.ts",
+    "./db": "./src/db/index.ts",
+    "./db/client": "./src/db/client.ts",
+    "./db/schema": "./src/db/schema.ts",
     "./durable-streams-dev": "./src/durable-streams-dev.ts"
   },
   "devDependencies": {

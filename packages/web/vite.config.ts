@@ -34,6 +34,9 @@ const config = defineConfig({
       '@livestore/react',
       '@remy/livestore-sync-durable',
       'effect',
+      // Native Node.js modules that can't be bundled by esbuild
+      'fsevents',
+      'lightningcss',
     ],
   },
 })
