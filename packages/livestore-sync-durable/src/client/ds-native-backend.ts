@@ -170,20 +170,19 @@ export function createDSNativeSyncBackend(config: DSNativeBackendConfig): any {
         );
 
         // Convert to LiveStore's expected format
+        // AnyEncodedGlobal = { name, args, seqNum: number, parentSeqNum: number, clientId, sessionId }
         const batch = syncEvents.map((syncEvent) => {
           const event = syncEvent.event;
           return {
             eventEncoded: {
               name: event.name,
-              seqNum: {
-                global: event.seqNum,
-                client: event.seqNum,
-              },
               args: event.args,
+              // seqNum and parentSeqNum are GlobalEventSequenceNumber (branded numbers, not objects)
+              seqNum: event.seqNum,
+              parentSeqNum: event.parentSeqNum ?? 0,
               clientId: event.clientId,
-              parentSeqNum: event.parentSeqNum
-                ? { global: event.parentSeqNum, client: event.parentSeqNum }
-                : null,
+              // sessionId is required by LiveStore - use clientId as fallback
+              sessionId: (event as any).sessionId ?? event.clientId,
             },
             metadata: Option.some({ offset: nextOffset ?? "" }),
           };
@@ -200,7 +199,8 @@ export function createDSNativeSyncBackend(config: DSNativeBackendConfig): any {
   /**
    * Push events to DS
    *
-   * LiveStore sends: Array<{ name, seqNum: { global, client }, args, clientId, parentSeqNum }>
+   * LiveStore sends: Array<AnyEncodedGlobal>
+   * AnyEncodedGlobal = { name, args, seqNum: number, parentSeqNum: number, clientId, sessionId }
    */
   // biome-ignore lint/suspicious/noExplicitAny: LiveStore event batch type
   const push = (batch: any[]) => {
@@ -210,16 +210,16 @@ export function createDSNativeSyncBackend(config: DSNativeBackendConfig): any {
       console.log(`[ds-native] Pushing ${batch.length} events to ${dsUrl}`);
 
       // Convert LiveStore events to SyncEvent format
+      // LiveStore sends AnyEncodedGlobal where seqNum/parentSeqNum are plain numbers
       const syncEvents: SyncEvent[] = batch.map((event) => ({
         type: "livestore.event.v1" as const,
         logId,
         event: {
           name: event.name,
-          seqNum: event.seqNum.global ?? event.seqNum,
+          seqNum: event.seqNum,
           args: event.args,
           clientId: event.clientId,
-          parentSeqNum:
-            event.parentSeqNum?.global ?? event.parentSeqNum ?? null,
+          parentSeqNum: event.parentSeqNum ?? null,
         } as LiveStoreEvent,
       }));
 

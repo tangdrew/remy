@@ -149,29 +149,24 @@ export function createDurableSyncBackend(
         );
 
         // Convert our SyncEvent format to LiveStore's expected format
-        // LiveStore expects: { eventEncoded: { name, seqNum: { global, client }, args, clientId, parentSeqNum }, metadata }
+        // LiveStore expects: { eventEncoded: AnyEncodedGlobal, metadata: Option<TSyncMetadata> }
+        // AnyEncodedGlobal = { name, args, seqNum: number, parentSeqNum: number, clientId, sessionId }
         // biome-ignore lint/suspicious/noExplicitAny: SyncEvent to LiveStore event conversion
         const batch: any[] = [];
         for (const syncEvent of response.events as SyncEvent[]) {
           try {
             const event = syncEvent.event;
-            // Note: parentSeqNum can be 0 (first event), so use explicit null check
-            const parentSeqNum = event.parentSeqNum !== null && event.parentSeqNum !== undefined
-              ? { global: event.parentSeqNum, client: event.parentSeqNum }
-              : null;
-            
+
             batch.push({
               eventEncoded: {
                 name: event.name,
-                // LiveStore expects seqNum as { global, client } but our events have just a number
-                // We'll use the seqNum as both global and client for now
-                seqNum: {
-                  global: event.seqNum,
-                  client: event.seqNum,
-                },
                 args: event.args,
+                // seqNum and parentSeqNum are GlobalEventSequenceNumber (branded numbers, not objects)
+                seqNum: event.seqNum,
+                parentSeqNum: event.parentSeqNum ?? 0,
                 clientId: event.clientId,
-                parentSeqNum,
+                // sessionId is required by LiveStore - use clientId as fallback if not provided
+                sessionId: (event as any).sessionId ?? event.clientId,
               },
               // LiveStore expects metadata as Option type
               metadata: Option.some({
@@ -179,16 +174,24 @@ export function createDurableSyncBackend(
               }),
             });
           } catch (e) {
-            console.error(`[sync-backend] Failed to convert event:`, syncEvent, e);
+            console.error(
+              `[sync-backend] Failed to convert event:`,
+              syncEvent,
+              e,
+            );
           }
-        }
         }
 
         // Log first few events for debugging
         if (batch.length > 0) {
-          console.log(`[sync-backend] First event sample:`, JSON.stringify(batch[0], null, 2));
+          console.log(
+            `[sync-backend] First event sample:`,
+            JSON.stringify(batch[0], null, 2),
+          );
           // Log unique event names
-          const eventNames = [...new Set(batch.map((b: any) => b.eventEncoded.name))];
+          const eventNames = [
+            ...new Set(batch.map((b: any) => b.eventEncoded.name)),
+          ];
           console.log(`[sync-backend] Event types in batch:`, eventNames);
         }
 
@@ -203,7 +206,8 @@ export function createDurableSyncBackend(
   /**
    * Push events to the server
    *
-   * LiveStore sends: Array<{ name, seqNum: { global, client }, args, clientId, parentSeqNum }>
+   * LiveStore sends: Array<AnyEncodedGlobal>
+   * AnyEncodedGlobal = { name, args, seqNum: number, parentSeqNum: number, clientId, sessionId }
    */
   // biome-ignore lint/suspicious/noExplicitAny: LiveStore event batch type
   const push = (batch: any[]) => {
@@ -215,12 +219,13 @@ export function createDurableSyncBackend(
       );
 
       // Convert LiveStore format back to our format
+      // LiveStore sends AnyEncodedGlobal where seqNum/parentSeqNum are plain numbers
       const events = batch.map((event) => ({
         name: event.name,
-        seqNum: event.seqNum.global ?? event.seqNum,
+        seqNum: event.seqNum,
         args: event.args,
         clientId: event.clientId,
-        parentSeqNum: event.parentSeqNum?.global ?? event.parentSeqNum ?? null,
+        parentSeqNum: event.parentSeqNum ?? null,
       }));
 
       console.log(
