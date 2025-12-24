@@ -5,17 +5,17 @@
  * We use 'any' types where needed for compatibility with LiveStore's internal types.
  */
 
-import { Effect, Option, Stream, SubscriptionRef } from 'effect'
-import { ENDPOINTS } from '../protocol.ts'
-import type { SyncEvent } from '../types.ts'
+import { Effect, Option, Stream, SubscriptionRef } from "effect";
+import { ENDPOINTS } from "../protocol.ts";
+import type { SyncEvent } from "../types.ts";
 
 export interface DurableSyncBackendConfig {
   /** Base URL of the sync server */
-  baseUrl: string
+  baseUrl: string;
   /** Log ID to sync */
-  logId: string
+  logId: string;
   /** Request timeout (default: 30s) */
-  timeout?: number
+  timeout?: number;
 }
 
 /**
@@ -29,19 +29,23 @@ export interface DurableSyncBackendConfig {
  * - metadata: { name, description, ... }
  */
 // biome-ignore lint/suspicious/noExplicitAny: LiveStore SyncBackend has complex internal types
-export function createDurableSyncBackend(config: DurableSyncBackendConfig): any {
+export function createDurableSyncBackend(
+  config: DurableSyncBackendConfig,
+): any {
   // Create the SubscriptionRef synchronously
-  const isConnectedRef = Effect.runSync(SubscriptionRef.make(false))
-  const timeout = config.timeout ?? 30_000
+  const isConnectedRef = Effect.runSync(SubscriptionRef.make(false));
+  const timeout = config.timeout ?? 30_000;
 
   /**
    * Build URL by appending endpoint to baseUrl
    */
   const buildUrl = (endpoint: string): string => {
-    const baseUrl = config.baseUrl.endsWith('/') ? config.baseUrl.slice(0, -1) : config.baseUrl
-    const endpointPath = endpoint.startsWith('/') ? endpoint : `/${endpoint}`
-    return `${baseUrl}${endpointPath}`
-  }
+    const baseUrl = config.baseUrl.endsWith("/")
+      ? config.baseUrl.slice(0, -1)
+      : config.baseUrl;
+    const endpointPath = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
+    return `${baseUrl}${endpointPath}`;
+  };
 
   /**
    * Fetch JSON with error handling
@@ -49,50 +53,55 @@ export function createDurableSyncBackend(config: DurableSyncBackendConfig): any 
   // biome-ignore lint/suspicious/noExplicitAny: generic JSON response
   const fetchJSON = async (
     endpoint: string,
-    method: 'GET' | 'POST',
-    body?: unknown
+    method: "GET" | "POST",
+    body?: unknown,
   ): Promise<any> => {
-    const url = buildUrl(endpoint)
-    const controller = new AbortController()
-    const timeoutId = setTimeout(() => controller.abort(), timeout)
+    const url = buildUrl(endpoint);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeout);
 
     try {
       const response = await fetch(url, {
         method,
         headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
+          "Content-Type": "application/json",
+          Accept: "application/json",
         },
         body: body ? JSON.stringify(body) : undefined,
         signal: controller.signal,
-      })
+      });
 
       if (!response.ok) {
-        const errorText = await response.text()
-        throw new Error(`HTTP ${response.status}: ${errorText}`)
+        const errorText = await response.text();
+        throw new Error(`HTTP ${response.status}: ${errorText}`);
       }
 
-      return await response.json()
+      return await response.json();
     } finally {
-      clearTimeout(timeoutId)
+      clearTimeout(timeoutId);
     }
-  }
+  };
 
   /**
    * Connect to the sync backend
    */
   const connect = Effect.gen(function* () {
     try {
+      console.log(
+        `[sync-backend] Connecting to ${config.baseUrl} (logId: ${config.logId})`,
+      );
       const response = yield* Effect.tryPromise(() =>
-        fetchJSON(ENDPOINTS.ping(config.logId), 'GET')
-      )
+        fetchJSON(ENDPOINTS.ping(config.logId), "GET"),
+      );
       if (response.ok) {
-        yield* SubscriptionRef.set(isConnectedRef, true)
+        console.log(`[sync-backend] Connected successfully`);
+        yield* SubscriptionRef.set(isConnectedRef, true);
       }
-    } catch {
+    } catch (error) {
+      console.error(`[sync-backend] Connection failed:`, error);
       // Ignore connection errors - LiveStore will retry
     }
-  })
+  });
 
   /**
    * Pull events from the server
@@ -101,63 +110,79 @@ export function createDurableSyncBackend(config: DurableSyncBackendConfig): any 
    */
   // biome-ignore lint/suspicious/noExplicitAny: LiveStore cursor type is complex
   const pull = (
-    cursorOpt: Option.Option<{ cursor: unknown; metadata: Option.Option<{ offset?: string }> }>
+    cursorOpt: Option.Option<{
+      cursor: unknown;
+      metadata: Option.Option<{ offset?: string }>;
+    }>,
   ) => {
     // Extract offset from cursor if available
     // cursorOpt is Option<{ cursor: EventSequenceNumber, metadata: Option<SyncMetadata> }>
-    let fromOffset: string | undefined
+    let fromOffset: string | undefined;
     if (Option.isSome(cursorOpt)) {
-      const cursorVal = cursorOpt.value
+      const cursorVal = cursorOpt.value;
       if (Option.isSome(cursorVal.metadata)) {
-        fromOffset = cursorVal.metadata.value?.offset
+        fromOffset = cursorVal.metadata.value?.offset;
       }
     }
 
     // Return a Stream that emits batches
     return Stream.fromEffect(
       Effect.gen(function* () {
+        console.log(
+          `[sync-backend] Pulling from ${config.baseUrl} (offset: ${fromOffset ?? "beginning"})`,
+        );
+
         const requestBody = {
           logId: config.logId,
           fromOffset,
           limit: 100,
-        }
+        };
 
         const response = yield* Effect.tryPromise({
-          try: () => fetchJSON(ENDPOINTS.pull(config.logId), 'POST', requestBody),
+          try: () =>
+            fetchJSON(ENDPOINTS.pull(config.logId), "POST", requestBody),
           catch: (e) => new Error(`Pull failed: ${e}`),
-        })
+        });
+
+        console.log(
+          `[sync-backend] Pulled ${response.events?.length ?? 0} events, hasMore: ${response.hasMore}`,
+        );
 
         // Convert our SyncEvent format to LiveStore's expected format
         // LiveStore expects: { eventEncoded: { name, seqNum: { global, client }, args, clientId, parentSeqNum }, metadata }
         // biome-ignore lint/suspicious/noExplicitAny: SyncEvent to LiveStore event conversion
-        const batch = (response.events as SyncEvent[]).map((syncEvent: SyncEvent) => {
-          const event = syncEvent.event
-          return {
-            eventEncoded: {
-              name: event.name,
-              // LiveStore expects seqNum as { global, client } but our events have just a number
-              // We'll use the seqNum as both global and client for now
-              seqNum: {
-                global: event.seqNum,
-                client: event.seqNum,
+        const batch = (response.events as SyncEvent[]).map(
+          (syncEvent: SyncEvent) => {
+            const event = syncEvent.event;
+            return {
+              eventEncoded: {
+                name: event.name,
+                // LiveStore expects seqNum as { global, client } but our events have just a number
+                // We'll use the seqNum as both global and client for now
+                seqNum: {
+                  global: event.seqNum,
+                  client: event.seqNum,
+                },
+                args: event.args,
+                clientId: event.clientId,
+                parentSeqNum: event.parentSeqNum
+                  ? { global: event.parentSeqNum, client: event.parentSeqNum }
+                  : null,
               },
-              args: event.args,
-              clientId: event.clientId,
-              parentSeqNum: event.parentSeqNum
-                ? { global: event.parentSeqNum, client: event.parentSeqNum }
-                : null,
-            },
-            metadata: Option.some({ offset: response.metadata?.offset ?? '' }),
-          }
-        })
+              metadata: Option.some({
+                offset: response.metadata?.offset ?? "",
+              }),
+            };
+          },
+        );
 
         return {
           batch,
           remaining: response.hasMore ? 1 : 0,
-        }
-      })
-    )
-  }
+        };
+      }),
+    );
+  };
 
   /**
    * Push events to the server
@@ -167,7 +192,11 @@ export function createDurableSyncBackend(config: DurableSyncBackendConfig): any 
   // biome-ignore lint/suspicious/noExplicitAny: LiveStore event batch type
   const push = (batch: any[]) => {
     return Effect.gen(function* () {
-      if (batch.length === 0) return
+      if (batch.length === 0) return;
+
+      console.log(
+        `[sync-backend] Pushing ${batch.length} events to ${config.baseUrl}`,
+      );
 
       // Convert LiveStore format back to our format
       const events = batch.map((event) => ({
@@ -176,23 +205,33 @@ export function createDurableSyncBackend(config: DurableSyncBackendConfig): any 
         args: event.args,
         clientId: event.clientId,
         parentSeqNum: event.parentSeqNum?.global ?? event.parentSeqNum ?? null,
-      }))
+      }));
+
+      console.log(
+        `[sync-backend] Event names:`,
+        events.map((e) => e.name).join(", "),
+      );
 
       const requestBody = {
         logId: config.logId,
         events,
-      }
+      };
 
       const response = yield* Effect.tryPromise({
-        try: () => fetchJSON(ENDPOINTS.push(config.logId), 'POST', requestBody),
+        try: () => fetchJSON(ENDPOINTS.push(config.logId), "POST", requestBody),
         catch: (e) => new Error(`Push failed: ${e}`),
-      })
+      });
 
       if (!response.success) {
-        yield* Effect.fail(new Error('Push rejected by server'))
+        console.error(`[sync-backend] Push rejected:`, response);
+        yield* Effect.fail(new Error("Push rejected by server"));
+      } else {
+        console.log(
+          `[sync-backend] Push successful, offset: ${response.metadata?.offset}`,
+        );
       }
-    })
-  }
+    });
+  };
 
   return {
     connect,
@@ -200,43 +239,43 @@ export function createDurableSyncBackend(config: DurableSyncBackendConfig): any 
     push,
     isConnected: isConnectedRef,
     metadata: {
-      name: 'DurableSyncBackend',
-      description: 'Sync backend for Durable Streams',
+      name: "DurableSyncBackend",
+      description: "Sync backend for Durable Streams",
       logId: config.logId,
       baseUrl: config.baseUrl,
     },
-  }
+  };
 }
 
 // Legacy class wrapper for backward compatibility
 export class DurableSyncBackend {
   // biome-ignore lint/suspicious/noExplicitAny: internal backend instance
-  private backend: any
+  private backend: any;
 
   constructor(config: DurableSyncBackendConfig) {
-    this.backend = createDurableSyncBackend(config)
+    this.backend = createDurableSyncBackend(config);
   }
 
   get connect() {
-    return this.backend.connect
+    return this.backend.connect;
   }
 
   get pull() {
-    return this.backend.pull
+    return this.backend.pull;
   }
 
   get push() {
-    return this.backend.push
+    return this.backend.push;
   }
 
   get isConnected() {
-    return this.backend.isConnected
+    return this.backend.isConnected;
   }
 
   get metadata() {
-    return this.backend.metadata
+    return this.backend.metadata;
   }
 }
 
 // Re-export the interface type
-export type { DurableSyncBackendConfig as SyncBackendConfig }
+export type { DurableSyncBackendConfig as SyncBackendConfig };
