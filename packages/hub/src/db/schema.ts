@@ -1,11 +1,35 @@
 /**
  * LiveStore Schema for Remy Hub
  *
+ * ⚠️ AUTHORITATIVE SCHEMA - This is the source of truth for all clients.
+ *
  * Event-sourced database schema using LiveStore.
  * All writes go through events that are materialized into SQLite state.
+ *
+ * ## For Client Implementations
+ *
+ * To ensure schema compatibility and enable LiveStore sync, clients MUST either:
+ * 1. Import this schema directly: `import { events, tables, schema } from '@remy/hub/db'`
+ * 2. Replicate ALL events and tables exactly (not recommended - prone to drift)
+ *
+ * All events use `Events.synced()` to enable cross-client synchronization.
+ * All materializers use `.onConflict('id', 'replace')` for idempotent event replay.
+ *
+ * ## Schema Completeness
+ *
+ * This schema includes ALL entity types managed by the hub:
+ * - Threads, Messages (conversation data)
+ * - Tool Calls, Approvals (agent execution)
+ * - Workers, Clients (connected entities)
+ * - Schedules (cron tasks)
+ * - Client Subscriptions (thread subscriptions)
+ * - Session Mappings (DEPRECATED - backwards compatibility only)
+ *
+ * If a client has a partial schema, sync will FAIL when hub emits events
+ * for entity types not defined in the client schema.
  */
 
-import { Events, makeSchema, Schema, State } from '@livestore/livestore'
+import { Events, makeSchema, Schema, State } from "@livestore/livestore";
 
 // ============================================================================
 // EVENTS
@@ -14,7 +38,7 @@ import { Events, makeSchema, Schema, State } from '@livestore/livestore'
 export const events = {
   // Thread Events
   threadCreated: Events.synced({
-    name: 'v1.ThreadCreated',
+    name: "v1.ThreadCreated",
     schema: Schema.Struct({
       id: Schema.String,
       title: Schema.optional(Schema.String),
@@ -27,7 +51,7 @@ export const events = {
   }),
 
   threadUpdated: Events.synced({
-    name: 'v1.ThreadUpdated',
+    name: "v1.ThreadUpdated",
     schema: Schema.Struct({
       id: Schema.String,
       title: Schema.optional(Schema.String),
@@ -37,7 +61,7 @@ export const events = {
   }),
 
   threadDeleted: Events.synced({
-    name: 'v1.ThreadDeleted',
+    name: "v1.ThreadDeleted",
     schema: Schema.Struct({
       id: Schema.String,
     }),
@@ -45,7 +69,7 @@ export const events = {
 
   // Message Events
   messageCreated: Events.synced({
-    name: 'v1.MessageCreated',
+    name: "v1.MessageCreated",
     schema: Schema.Struct({
       id: Schema.String,
       thread_id: Schema.String,
@@ -56,7 +80,7 @@ export const events = {
   }),
 
   messageDeleted: Events.synced({
-    name: 'v1.MessageDeleted',
+    name: "v1.MessageDeleted",
     schema: Schema.Struct({
       id: Schema.String,
     }),
@@ -64,7 +88,7 @@ export const events = {
 
   // Tool Call Events
   toolCallCreated: Events.synced({
-    name: 'v1.ToolCallCreated',
+    name: "v1.ToolCallCreated",
     schema: Schema.Struct({
       id: Schema.String,
       thread_id: Schema.String,
@@ -81,7 +105,7 @@ export const events = {
   }),
 
   toolCallUpdated: Events.synced({
-    name: 'v1.ToolCallUpdated',
+    name: "v1.ToolCallUpdated",
     schema: Schema.Struct({
       id: Schema.String,
       worker_id: Schema.optional(Schema.String),
@@ -94,7 +118,7 @@ export const events = {
   }),
 
   toolCallDeleted: Events.synced({
-    name: 'v1.ToolCallDeleted',
+    name: "v1.ToolCallDeleted",
     schema: Schema.Struct({
       id: Schema.String,
     }),
@@ -102,7 +126,7 @@ export const events = {
 
   // Approval Events
   approvalCreated: Events.synced({
-    name: 'v1.ApprovalCreated',
+    name: "v1.ApprovalCreated",
     schema: Schema.Struct({
       id: Schema.String,
       thread_id: Schema.String,
@@ -119,7 +143,7 @@ export const events = {
   }),
 
   approvalUpdated: Events.synced({
-    name: 'v1.ApprovalUpdated',
+    name: "v1.ApprovalUpdated",
     schema: Schema.Struct({
       id: Schema.String,
       status: Schema.optional(Schema.String),
@@ -129,7 +153,7 @@ export const events = {
   }),
 
   approvalDeleted: Events.synced({
-    name: 'v1.ApprovalDeleted',
+    name: "v1.ApprovalDeleted",
     schema: Schema.Struct({
       id: Schema.String,
     }),
@@ -137,7 +161,7 @@ export const events = {
 
   // Worker Events
   workerRegistered: Events.synced({
-    name: 'v1.WorkerRegistered',
+    name: "v1.WorkerRegistered",
     schema: Schema.Struct({
       id: Schema.String,
       name: Schema.optional(Schema.String),
@@ -152,7 +176,7 @@ export const events = {
   }),
 
   workerUpdated: Events.synced({
-    name: 'v1.WorkerUpdated',
+    name: "v1.WorkerUpdated",
     schema: Schema.Struct({
       id: Schema.String,
       name: Schema.optional(Schema.String),
@@ -165,7 +189,7 @@ export const events = {
   }),
 
   workerDeleted: Events.synced({
-    name: 'v1.WorkerDeleted',
+    name: "v1.WorkerDeleted",
     schema: Schema.Struct({
       id: Schema.String,
     }),
@@ -173,7 +197,7 @@ export const events = {
 
   // Schedule Events
   scheduleCreated: Events.synced({
-    name: 'v1.ScheduleCreated',
+    name: "v1.ScheduleCreated",
     schema: Schema.Struct({
       id: Schema.String,
       name: Schema.String,
@@ -189,7 +213,7 @@ export const events = {
   }),
 
   scheduleUpdated: Events.synced({
-    name: 'v1.ScheduleUpdated',
+    name: "v1.ScheduleUpdated",
     schema: Schema.Struct({
       id: Schema.String,
       name: Schema.optional(Schema.String),
@@ -204,7 +228,7 @@ export const events = {
   }),
 
   scheduleDeleted: Events.synced({
-    name: 'v1.ScheduleDeleted',
+    name: "v1.ScheduleDeleted",
     schema: Schema.Struct({
       id: Schema.String,
     }),
@@ -212,7 +236,7 @@ export const events = {
 
   // Client Events
   clientRegistered: Events.synced({
-    name: 'v1.ClientRegistered',
+    name: "v1.ClientRegistered",
     schema: Schema.Struct({
       id: Schema.String,
       name: Schema.optional(Schema.String),
@@ -222,7 +246,7 @@ export const events = {
   }),
 
   clientDeleted: Events.synced({
-    name: 'v1.ClientDeleted',
+    name: "v1.ClientDeleted",
     schema: Schema.Struct({
       id: Schema.String,
     }),
@@ -230,7 +254,7 @@ export const events = {
 
   // Client Subscription Events
   clientSubscriptionCreated: Events.synced({
-    name: 'v1.ClientSubscriptionCreated',
+    name: "v1.ClientSubscriptionCreated",
     schema: Schema.Struct({
       client_id: Schema.String,
       thread_id: Schema.String,
@@ -239,7 +263,7 @@ export const events = {
   }),
 
   clientSubscriptionDeleted: Events.synced({
-    name: 'v1.ClientSubscriptionDeleted',
+    name: "v1.ClientSubscriptionDeleted",
     schema: Schema.Struct({
       client_id: Schema.String,
       thread_id: Schema.String,
@@ -249,7 +273,7 @@ export const events = {
   // DEPRECATED: Session mapping events - no longer used after AI SDK migration
   // Kept for backwards compatibility with existing data
   sessionLinked: Events.synced({
-    name: 'v1.SessionLinked',
+    name: "v1.SessionLinked",
     schema: Schema.Struct({
       id: Schema.String,
       thread_id: Schema.String,
@@ -260,12 +284,12 @@ export const events = {
   }),
 
   sessionUnlinked: Events.synced({
-    name: 'v1.SessionUnlinked',
+    name: "v1.SessionUnlinked",
     schema: Schema.Struct({
       id: Schema.String,
     }),
   }),
-}
+};
 
 // ============================================================================
 // STATE (SQLite Tables)
@@ -273,11 +297,11 @@ export const events = {
 
 export const tables = {
   threads: State.SQLite.table({
-    name: 'threads',
+    name: "threads",
     columns: {
       id: State.SQLite.text({ primaryKey: true }),
       title: State.SQLite.text({ nullable: true }),
-      status: State.SQLite.text({ default: 'active' }),
+      status: State.SQLite.text({ default: "active" }),
       source_type: State.SQLite.text(),
       source_id: State.SQLite.text({ nullable: true }),
       created_at: State.SQLite.text(),
@@ -286,7 +310,7 @@ export const tables = {
   }),
 
   messages: State.SQLite.table({
-    name: 'messages',
+    name: "messages",
     columns: {
       id: State.SQLite.text({ primaryKey: true }),
       thread_id: State.SQLite.text(),
@@ -297,14 +321,14 @@ export const tables = {
   }),
 
   tool_calls: State.SQLite.table({
-    name: 'tool_calls',
+    name: "tool_calls",
     columns: {
       id: State.SQLite.text({ primaryKey: true }),
       thread_id: State.SQLite.text(),
       tool: State.SQLite.text(),
       arguments: State.SQLite.text(), // JSON string
       worker_id: State.SQLite.text({ nullable: true }),
-      status: State.SQLite.text({ default: 'pending' }),
+      status: State.SQLite.text({ default: "pending" }),
       result: State.SQLite.text({ nullable: true }), // JSON string
       error: State.SQLite.text({ nullable: true }), // JSON string
       started_at: State.SQLite.text({ nullable: true }),
@@ -314,7 +338,7 @@ export const tables = {
   }),
 
   approvals: State.SQLite.table({
-    name: 'approvals',
+    name: "approvals",
     columns: {
       id: State.SQLite.text({ primaryKey: true }),
       thread_id: State.SQLite.text(),
@@ -322,7 +346,7 @@ export const tables = {
       tool: State.SQLite.text(),
       arguments: State.SQLite.text(), // JSON string
       summary: State.SQLite.text({ nullable: true }),
-      status: State.SQLite.text({ default: 'pending' }),
+      status: State.SQLite.text({ default: "pending" }),
       decided_by: State.SQLite.text({ nullable: true }),
       decided_at: State.SQLite.text({ nullable: true }),
       expires_at: State.SQLite.text({ nullable: true }),
@@ -331,7 +355,7 @@ export const tables = {
   }),
 
   workers: State.SQLite.table({
-    name: 'workers',
+    name: "workers",
     columns: {
       id: State.SQLite.text({ primaryKey: true }),
       name: State.SQLite.text({ nullable: true }),
@@ -339,14 +363,14 @@ export const tables = {
       platform: State.SQLite.text({ nullable: true }), // JSON string
       capabilities: State.SQLite.text({ nullable: true }), // JSON string array
       tools: State.SQLite.text({ nullable: true }), // JSON string
-      status: State.SQLite.text({ default: 'offline' }),
+      status: State.SQLite.text({ default: "offline" }),
       last_heartbeat: State.SQLite.text({ nullable: true }),
       created_at: State.SQLite.text(),
     },
   }),
 
   schedules: State.SQLite.table({
-    name: 'schedules',
+    name: "schedules",
     columns: {
       id: State.SQLite.text({ primaryKey: true }),
       name: State.SQLite.text(),
@@ -362,7 +386,7 @@ export const tables = {
   }),
 
   clients: State.SQLite.table({
-    name: 'clients',
+    name: "clients",
     columns: {
       id: State.SQLite.text({ primaryKey: true }),
       name: State.SQLite.text({ nullable: true }),
@@ -372,7 +396,7 @@ export const tables = {
   }),
 
   client_subscriptions: State.SQLite.table({
-    name: 'client_subscriptions',
+    name: "client_subscriptions",
     columns: {
       client_id: State.SQLite.text({ primaryKey: true }),
       thread_id: State.SQLite.text(),
@@ -383,7 +407,7 @@ export const tables = {
   // DEPRECATED: Session mappings table - no longer used after AI SDK migration
   // Kept for backwards compatibility with existing data
   session_mappings: State.SQLite.table({
-    name: 'session_mappings',
+    name: "session_mappings",
     columns: {
       id: State.SQLite.text({ primaryKey: true }),
       thread_id: State.SQLite.text(),
@@ -392,7 +416,7 @@ export const tables = {
       updated_at: State.SQLite.text(),
     },
   }),
-}
+};
 
 // ============================================================================
 // MATERIALIZERS
@@ -401,67 +425,82 @@ export const tables = {
 const materializers = State.SQLite.materializers(events, {
   // Thread Materializers
   // Use onConflict('replace') to handle event replays and multi-client scenarios
-  'v1.ThreadCreated': (payload) => tables.threads.insert(payload).onConflict('id', 'replace'),
-  'v1.ThreadUpdated': ({ id, ...updates }) => tables.threads.update(updates).where({ id }),
-  'v1.ThreadDeleted': ({ id }) => tables.threads.delete().where({ id }),
+  "v1.ThreadCreated": (payload) =>
+    tables.threads.insert(payload).onConflict("id", "replace"),
+  "v1.ThreadUpdated": ({ id, ...updates }) =>
+    tables.threads.update(updates).where({ id }),
+  "v1.ThreadDeleted": ({ id }) => tables.threads.delete().where({ id }),
 
   // Message Materializers
   // Use onConflict('replace') to handle event replays and multi-client scenarios
-  'v1.MessageCreated': (payload) => tables.messages.insert(payload).onConflict('id', 'replace'),
-  'v1.MessageDeleted': ({ id }) => tables.messages.delete().where({ id }),
+  "v1.MessageCreated": (payload) =>
+    tables.messages.insert(payload).onConflict("id", "replace"),
+  "v1.MessageDeleted": ({ id }) => tables.messages.delete().where({ id }),
 
   // Tool Call Materializers
   // Use onConflict('replace') to handle event replays and multi-client scenarios
-  'v1.ToolCallCreated': (payload) => tables.tool_calls.insert(payload).onConflict('id', 'replace'),
-  'v1.ToolCallUpdated': ({ id, ...updates }) => tables.tool_calls.update(updates).where({ id }),
-  'v1.ToolCallDeleted': ({ id }) => tables.tool_calls.delete().where({ id }),
+  "v1.ToolCallCreated": (payload) =>
+    tables.tool_calls.insert(payload).onConflict("id", "replace"),
+  "v1.ToolCallUpdated": ({ id, ...updates }) =>
+    tables.tool_calls.update(updates).where({ id }),
+  "v1.ToolCallDeleted": ({ id }) => tables.tool_calls.delete().where({ id }),
 
   // Approval Materializers
   // Use onConflict('replace') to handle event replays and multi-client scenarios
-  'v1.ApprovalCreated': (payload) => tables.approvals.insert(payload).onConflict('id', 'replace'),
-  'v1.ApprovalUpdated': ({ id, ...updates }) => tables.approvals.update(updates).where({ id }),
-  'v1.ApprovalDeleted': ({ id }) => tables.approvals.delete().where({ id }),
+  "v1.ApprovalCreated": (payload) =>
+    tables.approvals.insert(payload).onConflict("id", "replace"),
+  "v1.ApprovalUpdated": ({ id, ...updates }) =>
+    tables.approvals.update(updates).where({ id }),
+  "v1.ApprovalDeleted": ({ id }) => tables.approvals.delete().where({ id }),
 
   // Worker Materializers
   // Use onConflict('replace') to handle worker reconnections gracefully
-  'v1.WorkerRegistered': (payload) => tables.workers.insert(payload).onConflict('id', 'replace'),
-  'v1.WorkerUpdated': ({ id, ...updates }) => tables.workers.update(updates).where({ id }),
-  'v1.WorkerDeleted': ({ id }) => tables.workers.delete().where({ id }),
+  "v1.WorkerRegistered": (payload) =>
+    tables.workers.insert(payload).onConflict("id", "replace"),
+  "v1.WorkerUpdated": ({ id, ...updates }) =>
+    tables.workers.update(updates).where({ id }),
+  "v1.WorkerDeleted": ({ id }) => tables.workers.delete().where({ id }),
 
   // Schedule Materializers
   // Use onConflict('replace') to handle event replays and multi-client scenarios
-  'v1.ScheduleCreated': (payload) => tables.schedules.insert(payload).onConflict('id', 'replace'),
-  'v1.ScheduleUpdated': ({ id, ...updates }) => tables.schedules.update(updates).where({ id }),
-  'v1.ScheduleDeleted': ({ id }) => tables.schedules.delete().where({ id }),
+  "v1.ScheduleCreated": (payload) =>
+    tables.schedules.insert(payload).onConflict("id", "replace"),
+  "v1.ScheduleUpdated": ({ id, ...updates }) =>
+    tables.schedules.update(updates).where({ id }),
+  "v1.ScheduleDeleted": ({ id }) => tables.schedules.delete().where({ id }),
 
   // Client Materializers
   // Use onConflict('replace') to handle client reconnections gracefully
-  'v1.ClientRegistered': (payload) => tables.clients.insert(payload).onConflict('id', 'replace'),
-  'v1.ClientDeleted': ({ id }) => tables.clients.delete().where({ id }),
+  "v1.ClientRegistered": (payload) =>
+    tables.clients.insert(payload).onConflict("id", "replace"),
+  "v1.ClientDeleted": ({ id }) => tables.clients.delete().where({ id }),
 
   // Client Subscription Materializers
   // Use onConflict('replace') since client_id is the primary key
   // Note: This table design allows only one subscription per client (should probably be composite key)
-  'v1.ClientSubscriptionCreated': (payload) =>
-    tables.client_subscriptions.insert(payload).onConflict('client_id', 'replace'),
-  'v1.ClientSubscriptionDeleted': ({ client_id, thread_id }) =>
+  "v1.ClientSubscriptionCreated": (payload) =>
+    tables.client_subscriptions
+      .insert(payload)
+      .onConflict("client_id", "replace"),
+  "v1.ClientSubscriptionDeleted": ({ client_id, thread_id }) =>
     tables.client_subscriptions.delete().where({ client_id, thread_id }),
 
   // DEPRECATED: Session Mapping Materializers - no longer used after AI SDK migration
-  'v1.SessionLinked': (payload) =>
-    tables.session_mappings.insert(payload).onConflict('id', 'replace'),
-  'v1.SessionUnlinked': ({ id }) => tables.session_mappings.delete().where({ id }),
-})
+  "v1.SessionLinked": (payload) =>
+    tables.session_mappings.insert(payload).onConflict("id", "replace"),
+  "v1.SessionUnlinked": ({ id }) =>
+    tables.session_mappings.delete().where({ id }),
+});
 
 // ============================================================================
 // SCHEMA EXPORT
 // ============================================================================
 
-const state = State.SQLite.makeState({ tables, materializers })
+const state = State.SQLite.makeState({ tables, materializers });
 
-export const schema = makeSchema({ events, state })
+export const schema = makeSchema({ events, state });
 
 // Export types for use in queries
-export type HubSchema = typeof schema
-export type HubEvents = typeof events
-export type HubTables = typeof tables
+export type HubSchema = typeof schema;
+export type HubEvents = typeof events;
+export type HubTables = typeof tables;
