@@ -81,40 +81,30 @@ export function createHubSync(config: HubSyncConfig) {
 
   // Create sync backend constructor for LiveStore
   // This function will be called by LiveStore adapter with storeId/clientId
-  // Note: Hub's backend connects DIRECTLY to Durable Streams, not through the sync proxy.
-  // The sync proxy is for external clients (web, TUI).
+  //
+  // IMPORTANT: Hub connects through its OWN sync proxy at /sync/*, not directly to DS.
+  // This ensures all sync operations go through our sequencer for proper ordering.
+  // The sync proxy translates our LiveStore events to/from Durable Streams format.
   const backendConstructor = ((_args: unknown) => {
     // Return Effect that creates the sync backend
+    // Connect to hub's own sync proxy endpoint
     const backend = createDurableSyncBackend({
-      // Connect directly to Durable Streams server
-      baseUrl: durableStreamsUrl,
+      baseUrl: `${hubBaseUrl}/sync`,
       logId: "remy-hub", // Single log for all hub data
     });
 
-    // Verify Durable Streams server is reachable
-    // This will attempt to connect and fail fast if unreachable
-    return Effect.gen(function* () {
-      yield* backend.connect;
-      return backend;
-    }).pipe(
-      Effect.catchAll((error) => {
-        return Effect.fail(
-          new Error(
-            `Failed to connect to Durable Streams server at ${durableStreamsUrl}. ` +
-              `Ensure the server is running and accessible. Error: ${error}`,
-          ),
-        );
-      }),
-    );
+    // Don't verify connection here - the sync proxy may not be mounted yet
+    // LiveStore will handle connection errors gracefully with retries
+    return Effect.succeed(backend);
   }) as unknown as SyncBackendConstructor;
 
   // Construct SyncOptions for LiveStore adapter
   const syncOptions: SyncOptions = {
     backend: backendConstructor,
-    // Use Blocking initial sync - hub should pull any existing data from Durable Streams on startup
-    // This ensures the hub has the complete state even after restarts
-    // Timeout of 30 seconds for initial sync
-    initialSyncOptions: { _tag: "Blocking", timeout: 30_000 },
+    // Skip initial sync - hub IS the source of truth, it doesn't need to pull
+    // Hub will PUSH events to Durable Streams so clients can sync
+    // If hub restarts, it reloads from its local SQLite, not from DS
+    initialSyncOptions: { _tag: "Skip" },
     onSyncError: "ignore", // Don't crash hub on sync errors
   };
 
