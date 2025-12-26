@@ -33,11 +33,8 @@ if (debugLogEnabled) {
   console.log('=== Debug logging started ===')
 }
 
-import { LiveStoreProvider } from '@livestore/react'
 import { createCliRenderer, TextAttributes } from '@opentui/core'
 import { createRoot, useKeyboard } from '@opentui/react'
-import { schema } from '@remy/hub/db'
-import type React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { ApprovalModal } from './components/ApprovalModal'
 import { ChatView, handleChatViewKey } from './components/ChatView'
@@ -46,8 +43,7 @@ import { WorkerStatus } from './components/WorkerStatus'
 import { useConnection } from './hooks/useConnection'
 import { useApprovals } from './hooks/useLiveStore'
 import type { State } from './store'
-import { clearError, getState, setFocusedPanel, subscribe } from './store'
-import { createLiveStoreAdapter } from './store/livestore'
+import { clearError, getState, initializeStore, setFocusedPanel, subscribe } from './store'
 import { ThemeProvider } from './theme'
 
 /**
@@ -354,10 +350,11 @@ function App() {
 }
 
 /**
- * Batch updates function for LiveStore
- * React 19 has automatic batching, so this is a simple passthrough
+ * Get stream URL from environment
  */
-const batchUpdates = (fn: () => void) => fn()
+function getStreamUrl(): string {
+  return process.env.REMY_STREAM_URL || 'http://localhost:4437/v1/stream/state:default'
+}
 
 /**
  * Entry point
@@ -366,50 +363,30 @@ async function main() {
   const renderer = await createCliRenderer()
   const root = createRoot(renderer)
 
-  // Create LiveStore adapter with sync backend
-  const adapter = createLiveStoreAdapter()
+  try {
+    // Initialize the store with Durable Streams
+    const streamUrl = getStreamUrl()
+    console.log(`[Main] Initializing store with stream URL: ${streamUrl}`)
+    await initializeStore(streamUrl)
+    console.log('[Main] Store initialized successfully')
 
-  // Wrap App in LiveStoreProvider to enable reactive database queries
-  // Custom render functions for OpenTUI compatibility (text must be in <text> elements)
-  // Use type assertions because OpenTUI JSX elements are compatible with ReactElement
-  const renderLoading = (status: { stage: string }) =>
-    (
-      <box padding={1}>
-        <text fg="yellow">Loading LiveStore ({status.stage})...</text>
-      </box>
-    ) as React.ReactElement
-
-  const renderError = (error: unknown) =>
-    (
+    // Render the app
+    root.render(
+      <ThemeProvider>
+        <App />
+      </ThemeProvider>
+    )
+  } catch (error) {
+    // Show error screen
+    root.render(
       <box padding={1}>
         <text fg="red">
-          LiveStore Error: {error instanceof Error ? error.message : String(error)}
+          Failed to initialize store: {error instanceof Error ? error.message : String(error)}
         </text>
       </box>
-    ) as React.ReactElement
-
-  const renderShutdown = (cause: { reason?: string; _tag?: string }) =>
-    (
-      <box padding={1}>
-        <text fg="yellow">LiveStore Shutdown: {cause.reason || cause._tag || 'unknown'}</text>
-      </box>
-    ) as React.ReactElement
-
-  root.render(
-    <ThemeProvider>
-      <LiveStoreProvider
-        schema={schema}
-        adapter={adapter}
-        storeId="remy-hub"
-        batchUpdates={batchUpdates}
-        renderLoading={renderLoading}
-        renderError={renderError}
-        renderShutdown={renderShutdown}
-      >
-        <App />
-      </LiveStoreProvider>
-    </ThemeProvider>
-  )
+    )
+    console.error('Store initialization error:', error)
+  }
 
   // Handle cleanup on exit
   process.on('SIGINT', () => {
