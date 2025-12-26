@@ -1,10 +1,11 @@
 /**
- * TanStack DB store for threads and messages
- * Provides reactive collections with SSR support
+ * Store for threads and messages
+ * Uses TanStack DB for threads, React state for messages (simpler reactivity)
  */
 
 import type { Message, Thread } from "@remy/core";
 import { createCollection, useLiveQuery } from "@tanstack/react-db";
+import { useCallback, useEffect, useState } from "react";
 import { fetchMessages, fetchThreads } from "../lib/hub-client";
 
 /**
@@ -14,6 +15,9 @@ import { fetchMessages, fetchThreads } from "../lib/hub-client";
 export const threadsCollection = createCollection<Thread>({
 	id: "threads",
 	getKey: (thread) => thread.id,
+	// Allow direct inserts from SSE events
+	onInsert: async () => {},
+	onUpdate: async () => {},
 	sync: {
 		sync({ begin, write, commit, markReady }) {
 			begin();
@@ -27,34 +31,6 @@ export const threadsCollection = createCollection<Thread>({
 		},
 	},
 });
-
-/**
- * Messages collection
- * Syncs with the hub API per thread
- */
-export const messagesCollection = createCollection<Message>({
-	id: "messages",
-	getKey: (message) => message.id,
-	sync: {
-		sync({ begin, commit, markReady }) {
-			// Messages are loaded per-thread, not on initial sync
-			// Actual loading happens via loadThreadMessages
-			begin();
-			commit();
-			markReady();
-		},
-	},
-});
-
-/**
- * Load messages for a specific thread
- */
-export async function loadThreadMessages(threadId: string): Promise<void> {
-	const messages = await fetchMessages(threadId);
-	for (const message of messages) {
-		messagesCollection.insert(message);
-	}
-}
 
 /**
  * Hook to get all threads
@@ -74,16 +50,40 @@ export function useThread(threadId: string) {
 
 /**
  * Hook to get messages for a specific thread
+ * Fetches messages from hub API and maintains local state
  */
 export function useThreadMessages(threadId: string) {
-	const { data } = useLiveQuery(() => messagesCollection, [threadId]);
-	return data?.filter((m) => m.threadId === threadId) ?? [];
+	const [messages, setMessages] = useState<Message[]>([]);
+	const [isLoading, setIsLoading] = useState(false);
+
+	const loadMessages = useCallback(async () => {
+		if (!threadId) return;
+
+		setIsLoading(true);
+		try {
+			const fetchedMessages = await fetchMessages(threadId);
+			setMessages(fetchedMessages);
+		} catch (error) {
+			console.error("[Store] Error loading messages:", error);
+		} finally {
+			setIsLoading(false);
+		}
+	}, [threadId]);
+
+	useEffect(() => {
+		loadMessages();
+	}, [loadMessages]);
+
+	return { messages, isLoading, refetch: loadMessages };
 }
 
 /**
- * Hook to get a single message by ID
+ * Add a message to the local state (for optimistic updates)
+ * This is a helper that components can use
  */
-export function useMessage(messageId: string) {
-	const { data } = useLiveQuery(() => messagesCollection);
-	return data?.find((m) => m.id === messageId);
+export function addMessageToState(
+	setMessages: React.Dispatch<React.SetStateAction<Message[]>>,
+	message: Message,
+) {
+	setMessages((prev) => [...prev, message]);
 }

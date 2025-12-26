@@ -6,18 +6,24 @@
 import type { Message, Thread } from "@remy/core";
 import { useEffect, useRef } from "react";
 import { getEventsUrl } from "../lib/hub-client";
-import { messagesCollection, threadsCollection } from "../store";
+import { threadsCollection } from "../store";
 
 interface HubEvent {
 	type: "message_created" | "thread_created" | "thread_updated";
 	data: Message | Thread;
 }
 
+interface UseHubEventsOptions {
+	onMessageCreated?: (message: Message) => void;
+}
+
 /**
  * Connect to hub SSE stream and update store on events
  */
-export function useHubEvents() {
+export function useHubEvents(options: UseHubEventsOptions = {}) {
 	const eventSourceRef = useRef<EventSource | null>(null);
+	const optionsRef = useRef(options);
+	optionsRef.current = options;
 
 	useEffect(() => {
 		const eventsUrl = getEventsUrl();
@@ -53,7 +59,8 @@ export function useHubEvents() {
 							...message,
 							createdAt: new Date(message.createdAt),
 						};
-						messagesCollection.insert(messageWithDates);
+						// Call the callback if provided
+						optionsRef.current.onMessageCreated?.(messageWithDates);
 						console.log("[SSE] Message created:", message.id);
 						break;
 					}

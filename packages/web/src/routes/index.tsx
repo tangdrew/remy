@@ -13,13 +13,8 @@ const ThreadSidebar = lazy(() =>
 		default: m.ThreadSidebar,
 	})),
 );
-const MessageList = lazy(() =>
-	import("../components/MessageList").then((m) => ({ default: m.MessageList })),
-);
-const MessageInput = lazy(() =>
-	import("../components/MessageInput").then((m) => ({
-		default: m.MessageInput,
-	})),
+const ChatView = lazy(() =>
+	import("../components/ChatView").then((m) => ({ default: m.ChatView })),
 );
 
 export const Route = createFileRoute("/")({
@@ -52,10 +47,7 @@ function IndexRoute() {
 			<main className="flex-1 flex flex-col h-full overflow-hidden">
 				{selectedThreadId ? (
 					<Suspense fallback={<ChatSkeleton />}>
-						<div className="flex-1 overflow-hidden">
-							<MessageList threadId={selectedThreadId} />
-						</div>
-						<MessageInput threadId={selectedThreadId} />
+						<ChatView threadId={selectedThreadId} />
 					</Suspense>
 				) : (
 					<div className="flex items-center justify-center h-full">
