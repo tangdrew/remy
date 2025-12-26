@@ -2,26 +2,29 @@
  * Dev Command - Start all Remy components in one process
  *
  * This command starts:
- * 1. Hub server (database + SSE endpoints + sync server)
- * 2. Worker runtime (plugin loading + tool execution)
- * 3. Client TUI (terminal interface) - run separately with `bun client`
+ * 1. Durable Streams server (real-time state sync on port 4437)
+ * 2. Hub server (database + SSE endpoints)
+ * 3. Worker runtime (plugin loading + tool execution)
+ * 4. Client TUI (terminal interface) - run separately with `bun client`
  *
  * Features:
  * - Single process for easy development
  * - Graceful shutdown on SIGINT/SIGTERM
  * - Coordinated startup/teardown
- * - Direct sync between hub and clients (no external services)
+ * - Direct sync between hub and clients via Durable Streams
  */
 
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer } from '@remy/hub'
 import { createStore, setStore } from '@remy/hub/db/client'
+import { startStreamServer, type StreamServer } from '@remy/hub/streams'
 import { WorkerRuntime } from '@remy/worker'
 import { Command } from 'commander'
 
 interface DevOptions {
   port?: string
+  streamPort?: string
   hubUrl?: string
   verbose?: boolean
   dataDir?: string
@@ -33,6 +36,7 @@ interface DevOptions {
  */
 async function startDev(options: DevOptions): Promise<void> {
   const port = options.port ? parseInt(options.port, 10) : 3000
+  const streamPort = options.streamPort ? parseInt(options.streamPort, 10) : 4437
   const hubUrl = options.hubUrl ?? `http://localhost:${port}`
   const verbose = options.verbose ?? false
 
@@ -43,6 +47,7 @@ async function startDev(options: DevOptions): Promise<void> {
   console.log('🚀 Starting Remy in development mode...\n')
 
   // Track components for graceful shutdown
+  let streamServer: StreamServer | null = null
   let hubServer: Awaited<ReturnType<typeof createServer>> | null = null
   let workerRuntime: WorkerRuntime | null = null
   let isShuttingDown = false
@@ -74,6 +79,13 @@ async function startDev(options: DevOptions): Promise<void> {
         console.log('✅ Hub stopped')
       }
 
+      // Finally stop stream server
+      if (streamServer) {
+        console.log('📡 Stopping stream server...')
+        await streamServer.stop()
+        console.log('✅ Stream server stopped')
+      }
+
       console.log('👋 Goodbye!\n')
       process.exit(0)
     } catch (error) {
@@ -87,18 +99,32 @@ async function startDev(options: DevOptions): Promise<void> {
   process.on('SIGTERM', () => shutdown('SIGTERM'))
 
   try {
-    // 1. Start Hub Server
-    console.log('🏢 Starting hub server...')
-
     // Create data directory if using persistent storage
     if (dataDir) {
       if (!existsSync(dataDir)) {
         mkdirSync(dataDir, { recursive: true })
       }
-      console.log(`📁 Using persistent database at ${dataDir}`)
+      console.log(`📁 Using persistent storage at ${dataDir}`)
     } else {
       console.log('💾 Using in-memory database (data will not persist)')
     }
+
+    // 1. Start Durable Streams Server (for real-time sync)
+    console.log('📡 Starting stream server...')
+    const streamDataDir = dataDir
+      ? join(dataDir, 'streams')
+      : join(process.cwd(), '.data', 'streams')
+    if (!existsSync(streamDataDir)) {
+      mkdirSync(streamDataDir, { recursive: true })
+    }
+    streamServer = await startStreamServer({
+      port: streamPort,
+      dataDir: streamDataDir,
+    })
+    console.log(`✅ Stream server running on http://localhost:${streamPort}`)
+
+    // 2. Start Hub Server
+    console.log('🏢 Starting hub server...')
 
     // Create store (sync is now built into the hub server)
     const store = await createStore(dataDir)
@@ -135,6 +161,7 @@ async function startDev(options: DevOptions): Promise<void> {
     console.log('✨ Remy is ready!')
     console.log('━'.repeat(50))
     console.log(`Hub:      http://localhost:${port}`)
+    console.log(`Streams:  http://localhost:${streamPort}`)
     console.log(`Worker:   Connected (${workerRuntime.getStats().toolCount} tools)`)
     console.log('━'.repeat(50))
     console.log('\nRun `bun client` in another terminal to start the TUI')
@@ -152,6 +179,9 @@ async function startDev(options: DevOptions): Promise<void> {
     if (hubServer) {
       await hubServer.stop().catch(console.error)
     }
+    if (streamServer) {
+      await streamServer.stop().catch(console.error)
+    }
 
     process.exit(1)
   }
@@ -161,8 +191,9 @@ async function startDev(options: DevOptions): Promise<void> {
  * Dev command definition
  */
 export const devCommand = new Command('dev')
-  .description('Start all Remy services in development mode (hub, worker)')
+  .description('Start all Remy services in development mode (streams, hub, worker)')
   .option('-p, --port <port>', 'Hub server port', '3100')
+  .option('--stream-port <port>', 'Durable Streams server port', '4437')
   .option('--hub-url <url>', 'Hub URL for worker connection')
   .option('-v, --verbose', 'Enable verbose logging', false)
   .option('--data-dir <path>', 'Directory for persistent database storage', '.data')
