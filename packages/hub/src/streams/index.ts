@@ -1,4 +1,19 @@
 /**
+ * Streams module
+ *
+ * Provides:
+ * - Durable Streams server integration
+ * - Outbox publisher for reliable event publication
+ * - StreamManager for SSE-based pub/sub (workers/clients)
+ */
+
+// Export Durable Streams server integration
+export { startStreamServer, type StreamServer, type StreamServerOptions } from './server'
+
+// Export outbox publisher
+export { OutboxPublisher, type OutboxPublisherOptions } from './publisher'
+
+/**
  * StreamManager - SSE-based pub/sub for worker and client connections
  *
  * Manages Server-Sent Events streams for bidirectional communication:
@@ -396,6 +411,3 @@ export class StreamManager {
     }
   }
 }
-
-// Export Durable Streams server integration
-export { startStreamServer, type StreamServer, type StreamServerOptions } from './server'
