@@ -1,14 +1,20 @@
 /**
  * Database queries for threads
+ *
+ * Updated to use Drizzle ORM with outbox pattern for reliable event publication.
+ * Phase 4 of migration plan: Hub Outbox Publisher
  */
 
 import type { CreateThreadInput, Thread, ThreadStatus, UpdateThreadInput } from '@remy/core'
 import { generateThreadId } from '@remy/core'
-import { commitWithSync, events, firstOrNull, getCurrentStore, tables } from '../client'
+import { stateSchema } from '@remy/core/state/schema'
+import { and, eq } from 'drizzle-orm'
+import type { HubDatabase } from '../drizzle-client'
+import { outbox, threads } from '../drizzle-schema'
 
 /**
- * Database row type for threads (snake_case from LiveStore)
- * LiveStore stores dates as ISO strings in SQLite text columns
+ * Database row type for threads (snake_case)
+ * Drizzle stores dates as ISO strings in SQLite text columns
  */
 interface ThreadRow {
   readonly id: string
@@ -36,45 +42,80 @@ function rowToThread(row: ThreadRow): Thread {
 }
 
 /**
+ * NOTE: These functions currently maintain the old LiveStore API for backward compatibility.
+ * They need to be updated to accept a HubDatabase instance as the first parameter.
+ * For now, they use a temporary global db instance (set by setThreadsDatabase).
+ *
+ * TODO: Update all callers to pass db instance explicitly.
+ */
+
+let _globalDb: HubDatabase | null = null
+
+/**
+ * Temporary function to set the database instance.
+ * This allows gradual migration from LiveStore to Drizzle.
+ */
+export function setThreadsDatabase(db: HubDatabase): void {
+  _globalDb = db
+}
+
+function getDb(): HubDatabase {
+  if (!_globalDb) {
+    throw new Error('Database not initialized. Call setThreadsDatabase() first.')
+  }
+  return _globalDb
+}
+
+/**
  * Create a new thread
+ *
+ * Uses transactional outbox pattern to ensure reliable event publication.
  */
 export async function createThread(input: CreateThreadInput): Promise<Thread> {
-  const store = getCurrentStore()
+  const db = getDb()
   const id = input.id || generateThreadId()
   const now = new Date().toISOString()
 
-  // Commit the thread creation event (with sync log)
-  await commitWithSync(
-    store,
-    events.threadCreated({
-      id,
-      title: input.title,
-      status: 'active',
-      source_type: input.sourceType,
-      source_id: input.sourceId,
-      created_at: now,
-      updated_at: now,
-    })
-  )
-
-  // Query and return the created thread
-  const rows = store.query(tables.threads.where({ id }).limit(1))
-  const row = firstOrNull(rows)
-
-  if (!row) {
-    throw new Error('Failed to create thread')
+  const threadData = {
+    id,
+    title: input.title ?? null,
+    status: 'active' as const,
+    source_type: input.sourceType,
+    source_id: input.sourceId ?? null,
+    created_at: now,
+    updated_at: now,
   }
 
-  return rowToThread(row)
+  // Transaction: insert thread + outbox event
+  const result = db.transaction((tx) => {
+    // Insert thread
+    tx.insert(threads).values(threadData).run()
+
+    // Create State Protocol event using the schema helpers
+    const event = stateSchema.threads.insert({
+      value: threadData,
+    })
+
+    // Insert outbox event
+    tx.insert(outbox)
+      .values({
+        stream_name: 'state:default',
+        event_json: JSON.stringify(event),
+      })
+      .run()
+
+    return threadData
+  })
+
+  return rowToThread(result)
 }
 
 /**
  * Get a thread by ID
  */
 export function getThread(id: string): Thread | null {
-  const store = getCurrentStore()
-  const rows = store.query(tables.threads.where({ id }).limit(1))
-  const row = firstOrNull(rows)
+  const db = getDb()
+  const row = db.select().from(threads).where(eq(threads.id, id)).get()
   return row ? rowToThread(row) : null
 }
 
@@ -82,21 +123,22 @@ export function getThread(id: string): Thread | null {
  * List all threads with optional status filter
  */
 export function listThreads(status?: ThreadStatus): Thread[] {
-  const store = getCurrentStore()
+  const db = getDb()
 
-  const query = status
-    ? tables.threads.where({ status }).orderBy('created_at', 'desc')
-    : tables.threads.orderBy('created_at', 'desc')
+  const rows = status
+    ? db.select().from(threads).where(eq(threads.status, status)).all()
+    : db.select().from(threads).all()
 
-  const rows = store.query(query)
   return rows.map(rowToThread)
 }
 
 /**
  * Update a thread
+ *
+ * Uses transactional outbox pattern to ensure reliable event publication.
  */
 export async function updateThread(id: string, input: UpdateThreadInput): Promise<Thread | null> {
-  const store = getCurrentStore()
+  const db = getDb()
 
   if (Object.keys(input).length === 0) {
     // No updates, just return the existing thread
@@ -105,53 +147,99 @@ export async function updateThread(id: string, input: UpdateThreadInput): Promis
 
   const now = new Date().toISOString()
 
-  // Commit the thread update event (with sync log)
-  await commitWithSync(
-    store,
-    events.threadUpdated({
-      id,
-      ...input,
-      updated_at: now,
-    })
-  )
+  // Transaction: update thread + outbox event
+  const result = db.transaction((tx) => {
+    // Get current thread
+    const current = tx.select().from(threads).where(eq(threads.id, id)).get()
+    if (!current) {
+      return null
+    }
 
-  // Query and return the updated thread
-  const rows = store.query(tables.threads.where({ id }).limit(1))
-  const row = firstOrNull(rows)
-  return row ? rowToThread(row) : null
+    // Build update object
+    const updates: Partial<ThreadRow> = {
+      updated_at: now,
+    }
+    if (input.title !== undefined) updates.title = input.title
+    if (input.status !== undefined) updates.status = input.status
+
+    // Update thread
+    tx.update(threads).set(updates).where(eq(threads.id, id)).run()
+
+    // Get updated thread
+    const updated = tx.select().from(threads).where(eq(threads.id, id)).get()
+    if (!updated) {
+      throw new Error('Failed to retrieve updated thread')
+    }
+
+    // Create State Protocol event
+    const event = stateSchema.threads.update({
+      value: updated,
+      oldValue: current,
+    })
+
+    // Insert outbox event
+    tx.insert(outbox)
+      .values({
+        stream_name: 'state:default',
+        event_json: JSON.stringify(event),
+      })
+      .run()
+
+    return updated
+  })
+
+  return result ? rowToThread(result) : null
 }
 
 /**
  * Delete a thread (also deletes messages and tool calls via CASCADE)
+ *
+ * Uses transactional outbox pattern to ensure reliable event publication.
  */
 export async function deleteThread(id: string): Promise<boolean> {
-  const store = getCurrentStore()
+  const db = getDb()
 
-  // Check if thread exists
-  const existsRows = store.query(tables.threads.where({ id }).limit(1))
-  const exists = firstOrNull(existsRows)
+  // Transaction: delete thread + outbox event
+  const result = db.transaction((tx) => {
+    // Get current thread
+    const current = tx.select().from(threads).where(eq(threads.id, id)).get()
+    if (!current) {
+      return false
+    }
 
-  if (!exists) {
-    return false
-  }
+    // Delete thread (CASCADE will delete related records)
+    tx.delete(threads).where(eq(threads.id, id)).run()
 
-  // Commit the thread deletion event (with sync log)
-  await commitWithSync(store, events.threadDeleted({ id }))
+    // Create State Protocol event
+    const event = stateSchema.threads.delete({
+      value: current,
+    })
 
-  return true
+    // Insert outbox event
+    tx.insert(outbox)
+      .values({
+        stream_name: 'state:default',
+        event_json: JSON.stringify(event),
+      })
+      .run()
+
+    return true
+  })
+
+  return result
 }
 
 /**
  * Get threads by source
  */
 export function getThreadsBySource(sourceType: Thread['sourceType'], sourceId: string): Thread[] {
-  const store = getCurrentStore()
+  const db = getDb()
 
-  const rows = store.query(
-    tables.threads
-      .where({ source_type: sourceType, source_id: sourceId })
-      .orderBy('created_at', 'desc')
-  )
+  const rows = db
+    .select()
+    .from(threads)
+    .where(and(eq(threads.source_type, sourceType), eq(threads.source_id, sourceId)))
+    .all()
 
   return rows.map(rowToThread)
 }
@@ -161,21 +249,5 @@ export function getThreadsBySource(sourceType: Thread['sourceType'], sourceId: s
  * Convenience function for status transitions (active -> completed/cancelled/error)
  */
 export async function updateThreadStatus(id: string, status: ThreadStatus): Promise<Thread | null> {
-  const store = getCurrentStore()
-  const now = new Date().toISOString()
-
-  // Commit the thread status update event (with sync log)
-  await commitWithSync(
-    store,
-    events.threadUpdated({
-      id,
-      status,
-      updated_at: now,
-    })
-  )
-
-  // Query and return the updated thread
-  const rows = store.query(tables.threads.where({ id }).limit(1))
-  const row = firstOrNull(rows)
-  return row ? rowToThread(row) : null
+  return updateThread(id, { status })
 }
