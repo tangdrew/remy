@@ -1,10 +1,8 @@
 /**
  * Drizzle ORM Schema for Remy Hub
  *
- * This schema represents the migration from LiveStore to Drizzle ORM.
- * It includes all existing tables plus the outbox table for reliable event publication.
- *
- * Phase 2 of migration plan: Hub Database Migration to Drizzle
+ * Database schema using Drizzle ORM with SQLite.
+ * Includes all business tables plus the outbox table for reliable event publication.
  */
 
 import { sql } from 'drizzle-orm'

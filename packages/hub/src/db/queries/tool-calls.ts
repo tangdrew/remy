@@ -1,27 +1,31 @@
 /**
  * Database queries for tool calls
+ *
+ * Uses Drizzle ORM with outbox pattern for reliable event publication.
  */
 
 import type { CreateToolCallInput, ToolCall, ToolCallStatus, UpdateToolCallInput } from '@remy/core'
 import { generateToolCallId } from '@remy/core'
-import { commitWithSync, events, getStore, tables } from '../client'
+import { stateSchema } from '@remy/core/state/schema'
+import { and, asc, desc, eq } from 'drizzle-orm'
+import type { HubDatabase } from '../drizzle-client'
+import { outbox, toolCalls } from '../drizzle-schema'
 
 /**
- * Database row type from LiveStore (snake_case)
- * LiveStore stores dates as ISO strings in SQLite text columns
+ * Database row type (snake_case)
  */
 interface ToolCallRow {
-  readonly id: string
-  readonly thread_id: string
-  readonly tool: string
-  readonly arguments: string
-  readonly worker_id: string | null
-  readonly status: string
-  readonly result: string | null
-  readonly error: string | null
-  readonly started_at: string | null
-  readonly completed_at: string | null
-  readonly created_at: string
+  id: string
+  thread_id: string
+  tool: string
+  arguments: string
+  worker_id: string | null
+  status: string
+  result: string | null
+  error: string | null
+  started_at: string | null
+  completed_at: string | null
+  created_at: string
 }
 
 /**
@@ -44,31 +48,62 @@ function rowToToolCall(row: ToolCallRow): ToolCall {
 }
 
 /**
+ * Global database instance for backward compatibility
+ */
+let _globalDb: HubDatabase | null = null
+
+/**
+ * Set the database instance
+ */
+export function setToolCallsDatabase(db: HubDatabase): void {
+  _globalDb = db
+}
+
+function getDb(): HubDatabase {
+  if (!_globalDb) {
+    throw new Error('Tool calls database not initialized. Call setToolCallsDatabase() first.')
+  }
+  return _globalDb
+}
+
+/**
  * Create a new tool call
  */
 export async function createToolCall(input: CreateToolCallInput): Promise<ToolCall> {
-  const store = await getStore()
+  const db = getDb()
   const id = input.id || generateToolCallId()
   const now = new Date().toISOString()
 
-  await commitWithSync(
-    store,
-    events.toolCallCreated({
-      id,
-      thread_id: input.threadId,
-      tool: input.tool,
-      arguments: JSON.stringify(input.arguments),
-      worker_id: input.workerId || undefined,
-      status: 'pending',
-      created_at: now,
-    })
-  )
-
-  const result = await store.query(tables.tool_calls.where({ id }).first())
-
-  if (!result) {
-    throw new Error('Failed to create tool call')
+  const toolCallData = {
+    id,
+    thread_id: input.threadId,
+    tool: input.tool,
+    arguments: JSON.stringify(input.arguments),
+    worker_id: input.workerId || null,
+    status: 'pending' as const,
+    result: null,
+    error: null,
+    started_at: null,
+    completed_at: null,
+    created_at: now,
   }
+
+  const result = db.transaction((tx) => {
+    tx.insert(toolCalls).values(toolCallData).run()
+
+    const event = stateSchema.toolCalls.insert({
+      value: toolCallData,
+    })
+
+    tx.insert(outbox)
+      .values({
+        stream_name: 'state:default',
+        event_json: JSON.stringify(event),
+      })
+      .run()
+
+    return toolCallData
+  })
 
   return rowToToolCall(result)
 }
@@ -76,51 +111,55 @@ export async function createToolCall(input: CreateToolCallInput): Promise<ToolCa
 /**
  * Get a tool call by ID
  */
-export async function getToolCall(id: string): Promise<ToolCall | null> {
-  const store = await getStore()
-
-  const result = await store.query(tables.tool_calls.where({ id }).first())
-
-  return result ? rowToToolCall(result) : null
+export function getToolCall(id: string): ToolCall | null {
+  const db = getDb()
+  const row = db.select().from(toolCalls).where(eq(toolCalls.id, id)).get()
+  return row ? rowToToolCall(row) : null
 }
 
 /**
  * List tool calls for a thread
  */
-export async function listToolCalls(threadId: string): Promise<ToolCall[]> {
-  const store = await getStore()
+export function listToolCalls(threadId: string): ToolCall[] {
+  const db = getDb()
+  const rows = db
+    .select()
+    .from(toolCalls)
+    .where(eq(toolCalls.thread_id, threadId))
+    .orderBy(asc(toolCalls.created_at))
+    .all()
 
-  const results = await store.query(
-    tables.tool_calls.where({ thread_id: threadId }).orderBy('created_at', 'asc')
-  )
-
-  return results.map(rowToToolCall)
+  return rows.map(rowToToolCall)
 }
 
 /**
  * List tool calls by status
  */
-export async function listToolCallsByStatus(status: ToolCallStatus): Promise<ToolCall[]> {
-  const store = await getStore()
+export function listToolCallsByStatus(status: ToolCallStatus): ToolCall[] {
+  const db = getDb()
+  const rows = db
+    .select()
+    .from(toolCalls)
+    .where(eq(toolCalls.status, status))
+    .orderBy(asc(toolCalls.created_at))
+    .all()
 
-  const results = await store.query(
-    tables.tool_calls.where({ status }).orderBy('created_at', 'asc')
-  )
-
-  return results.map(rowToToolCall)
+  return rows.map(rowToToolCall)
 }
 
 /**
  * List tool calls by worker
  */
-export async function listToolCallsByWorker(workerId: string): Promise<ToolCall[]> {
-  const store = await getStore()
+export function listToolCallsByWorker(workerId: string): ToolCall[] {
+  const db = getDb()
+  const rows = db
+    .select()
+    .from(toolCalls)
+    .where(eq(toolCalls.worker_id, workerId))
+    .orderBy(desc(toolCalls.created_at))
+    .all()
 
-  const results = await store.query(
-    tables.tool_calls.where({ worker_id: workerId }).orderBy('created_at', 'desc')
-  )
-
-  return results.map(rowToToolCall)
+  return rows.map(rowToToolCall)
 }
 
 /**
@@ -130,175 +169,171 @@ export async function updateToolCall(
   id: string,
   input: UpdateToolCallInput
 ): Promise<ToolCall | null> {
-  const store = await getStore()
+  const db = getDb()
 
-  // Build the update event payload
-  interface UpdatePayload {
-    id: string
-    worker_id?: string
-    status?: string
-    result?: string
-    error?: string
-    started_at?: string
-    completed_at?: string
-  }
-
-  const updates: UpdatePayload = { id }
-
-  if (input.workerId !== undefined) {
-    updates.worker_id = input.workerId
-  }
-
-  if (input.status !== undefined) {
-    updates.status = input.status
-  }
-
-  if (input.result !== undefined) {
-    updates.result = JSON.stringify(input.result)
-  }
-
-  if (input.error !== undefined) {
-    updates.error = JSON.stringify(input.error)
-  }
-
-  if (input.startedAt !== undefined) {
-    updates.started_at = input.startedAt.toISOString()
-  }
-
-  if (input.completedAt !== undefined) {
-    updates.completed_at = input.completedAt.toISOString()
-  }
-
-  // If only id is provided, just return the existing tool call
-  if (Object.keys(updates).length === 1) {
+  if (Object.keys(input).length === 0) {
     return getToolCall(id)
   }
 
-  await commitWithSync(store, events.toolCallUpdated(updates))
+  const result = db.transaction((tx) => {
+    const current = tx.select().from(toolCalls).where(eq(toolCalls.id, id)).get()
+    if (!current) {
+      return null
+    }
 
-  return getToolCall(id)
+    const updates: Partial<ToolCallRow> = {}
+
+    if (input.workerId !== undefined) {
+      updates.worker_id = input.workerId
+    }
+    if (input.status !== undefined) {
+      updates.status = input.status
+    }
+    if (input.result !== undefined) {
+      updates.result = JSON.stringify(input.result)
+    }
+    if (input.error !== undefined) {
+      updates.error = JSON.stringify(input.error)
+    }
+    if (input.startedAt !== undefined) {
+      updates.started_at = input.startedAt.toISOString()
+    }
+    if (input.completedAt !== undefined) {
+      updates.completed_at = input.completedAt.toISOString()
+    }
+
+    tx.update(toolCalls).set(updates).where(eq(toolCalls.id, id)).run()
+
+    const updated = tx.select().from(toolCalls).where(eq(toolCalls.id, id)).get()
+    if (!updated) {
+      throw new Error('Failed to retrieve updated tool call')
+    }
+
+    const event = stateSchema.toolCalls.update({
+      value: updated,
+      oldValue: current,
+    })
+
+    tx.insert(outbox)
+      .values({
+        stream_name: 'state:default',
+        event_json: JSON.stringify(event),
+      })
+      .run()
+
+    return updated
+  })
+
+  return result ? rowToToolCall(result) : null
 }
 
 /**
  * Delete a tool call
  */
 export async function deleteToolCall(id: string): Promise<boolean> {
-  const store = await getStore()
+  const db = getDb()
 
-  // Check if it exists first
-  const existing = await getToolCall(id)
-  if (!existing) {
-    return false
-  }
+  const result = db.transaction((tx) => {
+    const current = tx.select().from(toolCalls).where(eq(toolCalls.id, id)).get()
+    if (!current) {
+      return false
+    }
 
-  await commitWithSync(store, events.toolCallDeleted({ id }))
+    tx.delete(toolCalls).where(eq(toolCalls.id, id)).run()
 
-  return true
+    const event = stateSchema.toolCalls.delete({
+      oldValue: current,
+    })
+
+    tx.insert(outbox)
+      .values({
+        stream_name: 'state:default',
+        event_json: JSON.stringify(event),
+      })
+      .run()
+
+    return true
+  })
+
+  return result
 }
 
 /**
  * Get pending tool calls (oldest first)
  */
-export async function getPendingToolCalls(limitCount?: number): Promise<ToolCall[]> {
-  const store = await getStore()
+export function getPendingToolCalls(limitCount?: number): ToolCall[] {
+  const db = getDb()
 
-  const baseQuery = tables.tool_calls.where({ status: 'pending' }).orderBy('created_at', 'asc')
-  const query = limitCount ? baseQuery.limit(limitCount) : baseQuery
+  const baseQuery = db
+    .select()
+    .from(toolCalls)
+    .where(eq(toolCalls.status, 'pending'))
+    .orderBy(asc(toolCalls.created_at))
 
-  const results = await store.query(query)
+  const rows = limitCount ? baseQuery.limit(limitCount).all() : baseQuery.all()
 
-  return results.map(rowToToolCall)
+  return rows.map(rowToToolCall)
 }
 
 /**
  * Claim a pending tool call for a worker
  */
 export async function claimToolCall(id: string, workerId: string): Promise<ToolCall | null> {
-  const store = await getStore()
-
-  // First check if the tool call exists and is pending
-  const existing = await getToolCall(id)
+  const existing = getToolCall(id)
   if (!existing || existing.status !== 'pending') {
     return null
   }
 
-  await commitWithSync(
-    store,
-    events.toolCallUpdated({
-      id,
-      worker_id: workerId,
-      status: 'running',
-      started_at: new Date().toISOString(),
-    })
-  )
-
-  return getToolCall(id)
+  return updateToolCall(id, {
+    workerId,
+    status: 'running',
+    startedAt: new Date(),
+  })
 }
 
 /**
  * Complete a tool call with success
  */
 export async function completeToolCall(id: string, result: unknown): Promise<ToolCall | null> {
-  const store = await getStore()
-
-  await commitWithSync(
-    store,
-    events.toolCallUpdated({
-      id,
-      status: 'completed',
-      result: JSON.stringify(result),
-      completed_at: new Date().toISOString(),
-    })
-  )
-
-  return getToolCall(id)
+  return updateToolCall(id, {
+    status: 'completed',
+    result,
+    completedAt: new Date(),
+  })
 }
 
 /**
  * Fail a tool call with error
  */
 export async function failToolCall(id: string, error: unknown): Promise<ToolCall | null> {
-  const store = await getStore()
-
-  await commitWithSync(
-    store,
-    events.toolCallUpdated({
-      id,
-      status: 'failed',
-      error: JSON.stringify(error),
-      completed_at: new Date().toISOString(),
-    })
-  )
-
-  return getToolCall(id)
+  return updateToolCall(id, {
+    status: 'failed',
+    error,
+    completedAt: new Date(),
+  })
 }
 
 /**
  * Cancel all pending tool calls for a thread
- * Used when a thread is cancelled to clean up any pending work
  */
 export async function cancelThreadToolCalls(threadId: string): Promise<number> {
-  const store = await getStore()
+  const db = getDb()
 
-  // Get all pending tool calls for this thread
-  const pendingCalls = await store.query(
-    tables.tool_calls.where({ thread_id: threadId, status: 'pending' })
-  )
+  const pendingCalls = db
+    .select()
+    .from(toolCalls)
+    .where(and(eq(toolCalls.thread_id, threadId), eq(toolCalls.status, 'pending')))
+    .all()
 
-  // Update each one to failed status
-  const now = new Date().toISOString()
-  const errorMessage = JSON.stringify({ message: 'Thread cancelled' })
+  const now = new Date()
+  const errorMessage = { message: 'Thread cancelled' }
 
   for (const call of pendingCalls) {
-    await commitWithSync(
-      store,
-      events.toolCallUpdated({
-        id: call.id,
-        status: 'failed',
-        error: errorMessage,
-        completed_at: now,
-      })
-    )
+    await updateToolCall(call.id, {
+      status: 'failed',
+      error: errorMessage,
+      completedAt: now,
+    })
   }
 
   return pendingCalls.length

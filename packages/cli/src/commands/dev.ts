@@ -17,11 +17,13 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer } from '@remy/hub'
-import { createStore, setStore } from '@remy/hub/db/client'
 import { createDrizzleDatabase } from '@remy/hub/db'
 import { runMigrations } from '@remy/hub/db/drizzle-migrate'
 import { setThreadsDatabase } from '@remy/hub/db/queries/threads'
 import { setMessagesDatabase } from '@remy/hub/db/queries/messages'
+import { setToolCallsDatabase } from '@remy/hub/db/queries/tool-calls'
+import { setApprovalsDatabase } from '@remy/hub/approval/queries'
+import { setWorkersDatabase } from '@remy/hub/registry/workers'
 import { startStreamServer, OutboxPublisher, type StreamServer } from '@remy/hub/streams'
 import { WorkerRuntime } from '@remy/worker'
 import { Command } from 'commander'
@@ -146,22 +148,24 @@ async function startDev(options: DevOptions): Promise<void> {
     setMessagesDatabase(drizzleDb)
     console.log('✅ Drizzle database initialized')
 
-    // 3. Start Outbox Publisher (publishes events from Drizzle to Durable Streams)
+    // 3. Set up remaining database dependencies
+    setToolCallsDatabase(drizzleDb)
+    setApprovalsDatabase(drizzleDb)
+    setWorkersDatabase(drizzleDb)
+    console.log('✅ All database modules initialized')
+
+    // 4. Start Outbox Publisher (publishes events from Drizzle to Durable Streams)
     console.log('📤 Starting outbox publisher...')
     const streamUrl = `http://localhost:${streamPort}/v1/stream/state:default`
     outboxPublisher = new OutboxPublisher(drizzleDb, streamUrl, { pollIntervalMs: 100 })
     await outboxPublisher.start()
     console.log('✅ Outbox publisher started')
 
-    // 4. Start Hub Server
+    // 5. Start Hub Server
     console.log('🏢 Starting hub server...')
 
-    // Create store (sync is now built into the hub server)
-    const store = await createStore(dataDir)
-    setStore(store) // Set as global instance for query functions
-
     hubServer = await createServer({
-      store,
+      db: drizzleDb,
       port,
       hostname: 'localhost',
       verbose,

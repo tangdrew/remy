@@ -9,7 +9,7 @@
 
 import { DurableStream } from '@durable-streams/client'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { isNull } from 'drizzle-orm'
+import { eq, isNull } from 'drizzle-orm'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -163,11 +163,7 @@ describe('OutboxPublisher', () => {
     expect(count).toBeGreaterThanOrEqual(1)
 
     // Verify published_at was set
-    const updated = db
-      .select()
-      .from(outbox)
-      .where(({ id }) => id === result.id)
-      .get()
+    const updated = db.select().from(outbox).where(eq(outbox.id, result.id)).get()
     expect(updated?.published_at).toBeTruthy()
     expect(typeof updated?.published_at).toBe('string')
   })
@@ -213,12 +209,13 @@ describe('OutboxPublisher', () => {
     const data = await response.json()
 
     // Verify events are in stream
-    expect(Array.isArray(data)).toBe(true)
-    expect(data.length).toBeGreaterThanOrEqual(2)
+    const streamEvents = data as Array<{ value?: { id?: string } }>
+    expect(Array.isArray(streamEvents)).toBe(true)
+    expect(streamEvents.length).toBeGreaterThanOrEqual(2)
 
     // Find our test events
-    const testEvents = data.filter(
-      (e: { value?: { id?: string } }) => e.value?.id === 'th-101' || e.value?.id === 'th-102'
+    const testEvents = streamEvents.filter(
+      (e) => e.value?.id === 'th-101' || e.value?.id === 'th-102'
     )
     expect(testEvents.length).toBe(2)
   })
@@ -336,10 +333,10 @@ describe('OutboxPublisher', () => {
     })
 
     const response = await handle.stream({ live: false })
-    const data = await response.json()
+    const data = (await response.json()) as Array<{ value?: { seq?: number } }>
 
     // Verify order is preserved
-    const seqs = data.map((e: { value?: { seq?: number } }) => e.value?.seq).filter(Boolean)
+    const seqs = data.map((e) => e.value?.seq).filter(Boolean)
     expect(seqs).toEqual([1, 2, 3, 4, 5])
   })
 })

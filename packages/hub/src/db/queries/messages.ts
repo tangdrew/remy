@@ -17,11 +17,11 @@ import { messages, outbox } from '../drizzle-schema'
  * Drizzle stores dates as ISO strings in SQLite text columns
  */
 interface MessageRow {
-  readonly id: string
-  readonly thread_id: string
-  readonly role: string
-  readonly content: string
-  readonly created_at: string
+  id: string
+  thread_id: string
+  role: string
+  content: string
+  created_at: string
 }
 
 /**
@@ -38,15 +38,14 @@ function rowToMessage(row: MessageRow): Message {
 }
 
 /**
- * NOTE: These functions use a temporary global db instance (set by setMessagesDatabase).
- * This allows gradual migration from LiveStore to Drizzle.
+ * NOTE: These functions use a global db instance (set by setMessagesDatabase).
+ * TODO: Update all callers to pass db instance explicitly.
  */
 
 let _globalDb: HubDatabase | null = null
 
 /**
- * Temporary function to set the database instance.
- * This allows gradual migration from LiveStore to Drizzle.
+ * Set the database instance.
  */
 export function setMessagesDatabase(db: HubDatabase): void {
   _globalDb = db
@@ -169,7 +168,7 @@ export async function deleteMessage(id: string): Promise<boolean> {
 
     // Create State Protocol event
     const event = stateSchema.messages.delete({
-      value: current,
+      oldValue: current,
     })
 
     // Insert outbox event
@@ -206,7 +205,7 @@ export async function deleteThreadMessages(threadId: string): Promise<number> {
     // Create State Protocol events for each message
     for (const msg of threadMessages) {
       const event = stateSchema.messages.delete({
-        value: msg,
+        oldValue: msg,
       })
 
       tx.insert(outbox)

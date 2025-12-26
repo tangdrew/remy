@@ -14,6 +14,12 @@ interface ThreadItemProps {
 
 export function ThreadItem({ thread, isSelected, onSelect }: ThreadItemProps) {
 	const formatDate = (date: Date) => {
+		// Guard against invalid dates
+		if (!date || !(date instanceof Date) || isNaN(date.getTime())) {
+			console.warn("[ThreadItem] Invalid date:", date);
+			return "Unknown";
+		}
+		
 		const now = new Date();
 		const diff = now.getTime() - date.getTime();
 		const days = Math.floor(diff / (1000 * 60 * 60 * 24));

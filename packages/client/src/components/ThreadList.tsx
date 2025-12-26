@@ -6,7 +6,7 @@
 
 import { TextAttributes } from '@opentui/core'
 import { useCallback, useEffect, useState } from 'react'
-import { useThreads } from '../hooks/useLiveStore'
+import { useThreads } from '../hooks/useDatabase'
 import { getState, type State, selectThread, subscribe } from '../store'
 
 // Module-level state for keyboard navigation
@@ -104,7 +104,7 @@ export function ThreadList({ onNewThread, onDeleteThread }: ThreadListProps = {}
 
   const { currentThreadId, focusedPanel } = state
 
-  // Get threads from LiveStore (reactive)
+  // Get threads from database (reactive)
   const threads = useThreads()
 
   const isFocused = focusedPanel === 'threads'

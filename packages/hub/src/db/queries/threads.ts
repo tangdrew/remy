@@ -17,13 +17,13 @@ import { outbox, threads } from '../drizzle-schema'
  * Drizzle stores dates as ISO strings in SQLite text columns
  */
 interface ThreadRow {
-  readonly id: string
-  readonly title: string | null
-  readonly status: string
-  readonly source_type: string
-  readonly source_id: string | null
-  readonly created_at: string
-  readonly updated_at: string
+  id: string
+  title: string | null
+  status: string
+  source_type: string
+  source_id: string | null
+  created_at: string
+  updated_at: string
 }
 
 /**
@@ -42,18 +42,14 @@ function rowToThread(row: ThreadRow): Thread {
 }
 
 /**
- * NOTE: These functions currently maintain the old LiveStore API for backward compatibility.
- * They need to be updated to accept a HubDatabase instance as the first parameter.
- * For now, they use a temporary global db instance (set by setThreadsDatabase).
- *
+ * NOTE: These functions use a global db instance (set by setThreadsDatabase).
  * TODO: Update all callers to pass db instance explicitly.
  */
 
 let _globalDb: HubDatabase | null = null
 
 /**
- * Temporary function to set the database instance.
- * This allows gradual migration from LiveStore to Drizzle.
+ * Set the database instance.
  */
 export function setThreadsDatabase(db: HubDatabase): void {
   _globalDb = db
@@ -212,7 +208,7 @@ export async function deleteThread(id: string): Promise<boolean> {
 
     // Create State Protocol event
     const event = stateSchema.threads.delete({
-      value: current,
+      oldValue: current,
     })
 
     // Insert outbox event

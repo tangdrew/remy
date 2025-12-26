@@ -11,7 +11,7 @@
 
 import type { Approval } from '@remy/core'
 import { generateId, ID_PREFIXES } from '@remy/core'
-import type { Store } from '../db/client'
+import type { HubDatabase } from '../db/drizzle-client'
 import type { StreamManager } from '../streams'
 
 /**
@@ -35,7 +35,7 @@ export class ApprovalManager {
   >()
 
   constructor(
-    _store: Store,
+    _db: HubDatabase,
     private streamManager: StreamManager,
     private defaultTimeoutMs = 5 * 60 * 1000 // 5 minutes
   ) {}

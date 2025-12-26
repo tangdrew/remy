@@ -5,7 +5,12 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./types": "./src/types/index.ts"
+    "./types": "./src/types/index.ts",
+    "./types/*": "./src/types/*.ts",
+    "./protocol": "./src/protocol/index.ts",
+    "./protocol/*": "./src/protocol/*.ts",
+    "./state/schema": "./src/state/schema.ts",
+    "./utils/id": "./src/utils/id.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",

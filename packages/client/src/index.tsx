@@ -41,7 +41,7 @@ import { ChatView, handleChatViewKey } from './components/ChatView'
 import { handleThreadListNavigation, ThreadList } from './components/ThreadList'
 import { WorkerStatus } from './components/WorkerStatus'
 import { useConnection } from './hooks/useConnection'
-import { useApprovals } from './hooks/useLiveStore'
+import { useApprovals } from './hooks/useDatabase'
 import type { State } from './store'
 import { clearError, getState, initializeStore, setFocusedPanel, subscribe } from './store'
 import { ThemeProvider } from './theme'
@@ -72,7 +72,7 @@ function App() {
 
   const { focusedPanel, connectionState, connectionError, error } = state
 
-  // Get pending approvals from LiveStore
+  // Get pending approvals from database
   const pendingApprovals = useApprovals({ status: 'pending' })
 
   /**
@@ -254,7 +254,7 @@ function App() {
             Authorization: `Bearer ${connectionOptions.clientSecret}`,
           },
         })
-        // LiveStore will automatically sync the deletion
+        // Database will automatically sync the deletion
       } catch (error) {
         console.error('Failed to delete thread:', error)
       }

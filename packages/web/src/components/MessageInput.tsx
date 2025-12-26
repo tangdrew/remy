@@ -1,6 +1,6 @@
 import { Send } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { sendCommand } from "../lib/hub-client";
+import { sendMessage } from "../lib/hub-client";
 import { cn } from "../lib/utils";
 
 interface MessageInputProps {
@@ -28,13 +28,8 @@ export function MessageInput({ threadId, className, onMessageSent }: MessageInpu
 
 		setIsSending(true);
 		try {
-			await sendCommand({
-				type: "send_message",
-				payload: {
-					threadId,
-					content: content.trim(),
-				},
-			});
+			// Use typed sendMessage helper from hub-client
+			await sendMessage(content.trim(), threadId);
 			setContent("");
 			// Notify parent that message was sent (for refetching)
 			onMessageSent?.();

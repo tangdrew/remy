@@ -53,8 +53,10 @@ interface SSEMessage {
 interface StreamSubscription {
   /** Entity type (worker or client) */
   type: 'worker' | 'client'
-  /** Unique subscription ID */
-  id: string
+  /** Entity ID (client or worker ID) */
+  entityId: string
+  /** Unique connection ID (for multiple connections per entity) */
+  connectionId: string
   /** SSE controller for sending messages */
   controller: ReadableStreamDefaultController
   /** Connection timestamp */
@@ -66,6 +68,9 @@ interface StreamSubscription {
   /** Keepalive interval ID */
   keepaliveInterval?: ReturnType<typeof setInterval>
 }
+
+/** Counter for generating unique connection IDs */
+let connectionCounter = 0
 
 /**
  * StreamManager - manages SSE streams for workers and clients
@@ -79,21 +84,23 @@ interface StreamSubscription {
  * - Client disconnect detection
  */
 export class StreamManager {
+  // Map of connectionId -> subscription (supports multiple connections per entity)
   private subscriptions = new Map<string, StreamSubscription>()
+  // Map of entityKey -> Set<connectionId> (for broadcast to all connections)
+  private entityConnections = new Map<string, Set<string>>()
   private messageQueues = new Map<string, Array<WorkerCommand | ClientEvent>>()
 
   /**
    * Subscribe to a stream (creates SSE connection)
+   * Supports multiple simultaneous connections per entity (client/worker).
    *
    * @param type - 'worker' or 'client'
    * @param entityId - Worker ID or Client ID
    * @returns ReadableStream for SSE response
    */
   subscribe(type: 'worker' | 'client', entityId: string): ReadableStream<Uint8Array> {
-    const subscriptionId = `${type}:${entityId}`
-
-    // Clean up any existing subscription
-    this.unsubscribe(type, entityId)
+    const entityKey = `${type}:${entityId}`
+    const connectionId = `${entityKey}:${++connectionCounter}`
 
     // Create SSE stream
     const stream = new ReadableStream<Uint8Array>({
@@ -101,7 +108,8 @@ export class StreamManager {
         // Store subscription
         const subscription: StreamSubscription = {
           type,
-          id: subscriptionId,
+          entityId,
+          connectionId,
           controller,
           connectedAt: new Date(),
           lastMessageAt: new Date(),
@@ -110,7 +118,7 @@ export class StreamManager {
 
         // Send periodic keepalive (every 30 seconds)
         subscription.keepaliveInterval = setInterval(() => {
-          const sub = this.subscriptions.get(subscriptionId)
+          const sub = this.subscriptions.get(connectionId)
           if (sub && !sub.closed) {
             this.sendSSE(sub, {
               event: 'ping',
@@ -121,7 +129,20 @@ export class StreamManager {
           }
         }, 30000)
 
-        this.subscriptions.set(subscriptionId, subscription)
+        // Register this connection
+        this.subscriptions.set(connectionId, subscription)
+
+        // Track connection for this entity
+        let connections = this.entityConnections.get(entityKey)
+        if (!connections) {
+          connections = new Set()
+          this.entityConnections.set(entityKey, connections)
+        }
+        connections.add(connectionId)
+
+        console.log(
+          `[StreamManager] New connection ${connectionId} (entity has ${connections.size} total)`
+        )
 
         // Send connection confirmation
         this.sendSSE(subscription, {
@@ -129,12 +150,13 @@ export class StreamManager {
           data: JSON.stringify({
             type,
             entityId,
+            connectionId,
             timestamp: new Date().toISOString(),
           }),
         })
 
         // Send any queued messages
-        const queue = this.messageQueues.get(subscriptionId)
+        const queue = this.messageQueues.get(entityKey)
         if (queue && queue.length > 0) {
           for (const message of queue) {
             this.sendSSE(subscription, {
@@ -142,12 +164,12 @@ export class StreamManager {
               data: JSON.stringify(message),
             })
           }
-          this.messageQueues.delete(subscriptionId)
+          this.messageQueues.delete(entityKey)
         }
       },
       cancel: () => {
-        // Clean up when client disconnects
-        this.unsubscribe(type, entityId)
+        // Clean up this specific connection when client disconnects
+        this.unsubscribeConnection(connectionId)
       },
     })
 
@@ -155,29 +177,29 @@ export class StreamManager {
   }
 
   /**
-   * Publish a message to an entity's stream
+   * Publish a message to all connections for an entity
    *
    * @param type - 'worker' or 'client'
    * @param entityId - Worker ID or Client ID
    * @param message - Message to send
-   * @returns true if delivered, false if queued
+   * @returns true if delivered to at least one connection, false if queued
    */
   publish(
     type: 'worker' | 'client',
     entityId: string,
     message: WorkerCommand | ClientEvent
   ): boolean {
-    const subscriptionId = `${type}:${entityId}`
-    const subscription = this.subscriptions.get(subscriptionId)
+    const entityKey = `${type}:${entityId}`
+    const connections = this.entityConnections.get(entityKey)
 
-    console.log(`[StreamManager] publish() called: ${type}:${entityId}, event: ${message.type}`)
+    console.log(`[StreamManager] publish() called: ${entityKey}, event: ${message.type}`)
 
-    if (!subscription) {
-      console.log(`[StreamManager] No subscription found for ${subscriptionId}, queueing message`)
+    if (!connections || connections.size === 0) {
+      console.log(`[StreamManager] No connections for ${entityKey}, queueing message`)
       // Queue message for when they connect
-      const queue = this.messageQueues.get(subscriptionId) ?? []
+      const queue = this.messageQueues.get(entityKey) ?? []
       queue.push(message)
-      this.messageQueues.set(subscriptionId, queue)
+      this.messageQueues.set(entityKey, queue)
 
       // Limit queue size to prevent memory issues
       if (queue.length > 100) {
@@ -187,35 +209,29 @@ export class StreamManager {
       return false
     }
 
-    // Send message via SSE
-    if (subscription.closed) {
-      console.log(`[StreamManager] Subscription ${subscriptionId} is closed, queueing message`)
-      // Connection was closed, queue instead
-      const queue = this.messageQueues.get(subscriptionId) ?? []
-      queue.push(message)
-      this.messageQueues.set(subscriptionId, queue)
-      return false
+    // Send to all connections for this entity
+    let delivered = false
+    for (const connectionId of connections) {
+      const subscription = this.subscriptions.get(connectionId)
+      if (subscription && !subscription.closed) {
+        console.log(`[StreamManager] Sending SSE event: ${message.type} to ${connectionId}`)
+        this.sendSSE(subscription, {
+          event: message.type,
+          data: JSON.stringify(message),
+        })
+        subscription.lastMessageAt = new Date()
+        delivered = true
+      }
     }
 
-    console.log(`[StreamManager] Sending SSE event: ${message.type} to ${subscriptionId}`)
-    this.sendSSE(subscription, {
-      event: message.type,
-      data: JSON.stringify(message),
-    })
-
-    subscription.lastMessageAt = new Date()
-    return true
+    return delivered
   }
 
   /**
-   * Unsubscribe from a stream (cleanup on disconnect)
-   *
-   * @param type - 'worker' or 'client'
-   * @param entityId - Worker ID or Client ID
+   * Unsubscribe a specific connection
    */
-  unsubscribe(type: 'worker' | 'client', entityId: string): void {
-    const subscriptionId = `${type}:${entityId}`
-    const subscription = this.subscriptions.get(subscriptionId)
+  private unsubscribeConnection(connectionId: string): void {
+    const subscription = this.subscriptions.get(connectionId)
 
     if (subscription) {
       // Mark as closed first to prevent any further writes
@@ -231,7 +247,37 @@ export class StreamManager {
       } catch {
         // Controller might already be closed
       }
-      this.subscriptions.delete(subscriptionId)
+
+      this.subscriptions.delete(connectionId)
+
+      // Remove from entity connections
+      const entityKey = `${subscription.type}:${subscription.entityId}`
+      const connections = this.entityConnections.get(entityKey)
+      if (connections) {
+        connections.delete(connectionId)
+        if (connections.size === 0) {
+          this.entityConnections.delete(entityKey)
+        }
+      }
+
+      console.log(`[StreamManager] Connection ${connectionId} closed`)
+    }
+  }
+
+  /**
+   * Unsubscribe all connections for an entity (cleanup)
+   *
+   * @param type - 'worker' or 'client'
+   * @param entityId - Worker ID or Client ID
+   */
+  unsubscribe(type: 'worker' | 'client', entityId: string): void {
+    const entityKey = `${type}:${entityId}`
+    const connections = this.entityConnections.get(entityKey)
+
+    if (connections) {
+      for (const connectionId of connections) {
+        this.unsubscribeConnection(connectionId)
+      }
     }
   }
 
@@ -243,28 +289,46 @@ export class StreamManager {
   }
 
   /**
-   * Get list of connected entities
+   * Get list of connected entities (deduplicated)
    */
   getConnectedEntities(): Array<{
     type: 'worker' | 'client'
     id: string
     connectedAt: Date
   }> {
-    return Array.from(this.subscriptions.values()).map((sub) => {
-      const [type, id] = sub.id.split(':') as ['worker' | 'client', string]
-      return { type, id, connectedAt: sub.connectedAt }
-    })
+    const entities: Array<{ type: 'worker' | 'client'; id: string; connectedAt: Date }> = []
+
+    for (const [entityKey, connections] of this.entityConnections) {
+      // Get the earliest connection time for this entity
+      let earliestConnection: Date | null = null
+      for (const connectionId of connections) {
+        const sub = this.subscriptions.get(connectionId)
+        if (sub && (!earliestConnection || sub.connectedAt < earliestConnection)) {
+          earliestConnection = sub.connectedAt
+        }
+      }
+
+      if (earliestConnection) {
+        const [type, id] = entityKey.split(':') as ['worker' | 'client', string]
+        entities.push({ type, id, connectedAt: earliestConnection })
+      }
+    }
+
+    return entities
   }
 
   /**
-   * Check if an entity is connected
+   * Check if an entity has any active connections
    */
   isConnected(type: 'worker' | 'client', entityId: string): boolean {
-    return this.subscriptions.has(`${type}:${entityId}`)
+    const entityKey = `${type}:${entityId}`
+    const connections = this.entityConnections.get(entityKey)
+    return connections !== undefined && connections.size > 0
   }
 
   /**
    * Stream LLM response chunks to clients as they arrive
+   * Broadcasts to all connections for the client.
    *
    * @param clientId - Client ID to stream to
    * @param threadId - Thread ID for context
@@ -279,63 +343,66 @@ export class StreamManager {
       delta?: { type: string; text?: string }
     }>
   ): Promise<void> {
-    const subscriptionId = `client:${clientId}`
-    const subscription = this.subscriptions.get(subscriptionId)
+    const entityKey = `client:${clientId}`
 
-    if (!subscription || subscription.closed) {
+    if (!this.isConnected('client', clientId)) {
       // Client not connected, skip streaming
       return
     }
 
+    // Helper to broadcast to all connections
+    const broadcast = (event: string, data: object) => {
+      const connections = this.entityConnections.get(entityKey)
+      if (!connections) return
+
+      for (const connectionId of connections) {
+        const subscription = this.subscriptions.get(connectionId)
+        if (subscription && !subscription.closed) {
+          this.sendSSE(subscription, {
+            event,
+            data: JSON.stringify(data),
+          })
+        }
+      }
+    }
+
     // Send streaming start event
-    this.sendSSE(subscription, {
-      event: 'assistant.streaming.start',
-      data: JSON.stringify({
-        type: 'assistant.streaming.start',
-        threadId,
-      }),
+    broadcast('assistant.streaming.start', {
+      type: 'assistant.streaming.start',
+      threadId,
     })
 
     try {
       // Stream deltas
       for await (const chunk of streamIterator) {
-        if (subscription.closed) {
+        if (!this.isConnected('client', clientId)) {
           // Client disconnected during streaming
           break
         }
 
         if (chunk.type === 'content_block_delta' && chunk.delta?.type === 'text_delta') {
-          this.sendSSE(subscription, {
-            event: 'assistant.streaming.delta',
-            data: JSON.stringify({
-              type: 'assistant.streaming.delta',
-              threadId,
-              delta: chunk.delta.text || '',
-            }),
+          broadcast('assistant.streaming.delta', {
+            type: 'assistant.streaming.delta',
+            threadId,
+            delta: chunk.delta.text || '',
           })
         }
       }
 
       // Send streaming end event
-      if (!subscription.closed) {
-        this.sendSSE(subscription, {
-          event: 'assistant.streaming.end',
-          data: JSON.stringify({
-            type: 'assistant.streaming.end',
-            threadId,
-          }),
+      if (this.isConnected('client', clientId)) {
+        broadcast('assistant.streaming.end', {
+          type: 'assistant.streaming.end',
+          threadId,
         })
       }
     } catch (error) {
       // Handle streaming errors
-      if (!subscription.closed) {
-        this.sendSSE(subscription, {
-          event: 'assistant.streaming.end',
-          data: JSON.stringify({
-            type: 'assistant.streaming.end',
-            threadId,
-            error: error instanceof Error ? error.message : 'Streaming error',
-          }),
+      if (this.isConnected('client', clientId)) {
+        broadcast('assistant.streaming.end', {
+          type: 'assistant.streaming.end',
+          threadId,
+          error: error instanceof Error ? error.message : 'Streaming error',
         })
       }
       throw error
@@ -344,6 +411,7 @@ export class StreamManager {
 
   /**
    * Stream tool progress updates to clients
+   * Broadcasts to all connections for the client.
    *
    * @param clientId - Client ID to stream to
    * @param callId - Tool call ID
@@ -351,22 +419,16 @@ export class StreamManager {
    * @param message - Optional progress message
    */
   streamToolProgress(clientId: string, callId: string, progress: number, message?: string): void {
-    const subscriptionId = `client:${clientId}`
-    const subscription = this.subscriptions.get(subscriptionId)
-
-    if (!subscription || subscription.closed) {
+    if (!this.isConnected('client', clientId)) {
       // Client not connected, skip
       return
     }
 
-    this.sendSSE(subscription, {
-      event: 'tool.progress',
-      data: JSON.stringify({
-        type: 'tool.progress',
-        callId,
-        progress: Math.min(100, Math.max(0, progress)), // Clamp 0-100
-        message,
-      }),
+    this.publish('client', clientId, {
+      type: 'tool.progress',
+      callId,
+      progress: Math.min(100, Math.max(0, progress)), // Clamp 0-100
+      message,
     })
   }
 
