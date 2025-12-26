@@ -7,9 +7,7 @@
     ".": "./src/index.ts",
     "./db": "./src/db/index.ts",
     "./db/client": "./src/db/client.ts",
-    "./db/schema": "./src/db/schema.ts",
-    "./sync-client": "./src/sync-client.ts",
-    "./sync-server": "./src/sync-server.ts"
+    "./db/schema": "./src/db/schema.ts"
   },
   "devDependencies": {
     "@types/better-sqlite3": "7.6.13",
