@@ -1,14 +1,12 @@
 /**
  * useMessages Hook
  *
- * Reactive hook for querying messages from LiveStore.
+ * Re-exports from the new store implementation with camelCase transformation
+ * for backward compatibility.
  */
 
-import { queryDb } from "@livestore/livestore";
-import { useStore } from "@livestore/react";
-import { useMemo } from "react";
-
-import { tables } from "../store/schema";
+import type { MessageState } from "@remy/core/state/schema";
+import { useMessages as useMessagesRaw } from "../store";
 
 /**
  * Message type (camelCase for TypeScript)
@@ -24,7 +22,7 @@ export interface Message {
 /**
  * Transform database row to Message type
  */
-function rowToMessage(row: typeof tables.messages.Type): Message {
+function messageStateToMessage(row: MessageState): Message {
 	return {
 		id: row.id,
 		threadId: row.thread_id,
@@ -36,26 +34,8 @@ function rowToMessage(row: typeof tables.messages.Type): Message {
 
 /**
  * Hook to query messages for a thread
- *
- * @example
- * ```tsx
- * // Get all messages for a thread
- * const messages = useMessages('thread-123')
- * ```
  */
 export function useMessages(threadId: string): Message[] {
-	const { store } = useStore();
-
-	// Create a memoized query definition
-	const queryDef = useMemo(() => {
-		return queryDb(
-			tables.messages
-				.where({ thread_id: threadId })
-				.orderBy("created_at", "asc"),
-			{ label: `useMessages:${threadId}` },
-		);
-	}, [threadId]);
-
-	const rows = store.useQuery(queryDef);
-	return useMemo(() => rows.map(rowToMessage), [rows]);
+	const messages = useMessagesRaw(threadId);
+	return messages.map(messageStateToMessage);
 }

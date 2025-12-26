@@ -1,14 +1,15 @@
 /**
  * useWorkers Hook
  *
- * Reactive hook for querying workers from LiveStore.
+ * Re-exports from the new store implementation with camelCase transformation
+ * for backward compatibility.
  */
 
-import { queryDb } from "@livestore/livestore";
-import { useStore } from "@livestore/react";
-import { useMemo } from "react";
-
-import { tables } from "../store/schema";
+import type { WorkerState } from "@remy/core/state/schema";
+import {
+	useWorkers as useWorkersRaw,
+	useOnlineWorkers as useOnlineWorkersRaw,
+} from "../store";
 
 /**
  * Worker type (camelCase for TypeScript)
@@ -24,7 +25,7 @@ export interface Worker {
 /**
  * Transform database row to Worker type
  */
-function rowToWorker(row: typeof tables.workers.Type): Worker {
+function workerStateToWorker(row: WorkerState): Worker {
 	return {
 		id: row.id,
 		name: row.name,
@@ -35,34 +36,17 @@ function rowToWorker(row: typeof tables.workers.Type): Worker {
 }
 
 /**
- * Hook to query workers
- *
- * @example
- * ```tsx
- * // Get all workers
- * const workers = useWorkers()
- *
- * // Get online workers
- * const onlineWorkers = useWorkers({ status: 'online' })
- *
- * // Get specific worker
- * const worker = useWorkers({ id: 'worker-123' })
- * ```
+ * Hook to query all workers
  */
-export function useWorkers(where?: { id?: string; status?: string }): Worker[] {
-	const { store } = useStore();
+export function useWorkers(): Worker[] {
+	const workers = useWorkersRaw();
+	return workers.map(workerStateToWorker);
+}
 
-	// Extract filter values for stable dependencies
-	const whereId = where?.id;
-	const whereStatus = where?.status;
-
-	const queryDef = useMemo(() => {
-		const filter =
-			whereId || whereStatus ? { id: whereId, status: whereStatus } : undefined;
-		const tableQuery = filter ? tables.workers.where(filter) : tables.workers;
-		return queryDb(tableQuery, { label: `useWorkers:${whereStatus || "all"}` });
-	}, [whereId, whereStatus]);
-
-	const rows = store.useQuery(queryDef);
-	return useMemo(() => rows.map(rowToWorker), [rows]);
+/**
+ * Hook to query online workers
+ */
+export function useOnlineWorkers(): Worker[] {
+	const workers = useOnlineWorkersRaw();
+	return workers.map(workerStateToWorker);
 }
