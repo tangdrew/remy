@@ -88,11 +88,16 @@ export function StoreProvider({
 
 	useEffect(() => {
 		let cancelled = false;
+		let dbInstance: AppDB | null = null;
 
 		createAppDB(streamUrl)
 			.then((newDb) => {
 				if (!cancelled) {
+					dbInstance = newDb;
 					setDB(newDb);
+				} else {
+					// If cancelled before we could set state, close the db
+					newDb.close();
 				}
 			})
 			.catch((err) => {
@@ -103,11 +108,11 @@ export function StoreProvider({
 
 		return () => {
 			cancelled = true;
-			if (db) {
-				db.close();
+			if (dbInstance) {
+				dbInstance.close();
 			}
 		};
-	}, [streamUrl, db]);
+	}, [streamUrl]);
 
 	if (error) {
 		return (
