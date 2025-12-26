@@ -26,7 +26,10 @@ export async function fetchThreads(): Promise<Thread[]> {
 		throw new Error(`Failed to fetch threads: ${response.statusText}`);
 	}
 
-	const data = (await response.json()) as Array<{
+	const json = await response.json();
+	
+	// Handle both { data: [...] } and [...] response formats
+	const data = (Array.isArray(json) ? json : json.data ?? []) as Array<{
 		id: string;
 		title: string | null;
 		status: string;
@@ -37,7 +40,7 @@ export async function fetchThreads(): Promise<Thread[]> {
 	}>;
 
 	// Convert date strings to Date objects
-	return data.map((thread) => ({
+	return data.map((thread: (typeof data)[0]) => ({
 		...thread,
 		createdAt: new Date(thread.createdAt),
 		updatedAt: new Date(thread.updatedAt),
@@ -62,7 +65,10 @@ export async function fetchMessages(threadId: string): Promise<Message[]> {
 		throw new Error(`Failed to fetch messages: ${response.statusText}`);
 	}
 
-	const data = (await response.json()) as Array<{
+	const json = await response.json();
+	
+	// Handle both { data: [...] } and [...] response formats
+	const data = (Array.isArray(json) ? json : json.data ?? []) as Array<{
 		id: string;
 		threadId: string;
 		role: string;
@@ -71,7 +77,7 @@ export async function fetchMessages(threadId: string): Promise<Message[]> {
 	}>;
 
 	// Convert date strings to Date objects
-	return data.map((message) => ({
+	return data.map((message: (typeof data)[0]) => ({
 		...message,
 		createdAt: new Date(message.createdAt),
 	})) as Message[];
