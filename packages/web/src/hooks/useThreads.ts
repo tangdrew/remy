@@ -1,14 +1,12 @@
 /**
  * useThreads Hook
  *
- * Reactive hook for querying threads from LiveStore.
+ * Re-exports from the new store implementation with camelCase transformation
+ * for backward compatibility.
  */
 
-import { queryDb } from "@livestore/livestore";
-import { useStore } from "@livestore/react";
-import { useMemo } from "react";
-
-import { tables } from "../store/schema";
+import type { ThreadState } from "@remy/core/state/schema";
+import { useThreads as useThreadsRaw, useThread as useThreadRaw } from "../store";
 
 /**
  * Thread type (camelCase for TypeScript)
@@ -26,7 +24,7 @@ export interface Thread {
 /**
  * Transform database row to Thread type
  */
-function rowToThread(row: typeof tables.threads.Type): Thread {
+function threadStateToThread(row: ThreadState): Thread {
 	return {
 		id: row.id,
 		title: row.title,
@@ -39,37 +37,17 @@ function rowToThread(row: typeof tables.threads.Type): Thread {
 }
 
 /**
- * Hook to query threads
- *
- * @example
- * ```tsx
- * // Get all threads
- * const threads = useThreads()
- *
- * // Get active threads
- * const activeThreads = useThreads({ status: 'active' })
- *
- * // Get specific thread
- * const thread = useThreads({ id: 'thread-123' })
- * ```
+ * Get all threads, sorted by updated_at descending
  */
-export function useThreads(where?: { id?: string; status?: string }): Thread[] {
-	const { store } = useStore();
+export function useThreads(): Thread[] {
+	const threads = useThreadsRaw();
+	return threads.map(threadStateToThread);
+}
 
-	// Extract filter values for stable dependencies
-	const whereId = where?.id;
-	const whereStatus = where?.status;
-
-	// Create a memoized query definition to avoid recreating it on every render
-	const queryDef = useMemo(() => {
-		const filter =
-			whereId || whereStatus ? { id: whereId, status: whereStatus } : undefined;
-		const tableQuery = filter
-			? tables.threads.where(filter).orderBy("updated_at", "desc")
-			: tables.threads.orderBy("updated_at", "desc");
-		return queryDb(tableQuery, { label: `useThreads:${whereStatus || "all"}` });
-	}, [whereId, whereStatus]);
-
-	const rows = store.useQuery(queryDef);
-	return useMemo(() => rows.map(rowToThread), [rows]);
+/**
+ * Get a single thread by ID
+ */
+export function useThread(threadId: string): Thread | null {
+	const thread = useThreadRaw(threadId);
+	return thread ? threadStateToThread(thread) : null;
 }
