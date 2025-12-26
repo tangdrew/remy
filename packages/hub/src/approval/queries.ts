@@ -1,154 +1,159 @@
 /**
  * Database queries for approvals
+ *
+ * Uses Drizzle ORM with outbox pattern for reliable event publication.
  */
 
 import type { Approval, ApprovalStatus, CreateApprovalInput, UpdateApprovalInput } from '@remy/core'
 import { generateApprovalId } from '@remy/core'
-import { commitWithSync, events, getStore, tables } from '../db/client'
+import { stateSchema } from '@remy/core/state/schema'
+import { asc, desc, eq } from 'drizzle-orm'
+import type { HubDatabase } from '../db/drizzle-client'
+import { approvals, outbox } from '../db/drizzle-schema'
+
+/**
+ * Database row type (snake_case)
+ */
+interface ApprovalRow {
+  id: string
+  thread_id: string
+  call_id: string
+  tool: string
+  arguments: string
+  summary: string | null
+  status: string
+  decided_by: string | null
+  decided_at: string | null
+  expires_at: string | null
+  created_at: string
+}
+
+/**
+ * Helper to convert database row to Approval type
+ */
+function rowToApproval(row: ApprovalRow): Approval {
+  return {
+    id: row.id,
+    threadId: row.thread_id,
+    callId: row.call_id,
+    tool: row.tool,
+    arguments: row.arguments,
+    summary: row.summary,
+    status: row.status as ApprovalStatus,
+    decidedBy: row.decided_by,
+    decidedAt: row.decided_at ? new Date(row.decided_at) : null,
+    expiresAt: row.expires_at ? new Date(row.expires_at) : null,
+    createdAt: new Date(row.created_at),
+  }
+}
+
+/**
+ * Global database instance for backward compatibility
+ */
+let _globalDb: HubDatabase | null = null
+
+/**
+ * Set the database instance
+ */
+export function setApprovalsDatabase(db: HubDatabase): void {
+  _globalDb = db
+}
+
+function getDb(): HubDatabase {
+  if (!_globalDb) {
+    throw new Error('Approvals database not initialized. Call setApprovalsDatabase() first.')
+  }
+  return _globalDb
+}
 
 /**
  * Create a new approval
  */
 export async function createApproval(input: CreateApprovalInput): Promise<Approval> {
-  const store = await getStore()
+  const db = getDb()
   const id = input.id || generateApprovalId()
   const now = new Date().toISOString()
 
-  await commitWithSync(
-    store,
-    events.approvalCreated({
-      id,
-      thread_id: input.threadId,
-      call_id: input.callId,
-      tool: input.tool,
-      arguments: JSON.stringify(input.arguments),
-      summary: input.summary || undefined,
-      status: 'pending',
-      decided_by: undefined,
-      decided_at: undefined,
-      expires_at: input.expiresAt ? input.expiresAt.toISOString() : undefined,
-      created_at: now,
+  const approvalData = {
+    id,
+    thread_id: input.threadId,
+    call_id: input.callId,
+    tool: input.tool,
+    arguments: JSON.stringify(input.arguments),
+    summary: input.summary || null,
+    status: 'pending' as const,
+    decided_by: null,
+    decided_at: null,
+    expires_at: input.expiresAt ? input.expiresAt.toISOString() : null,
+    created_at: now,
+  }
+
+  const result = db.transaction((tx) => {
+    tx.insert(approvals).values(approvalData).run()
+
+    const event = stateSchema.approvals.insert({
+      value: approvalData,
     })
-  )
 
-  // Query back the created approval
-  const result = await store.query(tables.approvals.where({ id }).first())
+    tx.insert(outbox)
+      .values({
+        stream_name: 'state:default',
+        event_json: JSON.stringify(event),
+      })
+      .run()
 
-  if (!result) {
-    throw new Error('Failed to create approval')
-  }
+    return approvalData
+  })
 
-  return {
-    id: result.id,
-    threadId: result.thread_id,
-    callId: result.call_id,
-    tool: result.tool,
-    arguments: result.arguments,
-    summary: result.summary,
-    status: result.status as ApprovalStatus,
-    decidedBy: result.decided_by,
-    decidedAt: result.decided_at ? new Date(result.decided_at) : null,
-    expiresAt: result.expires_at ? new Date(result.expires_at) : null,
-    createdAt: new Date(result.created_at),
-  }
+  return rowToApproval(result)
 }
 
 /**
  * Get an approval by ID
  */
-export async function getApproval(id: string): Promise<Approval | null> {
-  const store = await getStore()
-  const result = await store.query(tables.approvals.where({ id }).first())
-
-  if (!result) {
-    return null
-  }
-
-  return {
-    id: result.id,
-    threadId: result.thread_id,
-    callId: result.call_id,
-    tool: result.tool,
-    arguments: result.arguments,
-    summary: result.summary,
-    status: result.status as ApprovalStatus,
-    decidedBy: result.decided_by,
-    decidedAt: result.decided_at ? new Date(result.decided_at) : null,
-    expiresAt: result.expires_at ? new Date(result.expires_at) : null,
-    createdAt: new Date(result.created_at),
-  }
+export function getApproval(id: string): Approval | null {
+  const db = getDb()
+  const row = db.select().from(approvals).where(eq(approvals.id, id)).get()
+  return row ? rowToApproval(row) : null
 }
 
 /**
  * Get approval by call ID
  */
-export async function getApprovalByCallId(callId: string): Promise<Approval | null> {
-  const store = await getStore()
-  const result = await store.query(tables.approvals.where({ call_id: callId }).first())
-
-  if (!result) {
-    return null
-  }
-
-  return {
-    id: result.id,
-    threadId: result.thread_id,
-    callId: result.call_id,
-    tool: result.tool,
-    arguments: result.arguments,
-    summary: result.summary,
-    status: result.status as ApprovalStatus,
-    decidedBy: result.decided_by,
-    decidedAt: result.decided_at ? new Date(result.decided_at) : null,
-    expiresAt: result.expires_at ? new Date(result.expires_at) : null,
-    createdAt: new Date(result.created_at),
-  }
+export function getApprovalByCallId(callId: string): Approval | null {
+  const db = getDb()
+  const row = db.select().from(approvals).where(eq(approvals.call_id, callId)).get()
+  return row ? rowToApproval(row) : null
 }
 
 /**
  * List approvals for a thread
  */
-export async function listApprovals(threadId: string): Promise<Approval[]> {
-  const store = await getStore()
-  const results = await store.query(
-    tables.approvals.where({ thread_id: threadId }).orderBy('created_at', 'desc')
-  )
+export function listApprovals(threadId: string): Approval[] {
+  const db = getDb()
+  const rows = db
+    .select()
+    .from(approvals)
+    .where(eq(approvals.thread_id, threadId))
+    .orderBy(desc(approvals.created_at))
+    .all()
 
-  return results.map((result) => ({
-    id: result.id,
-    threadId: result.thread_id,
-    callId: result.call_id,
-    tool: result.tool,
-    arguments: result.arguments,
-    summary: result.summary,
-    status: result.status as ApprovalStatus,
-    decidedBy: result.decided_by,
-    decidedAt: result.decided_at ? new Date(result.decided_at) : null,
-    expiresAt: result.expires_at ? new Date(result.expires_at) : null,
-    createdAt: new Date(result.created_at),
-  }))
+  return rows.map(rowToApproval)
 }
 
 /**
  * List approvals by status
  */
-export async function listApprovalsByStatus(status: ApprovalStatus): Promise<Approval[]> {
-  const store = await getStore()
-  const results = await store.query(tables.approvals.where({ status }).orderBy('created_at', 'asc'))
+export function listApprovalsByStatus(status: ApprovalStatus): Approval[] {
+  const db = getDb()
+  const rows = db
+    .select()
+    .from(approvals)
+    .where(eq(approvals.status, status))
+    .orderBy(asc(approvals.created_at))
+    .all()
 
-  return results.map((result) => ({
-    id: result.id,
-    threadId: result.thread_id,
-    callId: result.call_id,
-    tool: result.tool,
-    arguments: result.arguments,
-    summary: result.summary,
-    status: result.status as ApprovalStatus,
-    decidedBy: result.decided_by,
-    decidedAt: result.decided_at ? new Date(result.decided_at) : null,
-    expiresAt: result.expires_at ? new Date(result.expires_at) : null,
-    createdAt: new Date(result.created_at),
-  }))
+  return rows.map(rowToApproval)
 }
 
 /**
@@ -158,99 +163,117 @@ export async function updateApproval(
   id: string,
   input: UpdateApprovalInput
 ): Promise<Approval | null> {
-  const store = await getStore()
+  const db = getDb()
 
-  // Build the update event payload
-  const updates: {
-    id: string
-    status?: string
-    decided_by?: string
-    decided_at?: string
-  } = { id }
-
-  if (input.status !== undefined) {
-    updates.status = input.status
-  }
-
-  if (input.decidedBy !== undefined) {
-    updates.decided_by = input.decidedBy
-  }
-
-  if (input.decidedAt !== undefined) {
-    updates.decided_at = input.decidedAt.toISOString()
-  }
-
-  // If no updates provided, just return the existing approval
-  if (Object.keys(updates).length === 1) {
+  if (Object.keys(input).length === 0) {
     return getApproval(id)
   }
 
-  await commitWithSync(store, events.approvalUpdated(updates))
+  const result = db.transaction((tx) => {
+    const current = tx.select().from(approvals).where(eq(approvals.id, id)).get()
+    if (!current) {
+      return null
+    }
 
-  // Query back the updated approval
-  return getApproval(id)
+    const updates: Partial<ApprovalRow> = {}
+
+    if (input.status !== undefined) {
+      updates.status = input.status
+    }
+    if (input.decidedBy !== undefined) {
+      updates.decided_by = input.decidedBy
+    }
+    if (input.decidedAt !== undefined) {
+      updates.decided_at = input.decidedAt.toISOString()
+    }
+
+    tx.update(approvals).set(updates).where(eq(approvals.id, id)).run()
+
+    const updated = tx.select().from(approvals).where(eq(approvals.id, id)).get()
+    if (!updated) {
+      throw new Error('Failed to retrieve updated approval')
+    }
+
+    const event = stateSchema.approvals.update({
+      value: updated,
+      oldValue: current,
+    })
+
+    tx.insert(outbox)
+      .values({
+        stream_name: 'state:default',
+        event_json: JSON.stringify(event),
+      })
+      .run()
+
+    return updated
+  })
+
+  return result ? rowToApproval(result) : null
 }
 
 /**
  * Delete an approval
  */
 export async function deleteApproval(id: string): Promise<boolean> {
-  const store = await getStore()
+  const db = getDb()
 
-  // Check if approval exists first
-  const existing = await store.query(tables.approvals.where({ id }).first())
-  if (!existing) {
-    return false
-  }
+  const result = db.transaction((tx) => {
+    const current = tx.select().from(approvals).where(eq(approvals.id, id)).get()
+    if (!current) {
+      return false
+    }
 
-  await commitWithSync(store, events.approvalDeleted({ id }))
+    tx.delete(approvals).where(eq(approvals.id, id)).run()
 
-  return true
+    const event = stateSchema.approvals.delete({
+      oldValue: current,
+    })
+
+    tx.insert(outbox)
+      .values({
+        stream_name: 'state:default',
+        event_json: JSON.stringify(event),
+      })
+      .run()
+
+    return true
+  })
+
+  return result
 }
 
 /**
  * Get pending approvals (oldest first)
  */
-export async function getPendingApprovals(limit?: number): Promise<Approval[]> {
-  const store = await getStore()
+export function getPendingApprovals(limitCount?: number): Approval[] {
+  const db = getDb()
 
-  const results =
-    limit !== undefined
-      ? await store.query(
-          tables.approvals.where({ status: 'pending' }).orderBy('created_at', 'asc').limit(limit)
-        )
-      : await store.query(
-          tables.approvals.where({ status: 'pending' }).orderBy('created_at', 'asc')
-        )
+  const baseQuery = db
+    .select()
+    .from(approvals)
+    .where(eq(approvals.status, 'pending'))
+    .orderBy(asc(approvals.created_at))
 
-  return results.map((result) => ({
-    id: result.id,
-    threadId: result.thread_id,
-    callId: result.call_id,
-    tool: result.tool,
-    arguments: result.arguments,
-    summary: result.summary,
-    status: result.status as ApprovalStatus,
-    decidedBy: result.decided_by,
-    decidedAt: result.decided_at ? new Date(result.decided_at) : null,
-    expiresAt: result.expires_at ? new Date(result.expires_at) : null,
-    createdAt: new Date(result.created_at),
-  }))
+  const rows = limitCount !== undefined ? baseQuery.limit(limitCount).all() : baseQuery.all()
+
+  return rows.map(rowToApproval)
 }
 
 /**
  * Get expired pending approvals
  */
-export async function getExpiredApprovals(): Promise<Approval[]> {
-  const store = await getStore()
+export function getExpiredApprovals(): Approval[] {
+  const db = getDb()
   const now = new Date()
+  const nowIso = now.toISOString()
 
   // Query all pending approvals, then filter in JS for those that are expired
-  const results = await store.query(tables.approvals.where({ status: 'pending' }))
+  const rows = db.select().from(approvals).where(eq(approvals.status, 'pending')).all()
 
-  const expired = results.filter((result) => {
-    if (!result.expires_at) return false
-    return new Date(result.expires_at) < now
+  const expired = rows.filter((row) => {
+    if (!row.expires_at) return false
+    return row.expires_at < nowIso
   })
 
   // Sort by expires_at ascending
@@ -260,39 +283,17 @@ export async function getExpiredApprovals(): Promise<Approval[]> {
     return aTime - bTime
   })
 
-  return expired.map((result) => ({
-    id: result.id,
-    threadId: result.thread_id,
-    callId: result.call_id,
-    tool: result.tool,
-    arguments: result.arguments,
-    summary: result.summary,
-    status: result.status as ApprovalStatus,
-    decidedBy: result.decided_by,
-    decidedAt: result.decided_at ? new Date(result.decided_at) : null,
-    expiresAt: result.expires_at ? new Date(result.expires_at) : null,
-    createdAt: new Date(result.created_at),
-  }))
+  return expired.map(rowToApproval)
 }
 
 /**
  * Mark expired approvals
  */
 export async function markExpiredApprovals(): Promise<number> {
-  const store = await getStore()
+  const expired = getExpiredApprovals()
 
-  // Get all expired approvals
-  const expired = await getExpiredApprovals()
-
-  // Update each one to expired status
   for (const approval of expired) {
-    await commitWithSync(
-      store,
-      events.approvalUpdated({
-        id: approval.id,
-        status: 'expired',
-      })
-    )
+    await updateApproval(approval.id, { status: 'expired' })
   }
 
   return expired.length

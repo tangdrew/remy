@@ -14,14 +14,19 @@
  */
 
 import type { ClientCommand, WorkerEvent } from '@remy/core/protocol'
+import { stateSchema, type ToolCallState, type WorkerState } from '@remy/core/state/schema'
+import { eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { createHubAgent, runAgentConversation } from './agent'
 import { createModel, getDefaultModelConfig, type ModelConfig } from './agent/model-factory'
 import { createWorkerTools } from './agent/worker-tools'
 import { ApprovalManager } from './approval/manager'
-import type { Store } from './db/client'
-import { events, tables } from './db/client'
+import type { HubDatabase } from './db/drizzle-client'
+import { outbox, toolCalls, workers } from './db/drizzle-schema'
+
+/** Stream name for state events */
+const STATE_STREAM = 'state:default'
 import {
   cancelThreadToolCalls,
   createMessage,
@@ -36,8 +41,8 @@ import { getClientsForThread, subscribeToThread, unsubscribeFromThread } from '.
 import { StreamManager } from './streams'
 
 export interface ServerOptions {
-  /** Store instance */
-  store: Store
+  /** Database instance */
+  db: HubDatabase
   /** Port to listen on (default: 3000) */
   port?: number
   /** Hostname to bind to (default: 'localhost') */
@@ -70,7 +75,7 @@ export interface Server {
  */
 export async function createServer(options: ServerOptions): Promise<Server> {
   const {
-    store,
+    db,
     port = 3000,
     hostname = 'localhost',
     verbose = false,
@@ -78,7 +83,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   } = options
 
   const streams = new StreamManager()
-  const approvalManager = new ApprovalManager(store, streams)
+  const approvalManager = new ApprovalManager(db, streams)
 
   // Create model for AI SDK agent
   const model = createModel(modelConfig)
@@ -88,7 +93,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
 
   // Create worker tools from connected workers
   // Note: This will be refreshed when workers register/unregister
-  const workerTools = await createWorkerTools(store, streams, approvalManager)
+  const workerTools = await createWorkerTools(db, streams, approvalManager)
   if (verbose) {
     console.log(`[server] Loaded ${Object.keys(workerTools).length} worker tools`)
   }
@@ -194,7 +199,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       log(`Worker event: ${workerId} -> ${event.type}`)
 
       // Handle worker events
-      await handleWorkerEvent(store, streams, workerId, event)
+      await handleWorkerEvent(db, streams, workerId, event)
 
       return c.json({ success: true })
     } catch (error) {
@@ -218,7 +223,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
 
       // Handle client commands
       await handleClientCommand(
-        store,
+        db,
         streams,
         approvalManager,
         agentConfig,
@@ -316,7 +321,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
  * Handle worker events (internal - complexity hidden)
  */
 async function handleWorkerEvent(
-  store: Store,
+  db: HubDatabase,
   streams: StreamManager,
   workerId: string,
   event: WorkerEvent
@@ -324,44 +329,102 @@ async function handleWorkerEvent(
   switch (event.type) {
     case 'register': {
       // Update worker registration in database
-      // Use validateWorkerSecret for proper authentication
       const secretHash = event.secretHash || 'placeholder'
       const now = new Date().toISOString()
 
       try {
         // Check if worker already exists
-        // Use where().limit(1) instead of first() which throws on empty results
-        const existingRows = store.query(tables.workers.where({ id: workerId }).limit(1))
-        const existing = existingRows.length > 0 ? existingRows[0] : null
+        const existing = db.select().from(workers).where(eq(workers.id, workerId)).get()
 
-        if (existing) {
-          // Update existing worker
-          store.commit(
-            events.workerUpdated({
-              id: workerId,
-              platform: event.platform ? JSON.stringify(event.platform) : undefined,
-              capabilities: event.capabilities ? JSON.stringify(event.capabilities) : undefined,
-              tools: event.tools ? JSON.stringify(event.tools) : undefined,
+        db.transaction((tx) => {
+          if (existing) {
+            // Build old state for update event
+            const oldWorkerState: WorkerState = {
+              id: existing.id,
+              name: existing.name,
+              secret_hash: existing.secret_hash,
+              platform: existing.platform,
+              capabilities: existing.capabilities,
+              tools: existing.tools,
+              status: existing.status,
+              last_heartbeat: existing.last_heartbeat,
+              created_at: existing.created_at,
+            }
+
+            // Update existing worker
+            tx.update(workers)
+              .set({
+                platform: event.platform ? JSON.stringify(event.platform) : null,
+                capabilities: event.capabilities ? JSON.stringify(event.capabilities) : null,
+                tools: event.tools ? JSON.stringify(event.tools) : null,
+                status: 'online',
+                last_heartbeat: now,
+              })
+              .where(eq(workers.id, workerId))
+              .run()
+
+            // Create State Protocol update event
+            const newWorkerState: WorkerState = {
+              ...oldWorkerState,
+              platform: event.platform ? JSON.stringify(event.platform) : null,
+              capabilities: event.capabilities ? JSON.stringify(event.capabilities) : null,
+              tools: event.tools ? JSON.stringify(event.tools) : null,
               status: 'online',
               last_heartbeat: now,
+            }
+
+            const stateEvent = stateSchema.workers.update({
+              value: newWorkerState,
+              oldValue: oldWorkerState,
             })
-          )
-        } else {
-          // Register new worker
-          store.commit(
-            events.workerRegistered({
+
+            tx.insert(outbox)
+              .values({
+                stream_name: STATE_STREAM,
+                event_json: JSON.stringify(stateEvent),
+              })
+              .run()
+          } else {
+            // Register new worker
+            const workerData = {
               id: workerId,
-              name: undefined,
+              name: null,
               secret_hash: secretHash,
-              platform: event.platform ? JSON.stringify(event.platform) : undefined,
-              capabilities: event.capabilities ? JSON.stringify(event.capabilities) : undefined,
-              tools: event.tools ? JSON.stringify(event.tools) : undefined,
+              platform: event.platform ? JSON.stringify(event.platform) : null,
+              capabilities: event.capabilities ? JSON.stringify(event.capabilities) : null,
+              tools: event.tools ? JSON.stringify(event.tools) : null,
               status: 'online',
               last_heartbeat: now,
               created_at: now,
+            }
+
+            tx.insert(workers).values(workerData).run()
+
+            // Create State Protocol insert event
+            const workerState: WorkerState = {
+              id: workerData.id,
+              name: workerData.name,
+              secret_hash: workerData.secret_hash,
+              platform: workerData.platform,
+              capabilities: workerData.capabilities,
+              tools: workerData.tools,
+              status: workerData.status,
+              last_heartbeat: workerData.last_heartbeat,
+              created_at: workerData.created_at,
+            }
+
+            const stateEvent = stateSchema.workers.insert({
+              value: workerState,
             })
-          )
-        }
+
+            tx.insert(outbox)
+              .values({
+                stream_name: STATE_STREAM,
+                event_json: JSON.stringify(stateEvent),
+              })
+              .run()
+          }
+        })
       } catch (err) {
         console.error('Worker registration error:', err)
         throw err
@@ -372,35 +435,77 @@ async function handleWorkerEvent(
     case 'heartbeat': {
       // Update worker heartbeat
       const now = new Date().toISOString()
-      store.commit(
-        events.workerUpdated({
-          id: workerId,
+      db.update(workers)
+        .set({
           status: 'online',
           last_heartbeat: now,
         })
-      )
+        .where(eq(workers.id, workerId))
+        .run()
       break
     }
 
     case 'tool.result': {
       // Update tool call with result
       const now = new Date().toISOString()
-      store.commit(
-        events.toolCallUpdated({
-          id: event.callId,
-          status: event.error ? 'failed' : 'completed',
-          result: event.result ? JSON.stringify(event.result) : undefined,
-          error: event.error ? JSON.stringify(event.error) : undefined,
-          completed_at: now,
+
+      // Get existing tool call for State Protocol event
+      const existingToolCall = db
+        .select()
+        .from(toolCalls)
+        .where(eq(toolCalls.id, event.callId))
+        .get()
+
+      if (existingToolCall) {
+        const oldToolCallState: ToolCallState = {
+          id: existingToolCall.id,
+          thread_id: existingToolCall.thread_id,
+          tool: existingToolCall.tool,
+          arguments: existingToolCall.arguments,
+          worker_id: existingToolCall.worker_id,
+          status: existingToolCall.status,
+          result: existingToolCall.result,
+          error: existingToolCall.error,
+          started_at: existingToolCall.started_at,
+          completed_at: existingToolCall.completed_at,
+          created_at: existingToolCall.created_at,
+        }
+
+        db.transaction((tx) => {
+          tx.update(toolCalls)
+            .set({
+              status: event.error ? 'failed' : 'completed',
+              result: event.result ? JSON.stringify(event.result) : null,
+              error: event.error ? JSON.stringify(event.error) : null,
+              completed_at: now,
+            })
+            .where(eq(toolCalls.id, event.callId))
+            .run()
+
+          // Create State Protocol update event
+          const newToolCallState: ToolCallState = {
+            ...oldToolCallState,
+            status: event.error ? 'failed' : 'completed',
+            result: event.result ? JSON.stringify(event.result) : null,
+            error: event.error ? JSON.stringify(event.error) : null,
+            completed_at: now,
+          }
+
+          const stateEvent = stateSchema.toolCalls.update({
+            value: newToolCallState,
+            oldValue: oldToolCallState,
+          })
+
+          tx.insert(outbox)
+            .values({
+              stream_name: STATE_STREAM,
+              event_json: JSON.stringify(stateEvent),
+            })
+            .run()
         })
-      )
 
-      // Notify clients about tool completion - lookup thread using store.query
-      const { tables } = await import('./db/client.js')
-      const toolCallResult = store.query(tables.tool_calls.where({ id: event.callId }))
-
-      if (toolCallResult.length > 0 && toolCallResult[0]) {
-        const threadId = toolCallResult[0].thread_id
+        // Notify clients about tool completion
+        const threadId = existingToolCall.thread_id
         const subscribedClients = await getClientsForThread(threadId)
 
         // Broadcast to all subscribed clients
@@ -422,7 +527,7 @@ async function handleWorkerEvent(
  * Handle client commands (internal - complexity hidden)
  */
 async function handleClientCommand(
-  _store: Store,
+  _db: HubDatabase,
   streams: StreamManager,
   approvalManager: ApprovalManager,
   agentConfig: ReturnType<typeof createHubAgent> | null,

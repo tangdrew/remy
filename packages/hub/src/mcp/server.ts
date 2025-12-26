@@ -10,10 +10,10 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import type { ToolDefinition } from '@remy/core/types/tool'
-import type { Worker, WorkerStatus } from '@remy/core/types/worker'
+import type { Worker } from '@remy/core/types/worker'
 import type { ApprovalManager } from '../approval/manager.js'
-import type { Store } from '../db/client.js'
 import type { StreamManager } from '../streams/index.js'
+import { getWorker } from '../registry/workers.js'
 import { executeOnWorker } from './executor.js'
 import { getAvailableTools, parseToolName } from './tools.js'
 
@@ -21,7 +21,6 @@ import { getAvailableTools, parseToolName } from './tools.js'
  * Configuration for Remy MCP Server
  */
 export interface RemyMcpServerConfig {
-  store: Store
   streamManager: StreamManager
   approvalManager: ApprovalManager
 }
@@ -55,7 +54,7 @@ export async function createRemyMcpServer(config: RemyMcpServerConfig): Promise<
    * Tools are dynamically queried from the worker registry.
    */
   server.setRequestHandler(ListToolsRequestSchema, async (_request) => {
-    const tools = await getAvailableTools(config.store)
+    const tools = getAvailableTools()
 
     return {
       tools: tools.map((tool) => ({
@@ -97,8 +96,8 @@ export async function createRemyMcpServer(config: RemyMcpServerConfig): Promise<
     const { workerId, toolName } = parsed
 
     // Get worker to find tool definition
-    const worker = await getWorkerById(config.store, workerId)
-    if (!worker) {
+    const worker = getWorker(workerId)
+    if (!worker || worker.status !== 'online') {
       return {
         content: [
           {
@@ -213,36 +212,6 @@ export async function createRemyMcpServer(config: RemyMcpServerConfig): Promise<
   })
 
   return server
-}
-
-/**
- * Get a worker by ID from the database
- *
- * @param db - Database instance
- * @param workerId - Worker ID
- * @returns Worker or null if not found
- */
-async function getWorkerById(store: Store, workerId: string): Promise<Worker | null> {
-  // Import tables from schema for query building
-  const { tables } = await import('../db/schema.js')
-
-  const row = store.query(tables.workers.where({ id: workerId, status: 'online' }).first())
-
-  if (!row) {
-    return null
-  }
-
-  return {
-    id: row.id,
-    name: row.name ?? null,
-    secretHash: row.secret_hash,
-    platform: row.platform ? JSON.parse(row.platform) : null,
-    capabilities: row.capabilities ? JSON.parse(row.capabilities) : [],
-    tools: row.tools ? JSON.parse(row.tools) : null,
-    status: row.status as WorkerStatus,
-    lastHeartbeat: row.last_heartbeat ? new Date(row.last_heartbeat) : null,
-    createdAt: new Date(row.created_at),
-  }
 }
 
 /**

@@ -6,7 +6,7 @@
 
 import { TextAttributes } from '@opentui/core'
 import { useEffect, useState } from 'react'
-import { useApprovals } from '../hooks/useLiveStore'
+import { useApprovals } from '../hooks/useDatabase'
 import { getState, type State, setFocusedPanel, subscribe } from '../store'
 
 interface ApprovalModalProps {
@@ -26,7 +26,7 @@ export function ApprovalModal({ onApprove, onDeny, onKeyDown }: ApprovalModalPro
 
   const { focusedPanel } = state
 
-  // Get pending approvals from LiveStore (reactive)
+  // Get pending approvals from database (reactive)
   const pendingApprovals = useApprovals({ status: 'pending' })
 
   const isFocused = focusedPanel === 'approval'
@@ -37,7 +37,7 @@ export function ApprovalModal({ onApprove, onDeny, onKeyDown }: ApprovalModalPro
   const handleApprove = () => {
     if (!approval) return
     onApprove?.(approval.id)
-    // LiveStore will automatically update approval status
+    // Database will automatically update approval status
     // Reset to deny for next approval
     setSelectedButton('deny')
     // If no more approvals, return focus to chat
@@ -49,7 +49,7 @@ export function ApprovalModal({ onApprove, onDeny, onKeyDown }: ApprovalModalPro
   const handleDeny = () => {
     if (!approval) return
     onDeny?.(approval.id)
-    // LiveStore will automatically update approval status
+    // Database will automatically update approval status
     // Reset to deny for next approval
     setSelectedButton('deny')
     // If no more approvals, return focus to chat

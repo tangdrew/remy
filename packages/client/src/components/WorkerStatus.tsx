@@ -7,7 +7,7 @@
 import { TextAttributes } from '@opentui/core'
 import type { Worker } from '@remy/core'
 import { useEffect, useState } from 'react'
-import { useWorkers } from '../hooks/useLiveStore'
+import { useWorkers } from '../hooks/useDatabase'
 import { getState, type State, subscribe } from '../store'
 
 /**
@@ -63,7 +63,7 @@ export function WorkerStatus() {
 
   const { connectionState } = state
 
-  // Get workers from LiveStore (reactive)
+  // Get workers from database (reactive)
   const workers = useWorkers()
 
   const onlineWorkers = workers.filter((w) => w.status === 'online')

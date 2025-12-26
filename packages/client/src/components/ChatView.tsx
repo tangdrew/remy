@@ -4,7 +4,7 @@
 
 import { TextAttributes } from '@opentui/core'
 import { useEffect, useState } from 'react'
-import { useMessages } from '../hooks/useLiveStore'
+import { useMessages } from '../hooks/useDatabase'
 import { getState, type State, setInputValue, subscribe } from '../store'
 
 let chatViewCallback: ((action: 'clear') => void) | null = null

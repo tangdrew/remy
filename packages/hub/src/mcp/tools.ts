@@ -8,7 +8,6 @@
  */
 
 import type { ToolDefinition } from '@remy/core/types/tool'
-import type { Store } from '../db/client.js'
 import { getOnlineWorkers } from '../registry/workers.js'
 
 /**
@@ -37,11 +36,10 @@ export interface McpTool {
  * Tools are formatted as `remy:workerId:toolName` to allow OpenCode
  * to route calls back to specific workers.
  *
- * @param db - Database instance
  * @returns Array of MCP-formatted tools
  */
-export async function getAvailableTools(store: Store): Promise<McpTool[]> {
-  const workers = await getOnlineWorkers(store)
+export function getAvailableTools(): McpTool[] {
+  const workers = getOnlineWorkers()
   const tools: McpTool[] = []
 
   for (const worker of workers) {

@@ -5,7 +5,7 @@
  * to start and manage the stream server for real-time state sync.
  */
 
-import { DurableStreamTestServer, FileBackedStreamStore } from '@durable-streams/server'
+import { DurableStreamTestServer } from '@durable-streams/server'
 
 export interface StreamServerOptions {
   /** Port to listen on (default: 4437) */
@@ -49,19 +49,13 @@ export interface StreamServer {
  * ```
  */
 export async function startStreamServer(options: StreamServerOptions): Promise<StreamServer> {
-  const { port = 4437, host = '127.0.0.1', dataDir, cors = true } = options
+  const { port = 4437, host = '127.0.0.1', dataDir } = options
 
-  // Create file-backed storage for persistence
-  const store = new FileBackedStreamStore({
-    dataDir,
-  })
-
-  // Create the server instance
+  // Create the server instance with file-backed storage via dataDir
   const server = new DurableStreamTestServer({
     port,
     host,
-    store,
-    cors,
+    dataDir,
   })
 
   // Start the server

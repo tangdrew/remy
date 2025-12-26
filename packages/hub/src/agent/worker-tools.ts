@@ -13,7 +13,7 @@ import type { Tool } from 'ai'
 import { tool } from 'ai'
 import { z } from 'zod'
 import type { ApprovalManager } from '../approval/manager.js'
-import type { Store } from '../db/client.js'
+import type { HubDatabase } from '../db/drizzle-client.js'
 import { executeOnWorker } from '../mcp/executor.js'
 import { getOnlineWorkers } from '../registry/workers.js'
 import type { StreamManager } from '../streams/index.js'
@@ -85,12 +85,12 @@ function jsonSchemaToZod(jsonSchema: Record<string, unknown>): z.ZodTypeAny {
  * Creates AI SDK tools from worker tool definitions
  */
 export async function createWorkerTools(
-  store: Store,
+  _db: HubDatabase,
   streamManager: StreamManager,
   _approvalManager?: ApprovalManager
 ): Promise<Record<string, Tool>> {
   const tools: Record<string, Tool> = {}
-  const workers = await getOnlineWorkers(store)
+  const workers = getOnlineWorkers()
 
   for (const worker of workers) {
     const workerTools = worker.tools as ToolDefinition[]
@@ -139,9 +139,9 @@ export async function createWorkerTools(
  * Refreshes worker tools when workers register/unregister
  */
 export async function refreshWorkerTools(
-  store: Store,
+  db: HubDatabase,
   streamManager: StreamManager,
   approvalManager?: ApprovalManager
 ): Promise<Record<string, Tool>> {
-  return createWorkerTools(store, streamManager, approvalManager)
+  return createWorkerTools(db, streamManager, approvalManager)
 }

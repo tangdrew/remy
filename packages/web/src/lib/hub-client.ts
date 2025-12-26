@@ -1,9 +1,12 @@
 /**
  * Hub API client functions
  * Provides typed interfaces to the Remy hub server
+ *
+ * Uses shared types from @remy/core to ensure hub/client compatibility.
+ * All command types match exactly what the hub expects.
  */
 
-import type { Message, Thread } from "@remy/core";
+import type { ClientCommand, Message, Thread } from "@remy/core";
 import { getHubConfig } from "./config";
 
 const config = getHubConfig();
@@ -88,12 +91,12 @@ export async function fetchMessages(threadId: string): Promise<Message[]> {
 }
 
 /**
- * Send a command to the hub
+ * Send a typed command to the hub
+ *
+ * Uses ClientCommand from @remy/core which defines all valid command types.
+ * TypeScript will enforce the correct shape for each command type.
  */
-export async function sendCommand(command: {
-	type: string;
-	payload: Record<string, unknown>;
-}): Promise<void> {
+export async function sendCommand(command: ClientCommand): Promise<void> {
 	const response = await fetch(
 		`${config.hubUrl}/clients/${config.clientId}/commands`,
 		{
@@ -111,8 +114,129 @@ export async function sendCommand(command: {
 }
 
 /**
+ * Send a message to a thread
+ *
+ * If threadId is omitted, a new thread will be created automatically.
+ * If content is empty/omitted, only the thread is created (no message).
+ */
+export async function sendMessage(
+	content: string,
+	threadId?: string,
+): Promise<void> {
+	return sendCommand({
+		type: "message.send",
+		content,
+		...(threadId && { threadId }),
+	});
+}
+
+/**
+ * Create a new empty thread
+ *
+ * Creates a thread without sending an initial message.
+ * The user can start a conversation in the new thread.
+ */
+export async function createThread(): Promise<void> {
+	return sendCommand({
+		type: "message.send",
+		content: "", // Empty content = create thread only
+	});
+}
+
+/**
+ * Subscribe to real-time updates for a thread
+ */
+export async function subscribeToThread(threadId: string): Promise<void> {
+	return sendCommand({
+		type: "thread.subscribe",
+		threadId,
+	});
+}
+
+/**
+ * Unsubscribe from real-time updates for a thread
+ */
+export async function unsubscribeFromThread(threadId: string): Promise<void> {
+	return sendCommand({
+		type: "thread.unsubscribe",
+		threadId,
+	});
+}
+
+/**
+ * Cancel a running thread (stops AI processing)
+ */
+export async function cancelThread(threadId: string): Promise<void> {
+	return sendCommand({
+		type: "thread.cancel",
+		threadId,
+	});
+}
+
+/**
+ * Rename a thread
+ */
+export async function renameThread(
+	threadId: string,
+	title: string,
+): Promise<void> {
+	return sendCommand({
+		type: "thread.rename",
+		threadId,
+		title,
+	});
+}
+
+/**
+ * Delete a thread
+ */
+export async function deleteThread(threadId: string): Promise<void> {
+	return sendCommand({
+		type: "thread.delete",
+		threadId,
+	});
+}
+
+/**
+ * Resolve an approval request
+ */
+export async function resolveApproval(
+	approvalId: string,
+	decision: "approved" | "denied",
+): Promise<void> {
+	return sendCommand({
+		type: "approval.resolve",
+		approvalId,
+		decision,
+	});
+}
+
+/**
  * Get the URL for SSE event stream
  */
 export function getEventsUrl(): string {
 	return `${config.hubUrl}/clients/${config.clientId}/events`;
+}
+
+/**
+ * Get the current client ID
+ */
+export function getClientId(): string {
+	return config.clientId;
+}
+
+/**
+ * Get the URL for Durable Streams state sync
+ * 
+ * The Durable Streams server runs on a separate port (default 4437).
+ * The stream name is "state:default" which contains all state events.
+ */
+export function getStreamUrl(): string {
+	// Use VITE_STREAM_URL if set, otherwise derive from hub URL
+	if (import.meta.env.VITE_STREAM_URL) {
+		return import.meta.env.VITE_STREAM_URL;
+	}
+	
+	// Default: stream server on port 4437 with state:default stream
+	return "http://localhost:4437/v1/stream/state:default";
 }

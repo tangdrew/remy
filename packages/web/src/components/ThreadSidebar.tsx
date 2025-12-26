@@ -1,11 +1,11 @@
 /**
  * ThreadSidebar component
- * Displays a list of threads from the TanStack DB store
+ * Displays a list of threads with real-time updates via SSE
  */
 
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { sendCommand } from "../lib/hub-client";
+import { createThread } from "../lib/hub-client";
 import { cn } from "../lib/utils";
 import { useThreads } from "../store";
 import { ThreadItem } from "./ThreadItem";
@@ -29,10 +29,9 @@ export function ThreadSidebar({
 
 		try {
 			setIsCreating(true);
-			await sendCommand({
-				type: "create_thread",
-				payload: {},
-			});
+			// Use typed createThread helper from hub-client
+			// This sends message.send with empty content to create thread only
+			await createThread();
 		} catch (error) {
 			console.error("Failed to create thread:", error);
 		} finally {
@@ -44,10 +43,15 @@ export function ThreadSidebar({
 		onSelectThread?.(threadId);
 	};
 
-	// Sort threads by most recent first
-	const sortedThreads = [...threads].sort(
-		(a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
-	);
+	// Sort threads by most recent first (with defensive date handling)
+	const sortedThreads = [...threads].sort((a, b) => {
+		const aTime = a.createdAt?.getTime?.() ?? 0;
+		const bTime = b.createdAt?.getTime?.() ?? 0;
+		// Handle NaN from invalid dates
+		const aValid = !isNaN(aTime) ? aTime : 0;
+		const bValid = !isNaN(bTime) ? bTime : 0;
+		return bValid - aValid;
+	});
 
 	return (
 		<div className={cn("flex flex-col h-full", className)}>

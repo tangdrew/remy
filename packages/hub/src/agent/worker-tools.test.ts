@@ -9,7 +9,7 @@ import { createWorkerTools } from './worker-tools'
 
 // Mock the registry module
 mock.module('../registry/workers.js', () => ({
-  getOnlineWorkers: async () => [
+  getOnlineWorkers: () => [
     {
       id: 'worker-1',
       tools: [

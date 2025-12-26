@@ -3,8 +3,6 @@
  *
  * Provides reactive queries for threads, messages, approvals, and workers
  * using TanStack DB collections backed by Durable Streams.
- *
- * Migrated from LiveStore to @durable-streams/state + @tanstack/db
  */
 
 import type { Approval, Message, Thread, ToolCall, Worker } from '@remy/core'
@@ -158,7 +156,9 @@ function useCollectionQuery<TRow, TResult>(
 
   useEffect(() => {
     const db = getDB()
-    const collection = db.collections[collectionName]
+    // Type assertion needed because db.collections is a dynamic object
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const collection = db.collections[collectionName] as any
 
     // Initial data load
     const loadData = () => {
@@ -171,12 +171,15 @@ function useCollectionQuery<TRow, TResult>(
 
     loadData()
 
-    // Subscribe to changes
-    const unsubscribe = collection.subscribeChanges(() => {
+    // Subscribe to changes - returns a CollectionSubscription with unsubscribe method
+    const subscription = collection.subscribeChanges(() => {
       loadData()
     })
 
-    return unsubscribe
+    // Return cleanup function
+    return () => {
+      subscription.unsubscribe()
+    }
   }, [collectionName, filter, transform, sortFn])
 
   return data

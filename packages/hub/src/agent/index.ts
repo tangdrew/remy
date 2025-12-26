@@ -157,7 +157,7 @@ export async function runAgentConversation(
       content: finalText,
     })
 
-    // Send the complete message to client (for persistence in client's LiveStore)
+    // Send the complete message to client (for persistence in client's database)
     streamManager.publish('client', clientId, {
       type: 'message',
       message: assistantMessage,

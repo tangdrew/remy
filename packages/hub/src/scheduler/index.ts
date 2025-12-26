@@ -1,11 +1,19 @@
 /**
  * Scheduler - manages cron-based scheduled tasks
+ *
+ * Uses Drizzle ORM with outbox pattern for reliable event publication.
+ * Events are published using State Protocol format via stateSchema helpers.
  */
 
+import { stateSchema, type ScheduleState } from '@remy/core/state/schema'
 import type { Schedule } from '@remy/core/types'
-import type { Store } from '../db/client.js'
-import { commitWithSync, events, tables } from '../db/client.js'
+import { eq } from 'drizzle-orm'
+import type { HubDatabase } from '../db/drizzle-client.js'
+import { outbox, schedules } from '../db/drizzle-schema.js'
 import { expandTemplate, getNextRunTime } from './cron.js'
+
+/** Stream name for state events */
+const STATE_STREAM = 'state:default'
 
 export interface SchedulerOptions {
   /**
@@ -58,14 +66,14 @@ function mapScheduleRow(row: {
  * - Update next_run_at timestamps after execution
  */
 export class Scheduler {
-  private store: Store
+  private db: HubDatabase
   private running = false
   private tickInterval: number
   private intervalId: NodeJS.Timeout | null = null
   private onScheduleTrigger?: (schedule: Schedule) => Promise<void>
 
-  constructor(store: Store, options: SchedulerOptions = {}) {
-    this.store = store
+  constructor(db: HubDatabase, options: SchedulerOptions = {}) {
+    this.db = db
     this.tickInterval = options.tickInterval || 60000 // 1 minute default
     this.onScheduleTrigger = options.onScheduleTrigger
   }
@@ -125,9 +133,8 @@ export class Scheduler {
     const now = new Date()
     const nowIso = now.toISOString()
 
-    // Find all enabled schedules - we'll filter in memory since LiveStore
-    // doesn't support complex WHERE clauses
-    const allSchedules = this.store.query(tables.schedules.where({ enabled: true }))
+    // Find all enabled schedules
+    const allSchedules = this.db.select().from(schedules).where(eq(schedules.enabled, true)).all()
 
     // Filter to those that are due (next_run_at is null or in the past)
     const dueSchedules = allSchedules.filter((row) => {
@@ -165,15 +172,55 @@ export class Scheduler {
       // Calculate next run time
       const nextRunAt = getNextRunTime(schedule.cron, now)
 
+      // Get current schedule state for update event
+      const existing = this.db.select().from(schedules).where(eq(schedules.id, schedule.id)).get()
+      if (!existing) {
+        throw new Error(`Schedule ${schedule.id} not found`)
+      }
+
+      // Build old state for update event
+      const oldScheduleState: ScheduleState = {
+        id: existing.id,
+        name: existing.name,
+        cron: existing.cron,
+        enabled: existing.enabled,
+        prompt: existing.prompt,
+        thread_title_template: existing.thread_title_template,
+        allowed_tools: existing.allowed_tools,
+        next_run_at: existing.next_run_at,
+        last_run_at: existing.last_run_at,
+        created_at: existing.created_at,
+      }
+
       // Update schedule in database
-      await commitWithSync(
-        this.store,
-        events.scheduleUpdated({
-          id: schedule.id,
+      this.db.transaction((tx) => {
+        tx.update(schedules)
+          .set({
+            last_run_at: now.toISOString(),
+            next_run_at: nextRunAt.toISOString(),
+          })
+          .where(eq(schedules.id, schedule.id))
+          .run()
+
+        // Create State Protocol update event
+        const newScheduleState: ScheduleState = {
+          ...oldScheduleState,
           last_run_at: now.toISOString(),
           next_run_at: nextRunAt.toISOString(),
+        }
+
+        const stateEvent = stateSchema.schedules.update({
+          value: newScheduleState,
+          oldValue: oldScheduleState,
         })
-      )
+
+        tx.insert(outbox)
+          .values({
+            stream_name: STATE_STREAM,
+            event_json: JSON.stringify(stateEvent),
+          })
+          .run()
+      })
     } catch (error) {
       console.error(`Failed to process schedule ${schedule.id} (${schedule.name}):`, error)
       throw error
