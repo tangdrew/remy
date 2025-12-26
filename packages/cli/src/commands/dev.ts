@@ -18,6 +18,9 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer } from '@remy/hub'
 import { createStore, setStore } from '@remy/hub/db/client'
+import { createDrizzleDatabase } from '@remy/hub/db'
+import { runMigrations } from '@remy/hub/db/drizzle-migrate'
+import { setThreadsDatabase } from '@remy/hub/db/queries/threads'
 import { startStreamServer, type StreamServer } from '@remy/hub/streams'
 import { WorkerRuntime } from '@remy/worker'
 import { Command } from 'commander'
@@ -123,7 +126,17 @@ async function startDev(options: DevOptions): Promise<void> {
     })
     console.log(`✅ Stream server running on http://localhost:${streamPort}`)
 
-    // 2. Start Hub Server
+    // 2. Initialize Drizzle database (for new query functions)
+    console.log('🗄️  Initializing Drizzle database...')
+    const drizzleDbPath = dataDir
+      ? join(dataDir, 'hub-drizzle.db')
+      : join(process.cwd(), '.data', 'hub-drizzle.db')
+    await runMigrations({ dbPath: drizzleDbPath, verbose: false })
+    const drizzleDb = createDrizzleDatabase(drizzleDbPath)
+    setThreadsDatabase(drizzleDb)
+    console.log('✅ Drizzle database initialized')
+
+    // 3. Start Hub Server
     console.log('🏢 Starting hub server...')
 
     // Create store (sync is now built into the hub server)
@@ -138,7 +151,7 @@ async function startDev(options: DevOptions): Promise<void> {
     })
     console.log(`✅ Hub server running on http://localhost:${port}\n`)
 
-    // 3. Start Worker Runtime with dev defaults
+    // 4. Start Worker Runtime with dev defaults
     console.log('🔧 Starting worker...')
     // Set dev defaults via environment if not already set
     if (!process.env.REMY_WORKER_ID) {
