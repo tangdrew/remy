@@ -1,18 +1,19 @@
 /**
- * LiveStore Hook for Remy Client
+ * TanStack DB Hook for Remy Client
  *
- * Provides access to the LiveStore instance and reactive queries
- * for threads, messages, approvals, and workers.
+ * Provides reactive queries for threads, messages, approvals, and workers
+ * using TanStack DB collections backed by Durable Streams.
+ *
+ * Migrated from LiveStore to @durable-streams/state + @tanstack/db
  */
 
-import { queryDb } from '@livestore/livestore'
-import { useQuery, useStore } from '@livestore/react'
 import type { Approval, Message, Thread, ToolCall, Worker } from '@remy/core'
-import { tables } from '@remy/hub/db'
-import { useMemo } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { getDB } from '../store'
 
 /**
- * Database row types (snake_case from SQLite)
+ * Database row types (snake_case from state schema)
+ * These match the state schema definitions in @remy/core/state
  */
 interface ThreadRow {
   readonly id: string
@@ -144,20 +145,41 @@ function rowToToolCall(row: ToolCallRow): ToolCall {
 }
 
 /**
- * Hook to access the LiveStore instance and sync connection state
- * Must be used within a LiveStoreProvider
+ * Generic hook for subscribing to TanStack DB collection changes
+ * Uses subscribeChanges for reactivity in TUI
  */
-export function useLiveStore() {
-  const { store } = useStore()
+function useCollectionQuery<TRow, TResult>(
+  collectionName: 'threads' | 'messages' | 'approvals' | 'workers' | 'toolCalls',
+  filter: (row: TRow) => boolean,
+  transform: (row: TRow) => TResult,
+  sortFn?: (a: TResult, b: TResult) => number
+): TResult[] {
+  const [data, setData] = useState<TResult[]>([])
 
-  // TODO: Expose sync connection state from adapter
-  // For now, return store only - connection state will be added when
-  // LiveStore adapter exposes it
+  useEffect(() => {
+    const db = getDB()
+    const collection = db.collections[collectionName]
 
-  return {
-    store,
-    // syncConnected: store.adapter.syncBackend?.isConnected ?? false
-  }
+    // Initial data load
+    const loadData = () => {
+      const rows = Array.from(collection.values()) as TRow[]
+      const filtered = rows.filter(filter)
+      const transformed = filtered.map(transform)
+      const sorted = sortFn ? transformed.sort(sortFn) : transformed
+      setData(sorted)
+    }
+
+    loadData()
+
+    // Subscribe to changes
+    const unsubscribe = collection.subscribeChanges(() => {
+      loadData()
+    })
+
+    return unsubscribe
+  }, [collectionName, filter, transform, sortFn])
+
+  return data
 }
 
 /**
@@ -167,19 +189,21 @@ export function useLiveStore() {
  * const activeThreads = useThreads({ status: 'active' })
  */
 export function useThreads(where?: { id?: string; status?: string }): Thread[] {
-  // Extract filter values for stable dependencies
-  const whereId = where?.id
-  const whereStatus = where?.status
+  const filter = useCallback(
+    (row: ThreadRow) => {
+      if (where?.id && row.id !== where.id) return false
+      if (where?.status && row.status !== where.status) return false
+      return true
+    },
+    [where?.id, where?.status]
+  )
 
-  // Create a memoized query definition to avoid recreating it on every render
-  const queryDef = useMemo(() => {
-    const filter = whereId || whereStatus ? { id: whereId, status: whereStatus } : undefined
-    const tableQuery = filter ? tables.threads.where(filter) : tables.threads
-    return queryDb(tableQuery, { label: 'useThreads' })
-  }, [whereId, whereStatus])
+  const sortFn = useCallback(
+    (a: Thread, b: Thread) => b.updatedAt.getTime() - a.updatedAt.getTime(),
+    []
+  )
 
-  const rows = useQuery(queryDef) as ThreadRow[]
-  return useMemo(() => rows.map(rowToThread), [rows])
+  return useCollectionQuery('threads', filter, rowToThread, sortFn)
 }
 
 /**
@@ -188,24 +212,28 @@ export function useThreads(where?: { id?: string; status?: string }): Thread[] {
  * const messages = useMessages('thread-123')
  */
 export function useMessages(threadId: string | null): Message[] {
-  const queryDef = useMemo(() => {
-    const tableQuery = threadId
-      ? tables.messages.where({ thread_id: threadId }).orderBy('created_at', 'asc')
-      : tables.messages.where({ thread_id: '__none__' }) // Return empty if no thread
-    return queryDb(tableQuery, { label: `useMessages:${threadId || 'none'}` })
-  }, [threadId])
+  const filter = useCallback(
+    (row: MessageRow) => {
+      if (!threadId) return false
+      return row.thread_id === threadId
+    },
+    [threadId]
+  )
 
-  const rows = useQuery(queryDef) as MessageRow[]
-  return useMemo(() => rows.map(rowToMessage), [rows])
+  const sortFn = useCallback(
+    (a: Message, b: Message) => a.createdAt.getTime() - b.createdAt.getTime(),
+    []
+  )
+
+  return useCollectionQuery('messages', filter, rowToMessage, sortFn)
 }
 
 /**
  * Hook to query all messages (use sparingly)
  */
 export function useAllMessages(): Message[] {
-  const queryDef = useMemo(() => queryDb(tables.messages, { label: 'useAllMessages' }), [])
-  const rows = useQuery(queryDef) as MessageRow[]
-  return useMemo(() => rows.map(rowToMessage), [rows])
+  const filter = useCallback(() => true, [])
+  return useCollectionQuery('messages', filter, rowToMessage)
 }
 
 /**
@@ -218,22 +246,17 @@ export function useApprovals(where?: {
   status?: string
   thread_id?: string
 }): Approval[] {
-  // Extract filter values for stable dependencies
-  const whereId = where?.id
-  const whereStatus = where?.status
-  const whereThreadId = where?.thread_id
+  const filter = useCallback(
+    (row: ApprovalRow) => {
+      if (where?.id && row.id !== where.id) return false
+      if (where?.status && row.status !== where.status) return false
+      if (where?.thread_id && row.thread_id !== where.thread_id) return false
+      return true
+    },
+    [where?.id, where?.status, where?.thread_id]
+  )
 
-  const queryDef = useMemo(() => {
-    const filter =
-      whereId || whereStatus || whereThreadId
-        ? { id: whereId, status: whereStatus, thread_id: whereThreadId }
-        : undefined
-    const tableQuery = filter ? tables.approvals.where(filter) : tables.approvals
-    return queryDb(tableQuery, { label: `useApprovals:${whereStatus || 'all'}` })
-  }, [whereId, whereStatus, whereThreadId])
-
-  const rows = useQuery(queryDef) as ApprovalRow[]
-  return useMemo(() => rows.map(rowToApproval), [rows])
+  return useCollectionQuery('approvals', filter, rowToApproval)
 }
 
 /**
@@ -242,18 +265,16 @@ export function useApprovals(where?: {
  * const onlineWorkers = useWorkers({ status: 'online' })
  */
 export function useWorkers(where?: { id?: string; status?: string }): Worker[] {
-  // Extract filter values for stable dependencies
-  const whereId = where?.id
-  const whereStatus = where?.status
+  const filter = useCallback(
+    (row: WorkerRow) => {
+      if (where?.id && row.id !== where.id) return false
+      if (where?.status && row.status !== where.status) return false
+      return true
+    },
+    [where?.id, where?.status]
+  )
 
-  const queryDef = useMemo(() => {
-    const filter = whereId || whereStatus ? { id: whereId, status: whereStatus } : undefined
-    const tableQuery = filter ? tables.workers.where(filter) : tables.workers
-    return queryDb(tableQuery, { label: `useWorkers:${whereStatus || 'all'}` })
-  }, [whereId, whereStatus])
-
-  const rows = useQuery(queryDef) as WorkerRow[]
-  return useMemo(() => rows.map(rowToWorker), [rows])
+  return useCollectionQuery('workers', filter, rowToWorker)
 }
 
 /**
@@ -270,20 +291,15 @@ export function useToolCalls(where?: {
   thread_id?: string
   status?: string
 }): ToolCall[] {
-  // Extract filter values for stable dependencies
-  const whereId = where?.id
-  const whereThreadId = where?.thread_id
-  const whereStatus = where?.status
+  const filter = useCallback(
+    (row: ToolCallRow) => {
+      if (where?.id && row.id !== where.id) return false
+      if (where?.thread_id && row.thread_id !== where.thread_id) return false
+      if (where?.status && row.status !== where.status) return false
+      return true
+    },
+    [where?.id, where?.thread_id, where?.status]
+  )
 
-  const queryDef = useMemo(() => {
-    const filter =
-      whereId || whereThreadId || whereStatus
-        ? { id: whereId, thread_id: whereThreadId, status: whereStatus }
-        : undefined
-    const tableQuery = filter ? tables.tool_calls.where(filter) : tables.tool_calls
-    return queryDb(tableQuery, { label: `useToolCalls:${whereThreadId || 'all'}` })
-  }, [whereId, whereThreadId, whereStatus])
-
-  const rows = useQuery(queryDef) as ToolCallRow[]
-  return useMemo(() => rows.map(rowToToolCall), [rows])
+  return useCollectionQuery('toolCalls', filter, rowToToolCall)
 }
