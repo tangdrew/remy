@@ -1,0 +1,176 @@
+/**
+ * State Protocol schema for Durable Streams
+ *
+ * This schema defines the state change event protocol that will be used
+ * by both hub and clients for synchronization via Durable Streams.
+ *
+ * Note: These schemas use snake_case to match the database schema,
+ * unlike the camelCase schemas in packages/core/src/schemas/ which are
+ * used for API validation.
+ */
+
+import { createStateSchema } from '@durable-streams/state'
+import { z } from 'zod'
+
+// ============================================================================
+// Zod Schemas (Standard Schema compatible)
+// ============================================================================
+
+/**
+ * Thread state schema
+ * Represents a conversation thread
+ */
+export const threadStateSchema = z.object({
+  id: z.string(),
+  title: z.string().nullable(),
+  status: z.string(),
+  source_type: z.string(),
+  source_id: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+})
+
+/**
+ * Message state schema
+ * Represents a message in a thread
+ */
+export const messageStateSchema = z.object({
+  id: z.string(),
+  thread_id: z.string(),
+  role: z.string(),
+  content: z.string(),
+  created_at: z.string(),
+})
+
+/**
+ * Tool call state schema
+ * Represents a tool execution request
+ */
+export const toolCallStateSchema = z.object({
+  id: z.string(),
+  thread_id: z.string(),
+  tool: z.string(),
+  arguments: z.string(), // JSON string
+  worker_id: z.string().nullable(),
+  status: z.string(),
+  result: z.string().nullable(), // JSON string
+  error: z.string().nullable(), // JSON string
+  started_at: z.string().nullable(),
+  completed_at: z.string().nullable(),
+  created_at: z.string(),
+})
+
+/**
+ * Approval state schema
+ * Represents a pending approval for a tool call
+ */
+export const approvalStateSchema = z.object({
+  id: z.string(),
+  thread_id: z.string(),
+  call_id: z.string(),
+  tool: z.string(),
+  arguments: z.string(), // JSON string
+  summary: z.string().nullable(),
+  status: z.string(),
+  decided_by: z.string().nullable(),
+  decided_at: z.string().nullable(),
+  expires_at: z.string().nullable(),
+  created_at: z.string(),
+})
+
+/**
+ * Worker state schema
+ * Represents a registered worker agent
+ */
+export const workerStateSchema = z.object({
+  id: z.string(),
+  name: z.string().nullable(),
+  secret_hash: z.string(),
+  platform: z.string().nullable(), // JSON string
+  capabilities: z.string().nullable(), // JSON array string
+  tools: z.string().nullable(), // JSON string
+  status: z.string(),
+  last_heartbeat: z.string().nullable(),
+  created_at: z.string(),
+})
+
+/**
+ * Schedule state schema
+ * Represents a cron-based scheduled task
+ */
+export const scheduleStateSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  cron: z.string(),
+  enabled: z.boolean(),
+  prompt: z.string(),
+  thread_title_template: z.string().nullable(),
+  allowed_tools: z.string().nullable(), // JSON array string
+  next_run_at: z.string().nullable(),
+  last_run_at: z.string().nullable(),
+  created_at: z.string(),
+})
+
+// ============================================================================
+// State Schema (used by both hub and clients)
+// ============================================================================
+
+/**
+ * Complete state schema for the Remy system
+ *
+ * This schema is used by:
+ * - Hub: to publish state changes to Durable Streams
+ * - Web Client: to create a reactive TanStack DB instance
+ * - TUI Client: to create a reactive TanStack DB instance
+ *
+ * Each collection definition includes:
+ * - schema: Zod schema for validation
+ * - type: The type field value in change events
+ * - primaryKey: The property name that serves as the primary key
+ */
+export const stateSchema = createStateSchema({
+  threads: {
+    schema: threadStateSchema,
+    type: 'thread',
+    primaryKey: 'id',
+  },
+  messages: {
+    schema: messageStateSchema,
+    type: 'message',
+    primaryKey: 'id',
+  },
+  toolCalls: {
+    schema: toolCallStateSchema,
+    type: 'tool_call',
+    primaryKey: 'id',
+  },
+  approvals: {
+    schema: approvalStateSchema,
+    type: 'approval',
+    primaryKey: 'id',
+  },
+  workers: {
+    schema: workerStateSchema,
+    type: 'worker',
+    primaryKey: 'id',
+  },
+  schedules: {
+    schema: scheduleStateSchema,
+    type: 'schedule',
+    primaryKey: 'id',
+  },
+})
+
+// ============================================================================
+// Type Exports
+// ============================================================================
+
+/**
+ * Inferred TypeScript types from the state schemas
+ */
+export type ThreadState = z.infer<typeof threadStateSchema>
+export type MessageState = z.infer<typeof messageStateSchema>
+export type ToolCallState = z.infer<typeof toolCallStateSchema>
+export type ApprovalState = z.infer<typeof approvalStateSchema>
+export type WorkerState = z.infer<typeof workerStateSchema>
+export type ScheduleState = z.infer<typeof scheduleStateSchema>

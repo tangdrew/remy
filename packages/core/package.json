@@ -12,6 +12,7 @@
     "typescript": "^5"
   },
   "dependencies": {
+    "@durable-streams/state": "0.1.2",
     "nanoid": "5.1.6",
     "zod": "4.2.1"
   }
