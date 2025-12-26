@@ -8,6 +8,8 @@
     "./db": "./src/db/index.ts",
     "./db/client": "./src/db/client.ts",
     "./db/schema": "./src/db/schema.ts",
+    "./db/drizzle-migrate": "./src/db/drizzle-migrate.ts",
+    "./db/queries/threads": "./src/db/queries/threads.ts",
     "./streams": "./src/streams/index.ts"
   },
   "devDependencies": {
