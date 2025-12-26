@@ -6,9 +6,10 @@ import { cn } from "../lib/utils";
 interface MessageInputProps {
 	threadId: string;
 	className?: string;
+	onMessageSent?: () => void;
 }
 
-export function MessageInput({ threadId, className }: MessageInputProps) {
+export function MessageInput({ threadId, className, onMessageSent }: MessageInputProps) {
 	const [content, setContent] = useState("");
 	const [isSending, setIsSending] = useState(false);
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -35,6 +36,8 @@ export function MessageInput({ threadId, className }: MessageInputProps) {
 				},
 			});
 			setContent("");
+			// Notify parent that message was sent (for refetching)
+			onMessageSent?.();
 		} catch (error) {
 			console.error("Failed to send message:", error);
 			// TODO: Show error toast notification
