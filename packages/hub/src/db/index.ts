@@ -10,5 +10,11 @@
  *   bun run packages/hub/src/db/reset.ts
  */
 
-export type { HubEvents, HubSchema, HubTables } from "./schema.ts";
-export { events, schema, tables } from "./schema.ts";
+// Drizzle schema (new, for migration)
+export type { HubDatabase } from './drizzle-client.ts'
+export { createDrizzleDatabase } from './drizzle-client.ts'
+export * from './drizzle-schema.ts'
+
+// LiveStore schema (current, will be deprecated)
+export type { HubEvents, HubSchema, HubTables } from './schema.ts'
+export { events, schema, tables } from './schema.ts'

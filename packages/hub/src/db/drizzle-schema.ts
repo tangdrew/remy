@@ -1,0 +1,171 @@
+/**
+ * Drizzle ORM Schema for Remy Hub
+ *
+ * This schema represents the migration from LiveStore to Drizzle ORM.
+ * It includes all existing tables plus the outbox table for reliable event publication.
+ *
+ * Phase 2 of migration plan: Hub Database Migration to Drizzle
+ */
+
+import { sql } from 'drizzle-orm'
+import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+
+// ============================================================================
+// BUSINESS TABLES
+// ============================================================================
+
+export const threads = sqliteTable('threads', {
+  id: text('id').primaryKey(),
+  title: text('title'),
+  status: text('status').default('active').notNull(),
+  source_type: text('source_type').notNull(),
+  source_id: text('source_id'),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull(),
+})
+
+export const messages = sqliteTable('messages', {
+  id: text('id').primaryKey(),
+  thread_id: text('thread_id').notNull(),
+  role: text('role').notNull(),
+  content: text('content').notNull(),
+  created_at: text('created_at').notNull(),
+})
+
+export const toolCalls = sqliteTable('tool_calls', {
+  id: text('id').primaryKey(),
+  thread_id: text('thread_id').notNull(),
+  tool: text('tool').notNull(),
+  arguments: text('arguments').notNull(), // JSON
+  worker_id: text('worker_id'),
+  status: text('status').default('pending').notNull(),
+  result: text('result'), // JSON
+  error: text('error'), // JSON
+  started_at: text('started_at'),
+  completed_at: text('completed_at'),
+  created_at: text('created_at').notNull(),
+})
+
+export const approvals = sqliteTable('approvals', {
+  id: text('id').primaryKey(),
+  thread_id: text('thread_id').notNull(),
+  call_id: text('call_id').notNull(),
+  tool: text('tool').notNull(),
+  arguments: text('arguments').notNull(), // JSON
+  summary: text('summary'),
+  status: text('status').default('pending').notNull(),
+  decided_by: text('decided_by'),
+  decided_at: text('decided_at'),
+  expires_at: text('expires_at'),
+  created_at: text('created_at').notNull(),
+})
+
+export const workers = sqliteTable('workers', {
+  id: text('id').primaryKey(),
+  name: text('name'),
+  secret_hash: text('secret_hash').notNull(),
+  platform: text('platform'), // JSON
+  capabilities: text('capabilities'), // JSON array
+  tools: text('tools'), // JSON
+  status: text('status').default('offline').notNull(),
+  last_heartbeat: text('last_heartbeat'),
+  created_at: text('created_at').notNull(),
+})
+
+export const schedules = sqliteTable('schedules', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  cron: text('cron').notNull(),
+  enabled: integer('enabled', { mode: 'boolean' }).default(true).notNull(),
+  prompt: text('prompt').notNull(),
+  thread_title_template: text('thread_title_template'),
+  allowed_tools: text('allowed_tools'), // JSON array
+  next_run_at: text('next_run_at'),
+  last_run_at: text('last_run_at'),
+  created_at: text('created_at').notNull(),
+})
+
+export const clients = sqliteTable('clients', {
+  id: text('id').primaryKey(),
+  name: text('name'),
+  secret_hash: text('secret_hash').notNull(),
+  created_at: text('created_at').notNull(),
+})
+
+export const clientSubscriptions = sqliteTable('client_subscriptions', {
+  client_id: text('client_id').primaryKey(),
+  thread_id: text('thread_id').notNull(),
+  subscribed_at: text('subscribed_at').notNull(),
+})
+
+export const sessionMappings = sqliteTable('session_mappings', {
+  id: text('id').primaryKey(),
+  thread_id: text('thread_id').notNull(),
+  opencode_session_id: text('opencode_session_id').notNull(),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull(),
+})
+
+// ============================================================================
+// OUTBOX TABLE (for reliable event publication)
+// ============================================================================
+
+/**
+ * Outbox table for reliable event publication to Durable Streams.
+ *
+ * This table implements the transactional outbox pattern:
+ * 1. Business logic writes to business tables + outbox in same transaction
+ * 2. Publisher reads unpublished rows and publishes to stream
+ * 3. Published rows are marked with published_at timestamp
+ *
+ * Index on (stream_name, id) enables efficient queries for unpublished events.
+ */
+export const outbox = sqliteTable(
+  'outbox',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    stream_name: text('stream_name').notNull(),
+    event_json: text('event_json').notNull(),
+    txid: text('txid'),
+    created_at: text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
+    published_at: text('published_at'),
+  },
+  (table) => ({
+    // Index for efficient queries: "get unpublished events for stream X"
+    unpublishedIdx: index('idx_outbox_unpublished').on(table.stream_name, table.id),
+  })
+)
+
+// ============================================================================
+// TYPE EXPORTS
+// ============================================================================
+
+export type Thread = typeof threads.$inferSelect
+export type NewThread = typeof threads.$inferInsert
+
+export type Message = typeof messages.$inferSelect
+export type NewMessage = typeof messages.$inferInsert
+
+export type ToolCall = typeof toolCalls.$inferSelect
+export type NewToolCall = typeof toolCalls.$inferInsert
+
+export type Approval = typeof approvals.$inferSelect
+export type NewApproval = typeof approvals.$inferInsert
+
+export type Worker = typeof workers.$inferSelect
+export type NewWorker = typeof workers.$inferInsert
+
+export type Schedule = typeof schedules.$inferSelect
+export type NewSchedule = typeof schedules.$inferInsert
+
+export type Client = typeof clients.$inferSelect
+export type NewClient = typeof clients.$inferInsert
+
+export type ClientSubscription = typeof clientSubscriptions.$inferSelect
+export type NewClientSubscription = typeof clientSubscriptions.$inferInsert
+
+export type SessionMapping = typeof sessionMappings.$inferSelect
+export type NewSessionMapping = typeof sessionMappings.$inferInsert
+
+export type OutboxEvent = typeof outbox.$inferSelect
+export type NewOutboxEvent = typeof outbox.$inferInsert
