@@ -34,13 +34,10 @@ import {
 } from './db/queries'
 import { getClientsForThread, subscribeToThread, unsubscribeFromThread } from './registry/clients'
 import { StreamManager } from './streams'
-import { createHubSyncServer } from './sync-server'
 
 export interface ServerOptions {
   /** Store instance */
   store: Store
-  /** Data directory for LiveStore databases (required for sync) */
-  dataDir: string
   /** Port to listen on (default: 3000) */
   port?: number
   /** Hostname to bind to (default: 'localhost') */
@@ -74,7 +71,6 @@ export interface Server {
 export async function createServer(options: ServerOptions): Promise<Server> {
   const {
     store,
-    dataDir,
     port = 3000,
     hostname = 'localhost',
     verbose = false,
@@ -83,9 +79,6 @@ export async function createServer(options: ServerOptions): Promise<Server> {
 
   const streams = new StreamManager()
   const approvalManager = new ApprovalManager(store, streams)
-
-  // Create sync server for direct hub sync (reads from LiveStore's eventlog database)
-  const syncServer = createHubSyncServer({ dataDir, verbose })
 
   // Create model for AI SDK agent
   const model = createModel(modelConfig)
@@ -125,10 +118,6 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       exposeHeaders: ['Content-Type'],
     })
   )
-
-  // Mount sync server routes (always enabled)
-  log('Mounting sync server at /sync/*')
-  app.route('/sync', syncServer)
 
   // Logging middleware
   app.use('*', async (c, next) => {

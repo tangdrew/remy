@@ -5,11 +5,9 @@ import viteReact from "@vitejs/plugin-react";
 import viteTsConfigPaths from "vite-tsconfig-paths";
 import tailwindcss from "@tailwindcss/vite";
 // import { nitro } from "nitro/vite";
-// TODO: livestoreDevtoolsPlugin conflicts with TanStack Start/Nitro SSR - "invoke was called before connect"
-import { livestoreDevtoolsPlugin } from "@livestore/devtools-vite";
 
 // Custom plugin to add COOP/COEP headers to ALL responses
-// Required for SharedArrayBuffer support in LiveStore/wa-sqlite
+// Required for SharedArrayBuffer support in OPFS
 const coopCoepPlugin = () => ({
   name: "coop-coep-headers",
   configureServer(server: {
@@ -44,24 +42,13 @@ const config = defineConfig({
     tailwindcss(),
     tanstackStart(),
     viteReact(),
-    // TODO: LiveStore devtools disabled - conflicts with SSR
-    livestoreDevtoolsPlugin({
-      schemaPath: "./src/store/schema.ts",
-    }),
   ],
-  // Required for LiveStore workers
+  // Required for web workers
   worker: { format: "es" },
-  // Required for @livestore/wa-sqlite - see https://github.com/vitejs/vite/issues/8427
-  // Also exclude @livestore/livestore to prevent Vite from incorrectly bundling namespace exports
-  // effect is excluded because the sync backend uses it
+  // Optimize dependencies
   optimizeDeps: {
     exclude: [
-      "@livestore/wa-sqlite",
-      "@livestore/livestore",
-      "@livestore/adapter-web",
-      "@livestore/react",
       "@remy/hub",
-      "effect",
       // Native Node.js modules that can't be bundled by esbuild
       "fsevents",
       "lightningcss",
