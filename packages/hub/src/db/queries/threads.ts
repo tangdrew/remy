@@ -4,7 +4,7 @@
 
 import type { CreateThreadInput, Thread, ThreadStatus, UpdateThreadInput } from '@remy/core'
 import { generateThreadId } from '@remy/core'
-import { events, firstOrNull, getCurrentStore, tables } from '../client'
+import { commitWithSync, events, firstOrNull, getCurrentStore, tables } from '../client'
 
 /**
  * Database row type for threads (snake_case from LiveStore)
@@ -38,13 +38,14 @@ function rowToThread(row: ThreadRow): Thread {
 /**
  * Create a new thread
  */
-export function createThread(input: CreateThreadInput): Thread {
+export async function createThread(input: CreateThreadInput): Promise<Thread> {
   const store = getCurrentStore()
   const id = input.id || generateThreadId()
   const now = new Date().toISOString()
 
-  // Commit the thread creation event
-  store.commit(
+  // Commit the thread creation event (with sync log)
+  await commitWithSync(
+    store,
     events.threadCreated({
       id,
       title: input.title,
@@ -94,7 +95,7 @@ export function listThreads(status?: ThreadStatus): Thread[] {
 /**
  * Update a thread
  */
-export function updateThread(id: string, input: UpdateThreadInput): Thread | null {
+export async function updateThread(id: string, input: UpdateThreadInput): Promise<Thread | null> {
   const store = getCurrentStore()
 
   if (Object.keys(input).length === 0) {
@@ -104,8 +105,9 @@ export function updateThread(id: string, input: UpdateThreadInput): Thread | nul
 
   const now = new Date().toISOString()
 
-  // Commit the thread update event
-  store.commit(
+  // Commit the thread update event (with sync log)
+  await commitWithSync(
+    store,
     events.threadUpdated({
       id,
       ...input,
@@ -122,7 +124,7 @@ export function updateThread(id: string, input: UpdateThreadInput): Thread | nul
 /**
  * Delete a thread (also deletes messages and tool calls via CASCADE)
  */
-export function deleteThread(id: string): boolean {
+export async function deleteThread(id: string): Promise<boolean> {
   const store = getCurrentStore()
 
   // Check if thread exists
@@ -133,8 +135,8 @@ export function deleteThread(id: string): boolean {
     return false
   }
 
-  // Commit the thread deletion event
-  store.commit(events.threadDeleted({ id }))
+  // Commit the thread deletion event (with sync log)
+  await commitWithSync(store, events.threadDeleted({ id }))
 
   return true
 }
@@ -158,12 +160,13 @@ export function getThreadsBySource(sourceType: Thread['sourceType'], sourceId: s
  * Update thread status only
  * Convenience function for status transitions (active -> completed/cancelled/error)
  */
-export function updateThreadStatus(id: string, status: ThreadStatus): Thread | null {
+export async function updateThreadStatus(id: string, status: ThreadStatus): Promise<Thread | null> {
   const store = getCurrentStore()
   const now = new Date().toISOString()
 
-  // Commit the thread status update event
-  store.commit(
+  // Commit the thread status update event (with sync log)
+  await commitWithSync(
+    store,
     events.threadUpdated({
       id,
       status,

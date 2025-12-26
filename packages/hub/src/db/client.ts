@@ -1,5 +1,4 @@
 import { makeAdapter } from '@livestore/adapter-node'
-import type { SyncOptions } from '@livestore/common'
 import { createStorePromise } from '@livestore/livestore'
 import { schema } from './schema.ts'
 
@@ -24,26 +23,18 @@ export type Store = Awaited<ReturnType<typeof createStorePromise<typeof schema>>
 /**
  * Create a new store instance
  * @param dataDir - Directory for persistent storage, or undefined for in-memory
- * @param syncOptions - Optional sync configuration for LiveStore sync backend.
- *                      Use createHubSync().syncOptions to enable Durable Streams persistence.
  * @example
  * ```typescript
- * import { createStore, createHubSync } from '@remy/hub'
+ * import { createStore } from '@remy/hub'
  *
- * // With sync enabled:
- * const sync = createHubSync({ ... })
- * const store = await createStore('./data', sync.syncOptions)
- *
- * // Without sync (local only):
  * const store = await createStore('./data')
  * ```
  */
-export async function createStore(dataDir?: string, syncOptions?: SyncOptions): Promise<Store> {
+export async function createStore(dataDir?: string): Promise<Store> {
   // Create the Node.js adapter with filesystem storage
   // If dataDir is undefined, it will use in-memory storage
   const adapter = makeAdapter({
     storage: dataDir ? { type: 'fs', baseDirectory: dataDir } : { type: 'in-memory' },
-    sync: syncOptions,
   })
 
   // Create and initialize the store
@@ -64,9 +55,9 @@ let defaultInstance: Store | null = null
 /**
  * Get or create the default store instance
  */
-export async function getStore(dataDir?: string, syncOptions?: SyncOptions): Promise<Store> {
+export async function getStore(dataDir?: string): Promise<Store> {
   if (!defaultInstance) {
-    defaultInstance = await createStore(dataDir, syncOptions)
+    defaultInstance = await createStore(dataDir)
   }
   return defaultInstance
 }
@@ -99,4 +90,25 @@ export function getCurrentStore(): Store {
  */
 export function firstOrNull<T>(rows: readonly T[]): T | null {
   return rows.length > 0 ? (rows[0] as T) : null
+}
+
+/**
+ * Commit an event to the store
+ *
+ * This is a simple wrapper around store.commit() that provides
+ * a consistent async interface. LiveStore automatically persists
+ * events to the eventlog database, which the sync server reads
+ * directly.
+ *
+ * @param store - The store instance
+ * @param event - The event to commit (from events.*)
+ */
+export async function commitWithSync(
+  store: Store,
+  // biome-ignore lint/suspicious/noExplicitAny: LiveStore event type is complex
+  event: any,
+): Promise<void> {
+  // Commit to LiveStore - events are automatically persisted to the eventlog
+  // The sync server reads directly from the eventlog database
+  await store.commit(event)
 }

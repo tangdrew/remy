@@ -26,17 +26,21 @@ import {
   cancelThreadToolCalls,
   createMessage,
   createThread,
+  deleteThread,
   getThreadsBySource,
   listMessages,
+  updateThread,
   updateThreadStatus,
 } from './db/queries'
 import { getClientsForThread, subscribeToThread, unsubscribeFromThread } from './registry/clients'
 import { StreamManager } from './streams'
-import { createHubSync, type HubSyncConfig } from './sync'
+import { createHubSyncServer } from './sync-server'
 
 export interface ServerOptions {
   /** Store instance */
   store: Store
+  /** Data directory for LiveStore databases (required for sync) */
+  dataDir: string
   /** Port to listen on (default: 3000) */
   port?: number
   /** Hostname to bind to (default: 'localhost') */
@@ -45,8 +49,6 @@ export interface ServerOptions {
   verbose?: boolean
   /** Model configuration for AI SDK agent */
   modelConfig?: ModelConfig
-  /** Optional sync configuration for LiveStore persistence to Durable Streams */
-  sync?: HubSyncConfig
 }
 
 export interface Server {
@@ -72,18 +74,18 @@ export interface Server {
 export async function createServer(options: ServerOptions): Promise<Server> {
   const {
     store,
+    dataDir,
     port = 3000,
     hostname = 'localhost',
     verbose = false,
     modelConfig = getDefaultModelConfig(),
-    sync,
   } = options
 
   const streams = new StreamManager()
   const approvalManager = new ApprovalManager(store, streams)
 
-  // Create sync proxy if sync config provided
-  const syncProxy = sync ? createHubSync(sync) : undefined
+  // Create sync server for direct hub sync (reads from LiveStore's eventlog database)
+  const syncServer = createHubSyncServer({ dataDir, verbose })
 
   // Create model for AI SDK agent
   const model = createModel(modelConfig)
@@ -124,11 +126,9 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     })
   )
 
-  // Mount sync proxy routes if configured
-  if (syncProxy) {
-    log('Mounting sync proxy at /sync/*')
-    app.route('/sync', syncProxy.proxyApp)
-  }
+  // Mount sync server routes (always enabled)
+  log('Mounting sync server at /sync/*')
+  app.route('/sync', syncServer)
 
   // Logging middleware
   app.use('*', async (c, next) => {
@@ -347,7 +347,7 @@ async function handleWorkerEvent(
 
         if (existing) {
           // Update existing worker
-          await store.commit(
+          store.commit(
             events.workerUpdated({
               id: workerId,
               platform: event.platform ? JSON.stringify(event.platform) : undefined,
@@ -359,7 +359,7 @@ async function handleWorkerEvent(
           )
         } else {
           // Register new worker
-          await store.commit(
+          store.commit(
             events.workerRegistered({
               id: workerId,
               name: undefined,
@@ -383,7 +383,7 @@ async function handleWorkerEvent(
     case 'heartbeat': {
       // Update worker heartbeat
       const now = new Date().toISOString()
-      await store.commit(
+      store.commit(
         events.workerUpdated({
           id: workerId,
           status: 'online',
@@ -396,7 +396,7 @@ async function handleWorkerEvent(
     case 'tool.result': {
       // Update tool call with result
       const now = new Date().toISOString()
-      await store.commit(
+      store.commit(
         events.toolCallUpdated({
           id: event.callId,
           status: event.error ? 'failed' : 'completed',
@@ -466,14 +466,15 @@ async function handleClientCommand(
         })
       }
 
-      // Only create message if content is not empty
-      // Empty content means just create the thread
-      if (command.content.trim()) {
+      // Only create message if content is provided and not empty
+      // Empty/missing content means just create the thread
+      const content = command.content ?? ''
+      if (content.trim()) {
         console.log('[DEBUG] Creating user message in thread:', threadId)
         const message = await createMessage({
           threadId,
           role: 'user',
-          content: command.content,
+          content,
         })
 
         // Publish message event to client
@@ -489,7 +490,7 @@ async function handleClientCommand(
           // Run asynchronously without blocking the command response
           runAgentConversation(
             agentConfig,
-            command.content,
+            content,
             { threadId, clientId },
             streams,
             workerTools
@@ -563,6 +564,31 @@ async function handleClientCommand(
       // Acknowledge unsubscription
       streams.publish('client', clientId, {
         type: 'thread.unsubscribed',
+        threadId: command.threadId,
+      })
+      break
+    }
+
+    case 'thread.rename': {
+      console.log('[DEBUG] Handling thread.rename command:', command)
+      await updateThread(command.threadId, { title: command.title })
+
+      // Acknowledge rename
+      streams.publish('client', clientId, {
+        type: 'thread.renamed',
+        threadId: command.threadId,
+        title: command.title,
+      })
+      break
+    }
+
+    case 'thread.delete': {
+      console.log('[DEBUG] Handling thread.delete command:', command)
+      await deleteThread(command.threadId)
+
+      // Acknowledge deletion
+      streams.publish('client', clientId, {
+        type: 'thread.deleted',
         threadId: command.threadId,
       })
       break

@@ -4,7 +4,11 @@
  * This module exports only the schema definitions without Node.js dependencies.
  * Use @remy/hub/db for the full client with Node.js adapter.
  * Use @remy/hub/db/schema for browser-compatible schema-only exports.
+ *
+ * NOTE: reset.ts is NOT exported here because it uses Node.js fs module.
+ * To use the reset utility, run directly:
+ *   bun run packages/hub/src/db/reset.ts
  */
 
-export type { HubEvents, HubSchema, HubTables } from './schema.ts'
-export { events, schema, tables } from './schema.ts'
+export type { HubEvents, HubSchema, HubTables } from "./schema.ts";
+export { events, schema, tables } from "./schema.ts";

@@ -6,7 +6,7 @@
  */
 
 import { generateSecret, hashSecret } from '../auth.js'
-import { events, getCurrentStore, tables } from '../db/client.js'
+import { commitWithSync, events, getCurrentStore, tables } from '../db/client.js'
 
 export interface Client {
   id: string
@@ -44,7 +44,7 @@ function generateClientId(): string {
  * @param name - Optional human-readable name for the client
  * @returns Client record and plaintext secret
  */
-export function registerClient(name?: string): ClientRegistration {
+export async function registerClient(name?: string): Promise<ClientRegistration> {
   const store = getCurrentStore()
 
   // Generate ID and secret
@@ -54,7 +54,8 @@ export function registerClient(name?: string): ClientRegistration {
   const now = new Date().toISOString()
 
   // Commit the event
-  store.commit(
+  await commitWithSync(
+    store,
     events.clientRegistered({
       id,
       name: name || undefined,
@@ -161,7 +162,7 @@ export function listClients(): Omit<Client, 'secretHash'>[] {
  * @param id - Client ID to delete
  * @returns true if deleted, false if not found
  */
-export function deleteClient(id: string): boolean {
+export async function deleteClient(id: string): Promise<boolean> {
   const store = getCurrentStore()
 
   // Check if client exists
@@ -172,7 +173,7 @@ export function deleteClient(id: string): boolean {
   }
 
   // Commit delete event
-  store.commit(events.clientDeleted({ id }))
+  await commitWithSync(store, events.clientDeleted({ id }))
 
   return true
 }
@@ -186,7 +187,7 @@ export function deleteClient(id: string): boolean {
  * @param clientId - Client ID
  * @param threadId - Thread ID to subscribe to
  */
-export function subscribeToThread(clientId: string, threadId: string): void {
+export async function subscribeToThread(clientId: string, threadId: string): Promise<void> {
   const store = getCurrentStore()
 
   // Check if already subscribed
@@ -201,7 +202,8 @@ export function subscribeToThread(clientId: string, threadId: string): void {
 
   const now = new Date().toISOString()
 
-  store.commit(
+  await commitWithSync(
+    store,
     events.clientSubscriptionCreated({
       client_id: clientId,
       thread_id: threadId,
@@ -219,7 +221,7 @@ export function subscribeToThread(clientId: string, threadId: string): void {
  * @param threadId - Thread ID to unsubscribe from
  * @returns true if unsubscribed, false if not found
  */
-export function unsubscribeFromThread(clientId: string, threadId: string): boolean {
+export async function unsubscribeFromThread(clientId: string, threadId: string): Promise<boolean> {
   const store = getCurrentStore()
 
   // Check if subscription exists
@@ -231,7 +233,8 @@ export function unsubscribeFromThread(clientId: string, threadId: string): boole
     return false
   }
 
-  store.commit(
+  await commitWithSync(
+    store,
     events.clientSubscriptionDeleted({
       client_id: clientId,
       thread_id: threadId,
@@ -280,13 +283,14 @@ export function getThreadsForClient(clientId: string): string[] {
  * @param clientId - Client ID
  * @returns Number of subscriptions removed
  */
-export function unsubscribeFromAllThreads(clientId: string): number {
+export async function unsubscribeFromAllThreads(clientId: string): Promise<number> {
   const store = getCurrentStore()
 
   const rows = store.query(tables.client_subscriptions.where({ client_id: clientId }))
 
   for (const row of rows) {
-    store.commit(
+    await commitWithSync(
+      store,
       events.clientSubscriptionDeleted({
         client_id: row.client_id,
         thread_id: row.thread_id,

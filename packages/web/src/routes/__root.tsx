@@ -1,8 +1,9 @@
 import {
   HeadContent,
+  Outlet,
   Scripts,
   createRootRoute,
-  Outlet,
+  useRouterState,
 } from "@tanstack/react-router";
 import { Header } from "../components/layout/Header";
 import { Sidebar } from "../components/layout/Sidebar";
@@ -45,8 +46,28 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 /**
  * Root layout component - renders the app chrome
  * This runs client-side with LiveStore context
+ *
+ * Special routes like /clear-storage bypass the StoreProvider
+ * to allow clearing OPFS without worker locks.
  */
 function RootLayout() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+
+  // Routes that should bypass LiveStore (no worker initialization)
+  const bypassStoreRoutes = ["/clear-storage"];
+  const shouldBypassStore = bypassStoreRoutes.some((route) =>
+    pathname.startsWith(route),
+  );
+
+  // Render without StoreProvider for special utility routes
+  if (shouldBypassStore) {
+    return (
+      <div className="min-h-screen bg-background text-foreground">
+        <Outlet />
+      </div>
+    );
+  }
+
   return (
     <StoreProvider>
       <div className="flex h-screen">

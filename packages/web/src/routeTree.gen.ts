@@ -9,6 +9,8 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as SyncTestRouteImport } from './routes/sync-test'
+import { Route as ClearStorageRouteImport } from './routes/clear-storage'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as WorkersIndexRouteImport } from './routes/workers/index'
 import { Route as SchedulesIndexRouteImport } from './routes/schedules/index'
@@ -23,6 +25,16 @@ import { Route as DemoStartSsrSpaModeRouteImport } from './routes/demo/start.ssr
 import { Route as DemoStartSsrFullSsrRouteImport } from './routes/demo/start.ssr.full-ssr'
 import { Route as DemoStartSsrDataOnlyRouteImport } from './routes/demo/start.ssr.data-only'
 
+const SyncTestRoute = SyncTestRouteImport.update({
+  id: '/sync-test',
+  path: '/sync-test',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClearStorageRoute = ClearStorageRouteImport.update({
+  id: '/clear-storage',
+  path: '/clear-storage',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -91,6 +103,8 @@ const DemoStartSsrDataOnlyRoute = DemoStartSsrDataOnlyRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/clear-storage': typeof ClearStorageRoute
+  '/sync-test': typeof SyncTestRoute
   '/api/chat': typeof ApiChatRoute
   '/api/events': typeof ApiEventsRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
@@ -106,6 +120,8 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/clear-storage': typeof ClearStorageRoute
+  '/sync-test': typeof SyncTestRoute
   '/api/chat': typeof ApiChatRoute
   '/api/events': typeof ApiEventsRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
@@ -122,6 +138,8 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/clear-storage': typeof ClearStorageRoute
+  '/sync-test': typeof SyncTestRoute
   '/api/chat': typeof ApiChatRoute
   '/api/events': typeof ApiEventsRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
@@ -139,6 +157,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/clear-storage'
+    | '/sync-test'
     | '/api/chat'
     | '/api/events'
     | '/threads/$threadId'
@@ -154,6 +174,8 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/clear-storage'
+    | '/sync-test'
     | '/api/chat'
     | '/api/events'
     | '/threads/$threadId'
@@ -169,6 +191,8 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/clear-storage'
+    | '/sync-test'
     | '/api/chat'
     | '/api/events'
     | '/threads/$threadId'
@@ -185,6 +209,8 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ClearStorageRoute: typeof ClearStorageRoute
+  SyncTestRoute: typeof SyncTestRoute
   ApiChatRoute: typeof ApiChatRoute
   ApiEventsRoute: typeof ApiEventsRoute
   ThreadsThreadIdRoute: typeof ThreadsThreadIdRoute
@@ -201,6 +227,20 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/sync-test': {
+      id: '/sync-test'
+      path: '/sync-test'
+      fullPath: '/sync-test'
+      preLoaderRoute: typeof SyncTestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/clear-storage': {
+      id: '/clear-storage'
+      path: '/clear-storage'
+      fullPath: '/clear-storage'
+      preLoaderRoute: typeof ClearStorageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -297,6 +337,8 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ClearStorageRoute: ClearStorageRoute,
+  SyncTestRoute: SyncTestRoute,
   ApiChatRoute: ApiChatRoute,
   ApiEventsRoute: ApiEventsRoute,
   ThreadsThreadIdRoute: ThreadsThreadIdRoute,

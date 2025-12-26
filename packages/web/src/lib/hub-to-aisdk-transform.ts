@@ -256,12 +256,12 @@ export class HubToAISDKTransformer {
 				// These go to LiveStore, not the chat stream
 				return [];
 
-			default: {
-				// Type exhaustiveness check
-				const _exhaustive: never = event;
-				console.warn("Unknown event type:", (_exhaustive as ClientEvent).type);
-				return [];
-			}
+		default: {
+			// Handle unknown event types gracefully (e.g., "connected", "ping" from hub)
+			// These are SSE control events, not ClientEvents
+			console.log("Unknown event type:", (event as { type: string }).type);
+			return [];
+		}
 		}
 	}
 
@@ -364,6 +364,8 @@ export function createHubToAISDKStream(
 	const encoder = new TextEncoder();
 	const decoder = new TextDecoder();
 
+	let controllerClosed = false;
+
 	return new ReadableStream<Uint8Array>({
 		async start(controller) {
 			const reader = hubStream.getReader();
@@ -388,6 +390,7 @@ export function createHubToAISDKStream(
 						// Send [DONE] marker
 						controller.enqueue(encoder.encode("data: [DONE]\n\n"));
 						controller.close();
+						controllerClosed = true;
 						break;
 					}
 
@@ -408,7 +411,9 @@ export function createHubToAISDKStream(
 				}
 			} catch (error) {
 				console.error("Stream error:", error);
-				controller.error(error);
+				if (!controllerClosed) {
+					controller.error(error);
+				}
 			} finally {
 				reader.releaseLock();
 			}

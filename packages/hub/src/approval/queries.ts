@@ -4,7 +4,7 @@
 
 import type { Approval, ApprovalStatus, CreateApprovalInput, UpdateApprovalInput } from '@remy/core'
 import { generateApprovalId } from '@remy/core'
-import { events, getStore, tables } from '../db/client'
+import { commitWithSync, events, getStore, tables } from '../db/client'
 
 /**
  * Create a new approval
@@ -14,7 +14,8 @@ export async function createApproval(input: CreateApprovalInput): Promise<Approv
   const id = input.id || generateApprovalId()
   const now = new Date().toISOString()
 
-  await store.commit(
+  await commitWithSync(
+    store,
     events.approvalCreated({
       id,
       thread_id: input.threadId,
@@ -184,7 +185,7 @@ export async function updateApproval(
     return getApproval(id)
   }
 
-  await store.commit(events.approvalUpdated(updates))
+  await commitWithSync(store, events.approvalUpdated(updates))
 
   // Query back the updated approval
   return getApproval(id)
@@ -202,7 +203,7 @@ export async function deleteApproval(id: string): Promise<boolean> {
     return false
   }
 
-  await store.commit(events.approvalDeleted({ id }))
+  await commitWithSync(store, events.approvalDeleted({ id }))
 
   return true
 }
@@ -285,7 +286,8 @@ export async function markExpiredApprovals(): Promise<number> {
 
   // Update each one to expired status
   for (const approval of expired) {
-    await store.commit(
+    await commitWithSync(
+      store,
       events.approvalUpdated({
         id: approval.id,
         status: 'expired',

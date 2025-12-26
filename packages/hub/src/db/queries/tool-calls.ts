@@ -4,7 +4,7 @@
 
 import type { CreateToolCallInput, ToolCall, ToolCallStatus, UpdateToolCallInput } from '@remy/core'
 import { generateToolCallId } from '@remy/core'
-import { events, getStore, tables } from '../client'
+import { commitWithSync, events, getStore, tables } from '../client'
 
 /**
  * Database row type from LiveStore (snake_case)
@@ -51,7 +51,8 @@ export async function createToolCall(input: CreateToolCallInput): Promise<ToolCa
   const id = input.id || generateToolCallId()
   const now = new Date().toISOString()
 
-  await store.commit(
+  await commitWithSync(
+    store,
     events.toolCallCreated({
       id,
       thread_id: input.threadId,
@@ -173,7 +174,7 @@ export async function updateToolCall(
     return getToolCall(id)
   }
 
-  await store.commit(events.toolCallUpdated(updates))
+  await commitWithSync(store, events.toolCallUpdated(updates))
 
   return getToolCall(id)
 }
@@ -190,7 +191,7 @@ export async function deleteToolCall(id: string): Promise<boolean> {
     return false
   }
 
-  await store.commit(events.toolCallDeleted({ id }))
+  await commitWithSync(store, events.toolCallDeleted({ id }))
 
   return true
 }
@@ -221,7 +222,8 @@ export async function claimToolCall(id: string, workerId: string): Promise<ToolC
     return null
   }
 
-  await store.commit(
+  await commitWithSync(
+    store,
     events.toolCallUpdated({
       id,
       worker_id: workerId,
@@ -239,7 +241,8 @@ export async function claimToolCall(id: string, workerId: string): Promise<ToolC
 export async function completeToolCall(id: string, result: unknown): Promise<ToolCall | null> {
   const store = await getStore()
 
-  await store.commit(
+  await commitWithSync(
+    store,
     events.toolCallUpdated({
       id,
       status: 'completed',
@@ -257,7 +260,8 @@ export async function completeToolCall(id: string, result: unknown): Promise<Too
 export async function failToolCall(id: string, error: unknown): Promise<ToolCall | null> {
   const store = await getStore()
 
-  await store.commit(
+  await commitWithSync(
+    store,
     events.toolCallUpdated({
       id,
       status: 'failed',
@@ -286,7 +290,8 @@ export async function cancelThreadToolCalls(threadId: string): Promise<number> {
   const errorMessage = JSON.stringify({ message: 'Thread cancelled' })
 
   for (const call of pendingCalls) {
-    await store.commit(
+    await commitWithSync(
+      store,
       events.toolCallUpdated({
         id: call.id,
         status: 'failed',

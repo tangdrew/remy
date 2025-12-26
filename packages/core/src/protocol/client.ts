@@ -207,6 +207,23 @@ export interface ThreadUnsubscribedEvent {
 }
 
 /**
+ * Event sent when a thread is renamed
+ */
+export interface ThreadRenamedEvent {
+  type: 'thread.renamed'
+  threadId: string
+  title: string
+}
+
+/**
+ * Event sent when a thread is deleted
+ */
+export interface ThreadDeletedEvent {
+  type: 'thread.deleted'
+  threadId: string
+}
+
+/**
  * Event sent when an error occurs
  */
 export interface ErrorEvent {
@@ -236,6 +253,8 @@ export type ClientEvent =
   | ThreadCancelledEvent
   | ThreadSubscribedEvent
   | ThreadUnsubscribedEvent
+  | ThreadRenamedEvent
+  | ThreadDeletedEvent
   | ErrorEvent
   | WorkerStatusEvent
   | AssistantStreamingStartEvent
@@ -298,6 +317,23 @@ export interface ThreadUnsubscribeCommand {
 }
 
 /**
+ * Command to rename a thread
+ */
+export interface ThreadRenameCommand {
+  type: 'thread.rename'
+  threadId: string
+  title: string
+}
+
+/**
+ * Command to delete a thread
+ */
+export interface ThreadDeleteCommand {
+  type: 'thread.delete'
+  threadId: string
+}
+
+/**
  * All commands that can be sent from Client to Hub
  */
 export type ClientCommand =
@@ -306,6 +342,8 @@ export type ClientCommand =
   | ThreadCancelCommand
   | ThreadSubscribeCommand
   | ThreadUnsubscribeCommand
+  | ThreadRenameCommand
+  | ThreadDeleteCommand
 
 // ============================================================================
 // Type Guards
