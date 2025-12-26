@@ -8,7 +8,8 @@
     "./db": "./src/db/index.ts",
     "./db/client": "./src/db/client.ts",
     "./db/schema": "./src/db/schema.ts",
-    "./durable-streams-dev": "./src/durable-streams-dev.ts"
+    "./sync-client": "./src/sync-client.ts",
+    "./sync-server": "./src/sync-server.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",
@@ -22,7 +23,6 @@
     "@livestore/livestore": "0.3.1",
     "@modelcontextprotocol/sdk": "^1.0.4",
     "@remy/core": "workspace:*",
-    "@remy/livestore-sync-durable": "workspace:*",
     "ai": "^6.0.0",
     "cron-parser": "5.4.0",
     "effect": "3.15.5",

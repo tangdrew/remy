@@ -2,13 +2,13 @@
  * LiveStore adapter configuration
  *
  * Creates a LiveStore adapter with sync backend enabled by default.
- * Connects to hub's /sync/* endpoint for state synchronization.
+ * Connects directly to Hub for state synchronization.
  */
 
 import { join } from "node:path";
 import { makeAdapter } from "@livestore/adapter-node";
 import { Effect } from "effect";
-import { createDurableSyncBackend } from "@remy/livestore-sync-durable/client";
+import { createHubSyncBackend } from "@remy/hub/sync-client";
 
 /**
  * Get hub URL from environment
@@ -28,30 +28,29 @@ function getDataDir(): string {
 /**
  * Create LiveStore adapter
  *
- * Sync is enabled by default and connects to hub's /sync/* endpoint.
+ * Sync is enabled by default and connects directly to Hub.
  * Uses full initial sync with 30s timeout for reliable state synchronization.
  */
 export function createLiveStoreAdapter() {
   const dataDir = getDataDir();
   const hubUrl = getHubUrl();
 
-  console.log(`[LiveStore] Sync enabled, connecting to ${hubUrl}/sync`);
+  console.log(`[LiveStore] Sync enabled, connecting to ${hubUrl}`);
 
   return makeAdapter({
     storage: { type: "fs", baseDirectory: dataDir },
     sync: {
-      backend: (args: {
+      backend: (_args: {
         storeId: string;
         clientId: string;
         payload: unknown;
       }) =>
         Effect.sync(() =>
-          createDurableSyncBackend({
-            baseUrl: `${hubUrl}/sync`,
-            logId: "remy-hub",
+          createHubSyncBackend({
+            hubUrl,
           }),
         ),
-      initialSync: { _tag: "Blocking", timeout: 30_000 },
+      initialSyncOptions: { _tag: "Blocking", timeout: 30_000 },
     },
   });
 }

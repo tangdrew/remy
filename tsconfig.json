@@ -34,9 +34,7 @@
       "@remy/worker": ["./packages/worker/src"],
       "@remy/worker/*": ["./packages/worker/src/*"],
       "@remy/client": ["./packages/client/src"],
-      "@remy/client/*": ["./packages/client/src/*"],
-      "@remy/livestore-sync-durable": ["./packages/livestore-sync-durable/src"],
-      "@remy/livestore-sync-durable/*": ["./packages/livestore-sync-durable/src/*"]
+      "@remy/client/*": ["./packages/client/src/*"]
     },
 
     // Best practices

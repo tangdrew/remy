@@ -9,7 +9,7 @@ import type { WorkerRegisterEvent } from '@remy/core/protocol/worker'
 import type { Worker, WorkerStatus } from '@remy/core/types/worker'
 import { hashSecret, timingSafeEqual } from '../auth.js'
 import type { Store } from '../db/client.js'
-import { events, tables } from '../db/client.js'
+import { commitWithSync, events, tables } from '../db/client.js'
 
 const DEFAULT_TIMEOUT_MS = 90_000 // 90 seconds
 
@@ -75,11 +75,11 @@ export function validateWorkerSecret(store: Store, workerId: string, secret: str
  * @param secretHash - Hashed secret for authentication
  * @returns Registered worker entity
  */
-export function registerWorker(
+export async function registerWorker(
   store: Store,
   event: WorkerRegisterEvent,
   secretHash: string
-): Worker {
+): Promise<Worker> {
   const now = new Date().toISOString()
 
   // Check if worker already exists
@@ -87,7 +87,8 @@ export function registerWorker(
 
   if (existing) {
     // Update existing worker
-    store.commit(
+    await commitWithSync(
+      store,
       events.workerUpdated({
         id: event.workerId,
         capabilities: JSON.stringify(event.capabilities),
@@ -98,7 +99,8 @@ export function registerWorker(
     )
   } else {
     // Insert new worker
-    store.commit(
+    await commitWithSync(
+      store,
       events.workerRegistered({
         id: event.workerId,
         // WorkerRegisterEvent doesn't have a name field
@@ -128,10 +130,11 @@ export function registerWorker(
  * @param store - Store instance
  * @param workerId - Worker ID
  */
-export function updateHeartbeat(store: Store, workerId: string): void {
+export async function updateHeartbeat(store: Store, workerId: string): Promise<void> {
   const now = new Date().toISOString()
 
-  store.commit(
+  await commitWithSync(
+    store,
     events.workerUpdated({
       id: workerId,
       status: 'online',
@@ -183,10 +186,10 @@ export function getWorkerByTool(store: Store, toolName: string): Worker | null {
  * @param timeoutMs - Timeout in milliseconds (default: 90000)
  * @returns Array of worker IDs that were marked offline
  */
-export function checkWorkerTimeouts(
+export async function checkWorkerTimeouts(
   store: Store,
   timeoutMs: number = DEFAULT_TIMEOUT_MS
-): string[] {
+): Promise<string[]> {
   const cutoffTime = new Date(Date.now() - timeoutMs)
   const cutoffIso = cutoffTime.toISOString()
 
@@ -199,7 +202,8 @@ export function checkWorkerTimeouts(
     // Check if heartbeat is null or too old
     if (!row.last_heartbeat || row.last_heartbeat < cutoffIso) {
       // Mark as offline
-      store.commit(
+      await commitWithSync(
+        store,
         events.workerUpdated({
           id: row.id,
           status: 'offline',

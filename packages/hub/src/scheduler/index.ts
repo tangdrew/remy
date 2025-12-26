@@ -4,7 +4,7 @@
 
 import type { Schedule } from '@remy/core/types'
 import type { Store } from '../db/client.js'
-import { events, tables } from '../db/client.js'
+import { commitWithSync, events, tables } from '../db/client.js'
 import { expandTemplate, getNextRunTime } from './cron.js'
 
 export interface SchedulerOptions {
@@ -166,7 +166,8 @@ export class Scheduler {
       const nextRunAt = getNextRunTime(schedule.cron, now)
 
       // Update schedule in database
-      this.store.commit(
+      await commitWithSync(
+        this.store,
         events.scheduleUpdated({
           id: schedule.id,
           last_run_at: now.toISOString(),

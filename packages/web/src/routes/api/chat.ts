@@ -28,11 +28,31 @@ export const Route = createFileRoute("/api/chat")({
 				}
 
 				// Send message and stream response
-				const { threadId, content } = body;
+				// AI SDK sends messages in format: { messages: [{ role, parts: [{ type, text }] }] }
+				// We also support legacy format: { threadId, content }
+				const { threadId } = body;
+				let content: string | undefined;
+				
+				// Extract content from AI SDK message format
+				if (body.messages && Array.isArray(body.messages)) {
+					const lastMessage = body.messages[body.messages.length - 1];
+					if (lastMessage?.parts) {
+						// AI SDK v6 format: parts array with text parts
+						const textPart = lastMessage.parts.find((p: { type: string }) => p.type === "text");
+						content = textPart?.text;
+					} else if (lastMessage?.content) {
+						// AI SDK v5 format: content string
+						content = lastMessage.content;
+					}
+				} else {
+					// Legacy format: direct content field
+					content = body.content;
+				}
+
 				await fetch(`${serverConfig.hubUrl}/clients/${serverConfig.clientId}/commands`, {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ type: "message.send", threadId, content }),
+					body: JSON.stringify({ type: "message.send", threadId, content: content ?? "" }),
 				});
 
 				const hubSSE = await fetch(`${serverConfig.hubUrl}/clients/${serverConfig.clientId}/events`, {

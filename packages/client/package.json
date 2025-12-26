@@ -22,7 +22,6 @@
     "@opentui/react": "^0.1.62",
     "@remy/core": "workspace:*",
     "@remy/hub": "workspace:*",
-    "@remy/livestore-sync-durable": "workspace:*",
     "effect": "3.15.5",
     "react": "^19.2.3"
   }

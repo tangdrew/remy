@@ -4,7 +4,7 @@
 
 import type { CreateMessageInput, Message, MessageRole } from '@remy/core'
 import { generateMessageId } from '@remy/core'
-import { events, firstOrNull, getStore, tables } from '../client'
+import { commitWithSync, events, firstOrNull, getStore, tables } from '../client'
 
 /**
  * Database row type for messages (snake_case from SQL)
@@ -38,8 +38,9 @@ export async function createMessage(input: CreateMessageInput): Promise<Message>
   const store = await getStore()
   const id = input.id || generateMessageId()
 
-  // Commit the event
-  await store.commit(
+  // Commit the event (with sync log)
+  await commitWithSync(
+    store,
     events.messageCreated({
       id,
       thread_id: input.threadId,
@@ -121,8 +122,8 @@ export async function deleteMessage(id: string): Promise<boolean> {
     return false
   }
 
-  // Commit delete event
-  await store.commit(events.messageDeleted({ id }))
+  // Commit delete event (with sync log)
+  await commitWithSync(store, events.messageDeleted({ id }))
 
   return true
 }
@@ -136,9 +137,9 @@ export async function deleteThreadMessages(threadId: string): Promise<number> {
   // Get all messages for the thread
   const messages = store.query(tables.messages.where({ thread_id: threadId }))
 
-  // Commit delete event for each message
+  // Commit delete event for each message (with sync log)
   for (const message of messages) {
-    await store.commit(events.messageDeleted({ id: message.id }))
+    await commitWithSync(store, events.messageDeleted({ id: message.id }))
   }
 
   return messages.length
