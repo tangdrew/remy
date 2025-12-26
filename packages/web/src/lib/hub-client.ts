@@ -1,34 +1,108 @@
-import { serverConfig } from "./config";
+/**
+ * Hub API client functions
+ * Provides typed interfaces to the Remy hub server
+ */
 
-export async function sendCommand(command: object) {
-	const res = await fetch(
-		`${serverConfig.hubUrl}/clients/${serverConfig.clientId}/commands`,
+import type { Message, Thread } from "@remy/core";
+import { getHubConfig } from "./config";
+
+const config = getHubConfig();
+
+/**
+ * Fetch all threads for the current client
+ */
+export async function fetchThreads(): Promise<Thread[]> {
+	const response = await fetch(
+		`${config.hubUrl}/clients/${config.clientId}/threads`,
+		{
+			method: "GET",
+			headers: {
+				"Content-Type": "application/json",
+			},
+		},
+	);
+
+	if (!response.ok) {
+		throw new Error(`Failed to fetch threads: ${response.statusText}`);
+	}
+
+	const data = (await response.json()) as Array<{
+		id: string;
+		title: string | null;
+		status: string;
+		sourceType: string;
+		sourceId: string | null;
+		createdAt: string;
+		updatedAt: string;
+	}>;
+
+	// Convert date strings to Date objects
+	return data.map((thread) => ({
+		...thread,
+		createdAt: new Date(thread.createdAt),
+		updatedAt: new Date(thread.updatedAt),
+	})) as Thread[];
+}
+
+/**
+ * Fetch all messages for a specific thread
+ */
+export async function fetchMessages(threadId: string): Promise<Message[]> {
+	const response = await fetch(
+		`${config.hubUrl}/threads/${threadId}/messages`,
+		{
+			method: "GET",
+			headers: {
+				"Content-Type": "application/json",
+			},
+		},
+	);
+
+	if (!response.ok) {
+		throw new Error(`Failed to fetch messages: ${response.statusText}`);
+	}
+
+	const data = (await response.json()) as Array<{
+		id: string;
+		threadId: string;
+		role: string;
+		content: string;
+		createdAt: string;
+	}>;
+
+	// Convert date strings to Date objects
+	return data.map((message) => ({
+		...message,
+		createdAt: new Date(message.createdAt),
+	})) as Message[];
+}
+
+/**
+ * Send a command to the hub
+ */
+export async function sendCommand(command: {
+	type: string;
+	payload: Record<string, unknown>;
+}): Promise<void> {
+	const response = await fetch(
+		`${config.hubUrl}/clients/${config.clientId}/commands`,
 		{
 			method: "POST",
-			headers: { "Content-Type": "application/json" },
+			headers: {
+				"Content-Type": "application/json",
+			},
 			body: JSON.stringify(command),
 		},
 	);
-	if (!res.ok) throw new Error(`Hub error: ${res.status}`);
-	return res.json();
+
+	if (!response.ok) {
+		throw new Error(`Failed to send command: ${response.statusText}`);
+	}
 }
 
-export async function fetchThreads() {
-	const res = await fetch(
-		`${serverConfig.hubUrl}/clients/${serverConfig.clientId}/threads`,
-	);
-	if (!res.ok) throw new Error(`Hub error: ${res.status}`);
-	return res.json();
-}
-
-export async function fetchMessages(threadId: string) {
-	const res = await fetch(
-		`${serverConfig.hubUrl}/threads/${threadId}/messages`,
-	);
-	if (!res.ok) throw new Error(`Hub error: ${res.status}`);
-	return res.json();
-}
-
-export function getEventsUrl(clientId?: string) {
-	return `${serverConfig.hubUrl}/clients/${clientId || serverConfig.clientId}/events`;
+/**
+ * Get the URL for SSE event stream
+ */
+export function getEventsUrl(): string {
+	return `${config.hubUrl}/clients/${config.clientId}/events`;
 }

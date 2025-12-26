@@ -1,13 +1,20 @@
-// Client-side config (VITE_ prefix exposes to browser)
-// Hub runs on port 3100 by default (see packages/cli/src/commands/dev.ts)
-export const clientConfig = {
-	hubUrl: import.meta.env.VITE_HUB_URL || "http://localhost:3100",
-	clientId: import.meta.env.VITE_CLIENT_ID || "web-client",
-};
+/**
+ * Configuration for hub client connection
+ * Reads from Vite environment variables with fallbacks
+ */
 
-// Server-side config (for API routes only)
-export const serverConfig = {
-	hubUrl: process.env.REMY_HUB_URL || "http://localhost:3100",
-	clientId: process.env.REMY_CLIENT_ID || "web-client",
-	clientSecret: process.env.REMY_CLIENT_SECRET || "",
-};
+export interface HubConfig {
+	hubUrl: string;
+	clientId: string;
+}
+
+/**
+ * Get hub configuration from environment variables
+ * Uses VITE_ prefixed vars for client-side access
+ */
+export function getHubConfig(): HubConfig {
+	return {
+		hubUrl: import.meta.env.VITE_HUB_URL || "http://localhost:3100",
+		clientId: import.meta.env.VITE_CLIENT_ID || "web-client",
+	};
+}
