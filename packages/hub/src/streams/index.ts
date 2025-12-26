@@ -396,3 +396,6 @@ export class StreamManager {
     }
   }
 }
+
+// Export Durable Streams server integration
+export { startStreamServer, type StreamServer, type StreamServerOptions } from './server'
