@@ -27,9 +27,11 @@ export async function fetchThreads(): Promise<Thread[]> {
 	}
 
 	const json = await response.json();
-	
-	// Handle both { data: [...] } and [...] response formats
-	const data = (Array.isArray(json) ? json : json.data ?? []) as Array<{
+
+	// Handle various response formats: [...], { data: [...] }, { threads: [...] }
+	const data = (
+		Array.isArray(json) ? json : (json.threads ?? json.data ?? [])
+	) as Array<{
 		id: string;
 		title: string | null;
 		status: string;
@@ -66,9 +68,11 @@ export async function fetchMessages(threadId: string): Promise<Message[]> {
 	}
 
 	const json = await response.json();
-	
-	// Handle both { data: [...] } and [...] response formats
-	const data = (Array.isArray(json) ? json : json.data ?? []) as Array<{
+
+	// Handle various response formats: [...], { data: [...] }, { messages: [...] }
+	const data = (
+		Array.isArray(json) ? json : (json.messages ?? json.data ?? [])
+	) as Array<{
 		id: string;
 		threadId: string;
 		role: string;
