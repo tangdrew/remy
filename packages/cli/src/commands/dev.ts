@@ -21,7 +21,8 @@ import { createStore, setStore } from '@remy/hub/db/client'
 import { createDrizzleDatabase } from '@remy/hub/db'
 import { runMigrations } from '@remy/hub/db/drizzle-migrate'
 import { setThreadsDatabase } from '@remy/hub/db/queries/threads'
-import { startStreamServer, type StreamServer } from '@remy/hub/streams'
+import { setMessagesDatabase } from '@remy/hub/db/queries/messages'
+import { startStreamServer, OutboxPublisher, type StreamServer } from '@remy/hub/streams'
 import { WorkerRuntime } from '@remy/worker'
 import { Command } from 'commander'
 
@@ -51,6 +52,7 @@ async function startDev(options: DevOptions): Promise<void> {
 
   // Track components for graceful shutdown
   let streamServer: StreamServer | null = null
+  let outboxPublisher: OutboxPublisher | null = null
   let hubServer: Awaited<ReturnType<typeof createServer>> | null = null
   let workerRuntime: WorkerRuntime | null = null
   let isShuttingDown = false
@@ -80,6 +82,13 @@ async function startDev(options: DevOptions): Promise<void> {
         console.log('🏢 Stopping hub...')
         await hubServer.stop()
         console.log('✅ Hub stopped')
+      }
+
+      // Stop outbox publisher
+      if (outboxPublisher) {
+        console.log('📤 Stopping outbox publisher...')
+        outboxPublisher.stop()
+        console.log('✅ Outbox publisher stopped')
       }
 
       // Finally stop stream server
@@ -134,9 +143,17 @@ async function startDev(options: DevOptions): Promise<void> {
     await runMigrations({ dbPath: drizzleDbPath, verbose: false })
     const drizzleDb = createDrizzleDatabase(drizzleDbPath)
     setThreadsDatabase(drizzleDb)
+    setMessagesDatabase(drizzleDb)
     console.log('✅ Drizzle database initialized')
 
-    // 3. Start Hub Server
+    // 3. Start Outbox Publisher (publishes events from Drizzle to Durable Streams)
+    console.log('📤 Starting outbox publisher...')
+    const streamUrl = `http://localhost:${streamPort}/v1/stream/state:default`
+    outboxPublisher = new OutboxPublisher(drizzleDb, streamUrl, { pollIntervalMs: 100 })
+    await outboxPublisher.start()
+    console.log('✅ Outbox publisher started')
+
+    // 4. Start Hub Server
     console.log('🏢 Starting hub server...')
 
     // Create store (sync is now built into the hub server)
@@ -151,7 +168,7 @@ async function startDev(options: DevOptions): Promise<void> {
     })
     console.log(`✅ Hub server running on http://localhost:${port}\n`)
 
-    // 4. Start Worker Runtime with dev defaults
+    // 5. Start Worker Runtime with dev defaults
     console.log('🔧 Starting worker...')
     // Set dev defaults via environment if not already set
     if (!process.env.REMY_WORKER_ID) {
@@ -191,6 +208,9 @@ async function startDev(options: DevOptions): Promise<void> {
     }
     if (hubServer) {
       await hubServer.stop().catch(console.error)
+    }
+    if (outboxPublisher) {
+      outboxPublisher.stop()
     }
     if (streamServer) {
       await streamServer.stop().catch(console.error)

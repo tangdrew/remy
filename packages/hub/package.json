@@ -10,6 +10,7 @@
     "./db/schema": "./src/db/schema.ts",
     "./db/drizzle-migrate": "./src/db/drizzle-migrate.ts",
     "./db/queries/threads": "./src/db/queries/threads.ts",
+    "./db/queries/messages": "./src/db/queries/messages.ts",
     "./streams": "./src/streams/index.ts"
   },
   "devDependencies": {
