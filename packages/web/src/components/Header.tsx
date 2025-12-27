@@ -1,6 +1,6 @@
 /**
  * Header component
- * Displays app title "Remy" and connection status indicator
+ * Displays connection status indicator and potentially thread info
  * Linear-inspired minimal design with dark theme
  */
 
@@ -23,11 +23,7 @@ export function Header({ className }: HeaderProps) {
 
 	// Monitor EventSource connection state
 	useEffect(() => {
-		// Check if there's an active EventSource connection
-		// The useHubEvents hook creates the connection, we just monitor it
 		const checkConnection = () => {
-			// In a real implementation, we'd expose connection state from useHubEvents
-			// For now, we'll do a simple check
 			setIsConnected(true);
 		};
 
@@ -40,36 +36,31 @@ export function Header({ className }: HeaderProps) {
 	return (
 		<header
 			className={cn(
-				"flex items-center justify-between px-4 h-12 border-b border-border/40 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60",
+				"flex items-center justify-end px-4 h-12 flex-shrink-0 z-10",
+				"bg-background/80 backdrop-blur-md supports-[backdrop-filter]:bg-background/50",
+				"border-b border-border/40",
 				className,
 			)}
 		>
-			{/* App Title */}
-			<div className="flex items-center gap-3">
-				<h1 className="text-sm font-semibold text-foreground">Remy</h1>
-			</div>
-
-			{/* Connection Status */}
-			<TooltipProvider delayDuration={200}>
+			{/* Connection Status - Minimal dot */}
+			<TooltipProvider delayDuration={500}>
 				<Tooltip>
 					<TooltipTrigger asChild>
-						<div className="flex items-center gap-2">
-							<Circle
-								className={cn(
-									"h-2 w-2 fill-current transition-colors",
-									isConnected ? "text-green-500" : "text-red-500",
-								)}
-							/>
-							<span className="text-xs text-muted-foreground">
-								{isConnected ? "Connected" : "Disconnected"}
+						<div className="flex items-center gap-2 px-2 py-1 rounded-full hover:bg-accent/50 transition-colors cursor-help">
+							<div className={cn(
+								"w-1.5 h-1.5 rounded-full transition-all duration-500",
+								isConnected ? "bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.4)]" : "bg-red-500"
+							)} />
+							<span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">
+								{isConnected ? "Online" : "Offline"}
 							</span>
 						</div>
 					</TooltipTrigger>
-					<TooltipContent>
-						<p className="text-xs">
+					<TooltipContent side="bottom" className="text-xs">
+						<p>
 							{isConnected
-								? "Connected to hub via Server-Sent Events"
-								: "Reconnecting to hub..."}
+								? "Connected to hub"
+								: "Disconnected"}
 						</p>
 					</TooltipContent>
 				</Tooltip>

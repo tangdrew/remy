@@ -3,71 +3,71 @@
 /* Linear-inspired Dark Theme with oklch colors */
 @theme {
 	/* Light mode - clean and minimal */
-	--color-background: oklch(0.98 0 0);
-	--color-foreground: oklch(0.15 0 0);
+	--color-background: oklch(0.99 0 0);
+	--color-foreground: oklch(0.13 0.01 260);
 	--color-card: oklch(1 0 0);
-	--color-card-foreground: oklch(0.15 0 0);
+	--color-card-foreground: oklch(0.13 0.01 260);
 	--color-popover: oklch(1 0 0);
-	--color-popover-foreground: oklch(0.15 0 0);
-	--color-primary: oklch(0.55 0.18 280);
-	--color-primary-foreground: oklch(0.98 0 0);
-	--color-secondary: oklch(0.95 0 0);
-	--color-secondary-foreground: oklch(0.15 0 0);
-	--color-muted: oklch(0.96 0 0);
-	--color-muted-foreground: oklch(0.5 0 0);
-	--color-accent: oklch(0.95 0.01 280);
-	--color-accent-foreground: oklch(0.15 0 0);
+	--color-popover-foreground: oklch(0.13 0.01 260);
+	--color-primary: oklch(0.48 0.18 265); /* Linear Purple */
+	--color-primary-foreground: oklch(0.99 0 0);
+	--color-secondary: oklch(0.97 0 0);
+	--color-secondary-foreground: oklch(0.13 0.01 260);
+	--color-muted: oklch(0.97 0 0);
+	--color-muted-foreground: oklch(0.55 0.02 260);
+	--color-accent: oklch(0.96 0.01 260);
+	--color-accent-foreground: oklch(0.13 0.01 260);
 	--color-destructive: oklch(0.55 0.22 25);
-	--color-destructive-foreground: oklch(0.98 0 0);
-	--color-border: oklch(0.9 0 0);
-	--color-input: oklch(0.9 0 0);
-	--color-ring: oklch(0.55 0.18 280);
-	--radius-sm: 0.375rem;
-	--radius-md: 0.5rem;
-	--radius-lg: 0.75rem;
+	--color-destructive-foreground: oklch(0.99 0 0);
+	--color-border: oklch(0.94 0 0);
+	--color-input: oklch(0.94 0 0);
+	--color-ring: oklch(0.48 0.18 265);
+	--radius-sm: 0.25rem;
+	--radius-md: 0.375rem;
+	--radius-lg: 0.5rem;
 }
 
 /* Dark mode - near-black with blue tint, violet/purple accents */
 .dark {
 	@theme {
-		/* Near-black background with subtle blue tint */
-		--color-background: oklch(0.12 0.01 250);
-		--color-foreground: oklch(0.95 0 0);
+		/* Near-black background with subtle cool tint - Linear style */
+		--color-background: oklch(0.13 0.01 260);
+		--color-foreground: oklch(0.94 0.01 260);
 		
-		/* Cards slightly elevated from background */
-		--color-card: oklch(0.15 0.01 250);
-		--color-card-foreground: oklch(0.95 0 0);
+		/* Sidebar/Panels - Slightly lighter/different from bg */
+		--color-card: oklch(0.15 0.01 260);
+		--color-card-foreground: oklch(0.94 0.01 260);
 		
-		/* Popovers and dialogs */
-		--color-popover: oklch(0.15 0.01 250);
-		--color-popover-foreground: oklch(0.95 0 0);
+		/* Popovers */
+		--color-popover: oklch(0.15 0.01 260);
+		--color-popover-foreground: oklch(0.94 0.01 260);
 		
-		/* Violet/purple primary (Linear's signature color) */
-		--color-primary: oklch(0.60 0.20 285);
-		--color-primary-foreground: oklch(0.98 0 0);
+		/* Primary Brand Color - Electric Violet */
+		--color-primary: oklch(0.65 0.22 265);
+		--color-primary-foreground: oklch(0.99 0 0);
 		
-		/* Subtle secondary with purple tint */
-		--color-secondary: oklch(0.20 0.02 270);
-		--color-secondary-foreground: oklch(0.90 0 0);
+		/* Secondary - Subtle interaction states */
+		--color-secondary: oklch(0.18 0.02 260);
+		--color-secondary-foreground: oklch(0.94 0.01 260);
 		
-		/* Muted elements */
-		--color-muted: oklch(0.18 0.01 250);
-		--color-muted-foreground: oklch(0.60 0 0);
+		/* Muted - For metadata, secondary text */
+		--color-muted: oklch(0.18 0.02 260);
+		--color-muted-foreground: oklch(0.65 0.02 260);
 		
-		/* Accent with violet tint */
-		--color-accent: oklch(0.22 0.03 280);
-		--color-accent-foreground: oklch(0.95 0 0);
+		/* Accent - Hover states, selected items */
+		--color-accent: oklch(0.20 0.02 260);
+		--color-accent-foreground: oklch(0.99 0 0);
 		
-		/* Destructive red */
-		--color-destructive: oklch(0.55 0.22 25);
-		--color-destructive-foreground: oklch(0.98 0 0);
+		/* Destructive */
+		--color-destructive: oklch(0.6 0.2 25);
+		--color-destructive-foreground: oklch(0.99 0 0);
 		
-		/* Borders - subtle but visible */
-		--color-border: oklch(0.25 0.01 250);
-		--color-input: oklch(0.20 0.01 250);
+		/* Borders - Very subtle */
+		--color-border: oklch(0.22 0.01 260);
+		--color-input: oklch(0.22 0.01 260);
 		
-		/* Ring for focus states - bright violet */
-		--color-ring: oklch(0.65 0.22 285);
+		/* Ring - Focus rings */
+		--color-ring: oklch(0.65 0.22 265);
 	}
 }
 

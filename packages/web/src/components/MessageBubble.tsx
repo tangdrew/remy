@@ -3,13 +3,8 @@
  */
 
 import type { Message } from "@remy/core";
-import { Bot, User } from "lucide-react";
+import { Bot, User, Sparkles } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { Markdown } from "./Markdown";
 
@@ -23,65 +18,55 @@ export function MessageBubble({ message }: MessageBubbleProps) {
 
 	// Format timestamp
 	const timestamp = new Date(message.createdAt).toLocaleString(undefined, {
-		dateStyle: "medium",
-		timeStyle: "short",
+		hour: "numeric",
+		minute: "numeric",
 	});
+
+	if (isSystem) {
+		return (
+			<div className="flex w-full justify-center py-4">
+				<div className="text-xs text-muted-foreground bg-accent/30 px-3 py-1 rounded-full border border-border/50">
+					{message.content}
+				</div>
+			</div>
+		);
+	}
 
 	return (
 		<div
 			className={cn(
-				"group flex w-full gap-3 px-4 py-3 transition-colors hover:bg-muted/30",
-				isUser && "flex-row-reverse",
+				"group flex w-full gap-4 px-6 py-6 transition-colors hover:bg-card/30",
+				// No row-reverse, keep linear document flow
 			)}
 		>
-			{/* Avatar */}
-			<Avatar className="size-8 shrink-0">
-				<AvatarFallback
-					className={cn(
-						"bg-muted text-muted-foreground",
-						isUser && "bg-primary/10 text-primary",
-						!isUser && !isSystem && "bg-accent text-accent-foreground",
-					)}
-				>
-					{isUser ? <User className="size-4" /> : <Bot className="size-4" />}
-				</AvatarFallback>
-			</Avatar>
+			{/* Avatar column */}
+			<div className="flex-shrink-0 pt-1">
+				<Avatar className={cn(
+					"size-7 border border-border/50 shadow-sm", 
+					isUser ? "bg-muted" : "bg-primary/10"
+				)}>
+					<AvatarFallback className={cn(
+						"text-[10px] font-medium",
+						isUser ? "text-muted-foreground" : "text-primary"
+					)}>
+						{isUser ? <User className="size-4" /> : <Sparkles className="size-4" />}
+					</AvatarFallback>
+				</Avatar>
+			</div>
 
-			{/* Message content */}
-			<div
-				className={cn("flex-1 min-w-0", isUser && "flex flex-col items-end")}
-			>
-				{/* Role label with timestamp tooltip */}
-				<Tooltip>
-					<TooltipTrigger asChild>
-						<div
-							className={cn(
-								"mb-1 text-xs font-medium text-muted-foreground",
-								isUser && "text-right",
-							)}
-						>
-							{isUser ? "You" : isSystem ? "System" : "Assistant"}
-						</div>
-					</TooltipTrigger>
-					<TooltipContent>
-						<p>{timestamp}</p>
-					</TooltipContent>
-				</Tooltip>
+			{/* Content column */}
+			<div className="flex-1 min-w-0 space-y-1">
+				<div className="flex items-center gap-2">
+					<span className="text-xs font-semibold text-foreground/80">
+						{isUser ? "You" : "Remy"}
+					</span>
+					<span className="text-[10px] text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity">
+						{timestamp}
+					</span>
+				</div>
 
-				{/* Message body */}
-				<div
-					className={cn(
-						"max-w-full text-sm text-foreground",
-						isSystem && "italic text-muted-foreground",
-					)}
-				>
-					{isSystem ? (
-						// System messages as plain text
-						<p className="leading-relaxed">{message.content}</p>
-					) : (
-						// User and assistant messages as markdown
-						<Markdown>{message.content}</Markdown>
-					)}
+				<div className="text-sm leading-relaxed text-foreground/90 markdown-content">
+					<Markdown>{message.content}</Markdown>
 				</div>
 			</div>
 		</div>
