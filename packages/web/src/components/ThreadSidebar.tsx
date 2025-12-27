@@ -5,7 +5,7 @@
  */
 
 import { isThisWeek, isToday, isYesterday } from "date-fns";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, MessageSquarePlus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { createThread } from "../lib/hub-client";
 import { cn } from "../lib/utils";
@@ -14,6 +14,7 @@ import { ThreadItem } from "./ThreadItem";
 import { Input } from "./ui/input";
 import { ScrollArea } from "./ui/scroll-area";
 import { Separator } from "./ui/separator";
+import { Button } from "./ui/button"; // Assuming we have a Button component or I'll use standard button
 
 interface ThreadSidebarProps {
 	selectedThreadId?: string;
@@ -37,8 +38,6 @@ export function ThreadSidebar({
 
 		try {
 			setIsCreating(true);
-			// Use typed createThread helper from hub-client
-			// This sends message.send with empty content to create thread only
 			await createThread();
 		} catch (error) {
 			console.error("Failed to create thread:", error);
@@ -52,18 +51,15 @@ export function ThreadSidebar({
 	};
 
 	const handleRename = (threadId: string) => {
-		// TODO: Implement rename functionality
 		console.log("Rename thread:", threadId);
 	};
 
 	const handleDelete = (threadId: string) => {
-		// TODO: Implement delete functionality
 		console.log("Delete thread:", threadId);
 	};
 
 	// Group threads by date
 	const groupedThreads = useMemo(() => {
-		// Filter threads by search query
 		const filteredThreads = threads.filter((thread) => {
 			if (!searchQuery.trim()) return true;
 			const query = searchQuery.toLowerCase();
@@ -73,16 +69,12 @@ export function ThreadSidebar({
 			);
 		});
 
-		// Sort by most recent first
 		const sortedThreads = [...filteredThreads].sort((a, b) => {
 			const aTime = a.createdAt?.getTime?.() ?? 0;
 			const bTime = b.createdAt?.getTime?.() ?? 0;
-			const aValid = !isNaN(aTime) ? aTime : 0;
-			const bValid = !isNaN(bTime) ? bTime : 0;
-			return bValid - aValid;
+			return (isNaN(bTime) ? 0 : bTime) - (isNaN(aTime) ? 0 : aTime);
 		});
 
-		// Group by date ranges
 		const groups: Record<ThreadGroup, typeof sortedThreads> = {
 			Today: [],
 			Yesterday: [],
@@ -100,11 +92,7 @@ export function ThreadSidebar({
 				groups.Today.push(thread);
 			} else if (isYesterday(thread.createdAt)) {
 				groups.Yesterday.push(thread);
-			} else if (
-				isThisWeek(thread.createdAt, {
-					weekStartsOn: 1, // Monday
-				})
-			) {
+			} else if (isThisWeek(thread.createdAt, { weekStartsOn: 1 })) {
 				groups["This Week"].push(thread);
 			} else {
 				groups.Older.push(thread);
@@ -120,73 +108,82 @@ export function ThreadSidebar({
 	);
 
 	return (
-		<div className={cn("flex flex-col h-full bg-background", className)}>
-			{/* Header with New Thread button */}
-			<div className="p-3 border-b border-border/40 space-y-3">
-				<button
-					type="button"
-					onClick={handleNewThread}
-					disabled={isCreating}
-					className={cn(
-						"w-full flex items-center justify-center gap-2",
-						"px-3 py-2 rounded-md text-sm font-medium",
-						"bg-violet-600 text-white hover:bg-violet-700",
-						"focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2",
-						"disabled:opacity-50 disabled:cursor-not-allowed",
-						"transition-colors",
-					)}
-				>
-					<Plus className="w-4 h-4" />
-					<span>{isCreating ? "Creating..." : "New Thread"}</span>
-				</button>
+		<div className={cn("flex flex-col h-full bg-card/50", className)}>
+			{/* Header Area */}
+			<div className="flex flex-col gap-2 p-3 pb-0">
+				<div className="flex items-center justify-between px-1">
+					<span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+						Threads
+					</span>
+					<button
+						onClick={handleNewThread}
+						disabled={isCreating}
+						className={cn(
+							"p-1 text-muted-foreground hover:text-foreground hover:bg-accent/50 rounded-sm transition-colors",
+							"focus:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+							"disabled:opacity-50"
+						)}
+						title="New Thread"
+					>
+						<MessageSquarePlus className="w-4 h-4" />
+					</button>
+				</div>
 
 				{/* Search input */}
-				<div className="relative">
-					<Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
-					<Input
+				<div className="relative group">
+					<Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-muted-foreground group-focus-within:text-foreground transition-colors" />
+					<input
 						type="search"
-						placeholder="Search threads..."
+						placeholder="Search..."
 						value={searchQuery}
 						onChange={(e) => setSearchQuery(e.target.value)}
 						className={cn(
-							"pl-8 h-8 text-sm bg-accent/20 border-accent/40",
-							"focus-visible:ring-1 focus-visible:ring-violet-500",
+							"w-full h-8 pl-8 pr-3 text-sm bg-transparent border border-transparent rounded-md",
+							"text-foreground placeholder:text-muted-foreground/50",
+							"hover:bg-accent/30 focus:bg-accent/50 focus:border-border/50",
+							"transition-all duration-200 outline-none"
 						)}
 					/>
 				</div>
 			</div>
 
-			{/* Thread list with groups */}
-			<ScrollArea className="flex-1">
-				<div className="p-2">
+			{/* Thread list */}
+			<ScrollArea className="flex-1 mt-2">
+				<div className="px-2 pb-2">
 					{!hasThreads ? (
-						<div className="flex items-center justify-center py-12 px-4">
-							<p className="text-sm text-muted-foreground text-center">
-								No threads yet.
-								<br />
-								Click "New Thread" to start.
-							</p>
+						<div className="flex flex-col items-center justify-center py-12 px-4 space-y-3 text-center">
+							<div className="p-3 rounded-full bg-accent/20">
+								<MessageSquarePlus className="w-5 h-5 text-muted-foreground" />
+							</div>
+							<div className="space-y-1">
+								<p className="text-sm font-medium text-foreground">No threads</p>
+								<p className="text-xs text-muted-foreground">
+									Start a conversation to get help.
+								</p>
+							</div>
+							<button 
+								onClick={handleNewThread}
+								className="text-xs text-primary hover:underline"
+							>
+								Create New Thread
+							</button>
 						</div>
 					) : !hasFilteredThreads ? (
-						<div className="flex items-center justify-center py-12 px-4">
-							<p className="text-sm text-muted-foreground text-center">
-								No threads match your search.
-							</p>
+						<div className="py-8 text-center text-xs text-muted-foreground">
+							No threads match "{searchQuery}"
 						</div>
 					) : (
 						<div className="space-y-4">
-							{(
-								["Today", "Yesterday", "This Week", "Older"] as ThreadGroup[]
-							).map((groupName) => {
+							{(Object.keys(groupedThreads) as ThreadGroup[]).map((groupName) => {
 								const groupThreads = groupedThreads[groupName];
 								if (groupThreads.length === 0) return null;
 
 								return (
 									<div key={groupName} className="space-y-1">
-										<h3 className="px-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+										<h3 className="px-3 py-1 text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-widest">
 											{groupName}
 										</h3>
-										<div className="space-y-0.5">
+										<div className="space-y-[1px]">
 											{groupThreads.map((thread) => (
 												<ThreadItem
 													key={thread.id}
@@ -198,10 +195,6 @@ export function ThreadSidebar({
 												/>
 											))}
 										</div>
-										{groupName !== "Older" &&
-											groupedThreads.Older.length > 0 && (
-												<Separator className="my-2" />
-											)}
 									</div>
 								);
 							})}

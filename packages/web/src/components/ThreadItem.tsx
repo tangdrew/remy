@@ -8,7 +8,6 @@ import { formatDistanceToNow } from "date-fns";
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { cn } from "../lib/utils";
-import { Badge } from "./ui/badge";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -34,34 +33,22 @@ export function ThreadItem({
 	const [isHovered, setIsHovered] = useState(false);
 
 	const formatDate = (date: Date) => {
-		// Guard against invalid dates
 		if (!date || !(date instanceof Date) || isNaN(date.getTime())) {
-			console.warn("[ThreadItem] Invalid date:", date);
-			return "Unknown";
+			return "";
 		}
-
 		try {
-			return formatDistanceToNow(date, { addSuffix: true });
-		} catch (error) {
-			console.warn("[ThreadItem] Error formatting date:", error);
-			return "Unknown";
-		}
-	};
-
-	const getStatusBadgeVariant = (
-		status: string,
-	): "default" | "secondary" | "destructive" | "outline" => {
-		switch (status) {
-			case "active":
-				return "default"; // violet
-			case "completed":
-				return "secondary"; // green via custom styling
-			case "error":
-				return "destructive"; // red
-			case "cancelled":
-				return "outline"; // muted
-			default:
-				return "default";
+			// Shorten the format: "5m", "2h", "1d" style would be better but simple distance is fine for now
+			return formatDistanceToNow(date, { addSuffix: false })
+				.replace("about ", "")
+				.replace(" hours", "h")
+				.replace(" hour", "h")
+				.replace(" minutes", "m")
+				.replace(" minute", "m")
+				.replace(" days", "d")
+				.replace(" day", "d")
+				.replace("less than a minute", "now");
+		} catch {
+			return "";
 		}
 	};
 
@@ -79,7 +66,7 @@ export function ThreadItem({
 
 	return (
 		<div
-			className="relative group"
+			className="relative group px-1"
 			onMouseEnter={() => setIsHovered(true)}
 			onMouseLeave={() => setIsHovered(false)}
 		>
@@ -87,59 +74,57 @@ export function ThreadItem({
 				type="button"
 				onClick={() => onSelect(thread.id)}
 				className={cn(
-					"w-full px-3 py-2 text-left rounded-md transition-all",
-					"hover:bg-accent/50",
-					"focus:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-					"border-l-2 border-transparent",
-					isSelected &&
-						"bg-accent/30 border-l-violet-500 dark:border-l-violet-400",
-					"relative",
+					"w-full px-2.5 py-2 text-left rounded-md transition-all duration-200",
+					"hover:bg-accent/40",
+					"focus:outline-none focus-visible:ring-1 focus-visible:ring-ring/50",
+					isSelected ? "bg-accent/60 text-foreground font-medium" : "text-foreground/80",
+					"group/item"
 				)}
 			>
-				<div className="flex items-start justify-between gap-2">
-					<div className="flex-1 min-w-0">
-						<div className="flex items-center gap-2 mb-1">
-							<span className="font-medium text-sm truncate">
-								{thread.title || "Untitled Thread"}
-							</span>
-							<Badge
-								variant={getStatusBadgeVariant(thread.status)}
-								className={cn(
-									"text-[10px] px-1.5 py-0 h-4 font-normal",
-									thread.status === "completed" &&
-										"bg-green-500/10 text-green-600 dark:text-green-400 hover:bg-green-500/20",
-								)}
-							>
-								{thread.status}
-							</Badge>
-						</div>
-						<div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+				<div className="flex items-center justify-between gap-2">
+					<div className="flex-1 min-w-0 flex flex-col gap-0.5">
+						<span className={cn(
+							"text-sm truncate leading-tight",
+							isSelected ? "text-foreground" : "text-foreground/90 group-hover/item:text-foreground"
+						)}>
+							{thread.title || "Untitled Thread"}
+						</span>
+						
+						<div className="flex items-center gap-1.5 text-[10px] text-muted-foreground/70">
 							<span>{formatDate(thread.createdAt)}</span>
-							{thread.sourceType && (
+							{thread.status !== 'active' && (
 								<>
 									<span>•</span>
-									<span className="capitalize">{thread.sourceType}</span>
+									<span className={cn(
+										"capitalize",
+										thread.status === 'completed' && "text-green-500/80",
+										thread.status === 'error' && "text-destructive/80"
+									)}>
+										{thread.status}
+									</span>
 								</>
 							)}
 						</div>
 					</div>
 
-					{/* Actions dropdown - visible on hover */}
-					{isHovered && (
+					{/* Actions dropdown - visible on hover or if open */}
+					{(isHovered || isSelected) && (
 						<DropdownMenu>
 							<DropdownMenuTrigger asChild>
 								<button
 									type="button"
 									onClick={(e) => e.stopPropagation()}
-									className="flex-shrink-0 p-1 rounded hover:bg-accent transition-colors"
+									className={cn(
+										"flex-shrink-0 p-1 rounded opacity-0 group-hover:opacity-100 transition-opacity",
+										"hover:bg-background/80 hover:text-foreground",
+										"focus:opacity-100 focus:outline-none"
+									)}
 								>
 									<MoreHorizontal className="w-3.5 h-3.5 text-muted-foreground" />
 								</button>
 							</DropdownMenuTrigger>
-							<DropdownMenuContent align="end" className="w-40">
-								<DropdownMenuItem
-									onClick={(e) => handleMenuAction(e, "rename")}
-								>
+							<DropdownMenuContent align="end" className="w-40 bg-popover/95 backdrop-blur-sm">
+								<DropdownMenuItem onClick={(e) => handleMenuAction(e, "rename")}>
 									<Pencil className="w-3.5 h-3.5 mr-2" />
 									Rename
 								</DropdownMenuItem>
@@ -155,6 +140,11 @@ export function ThreadItem({
 					)}
 				</div>
 			</button>
+			
+			{/* Active indicator line */}
+			{isSelected && (
+				<div className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-4 bg-primary rounded-r-full" />
+			)}
 		</div>
 	);
 }
