@@ -334,6 +334,14 @@ export interface ThreadDeleteCommand {
 }
 
 /**
+ * Command to create a new thread
+ */
+export interface ThreadCreateCommand {
+  type: 'thread.create'
+  title?: string
+}
+
+/**
  * All commands that can be sent from Client to Hub
  */
 export type ClientCommand =
@@ -344,6 +352,7 @@ export type ClientCommand =
   | ThreadUnsubscribeCommand
   | ThreadRenameCommand
   | ThreadDeleteCommand
+  | ThreadCreateCommand
 
 // ============================================================================
 // Type Guards

@@ -73,6 +73,18 @@ interface StreamSubscription {
 let connectionCounter = 0
 
 /**
+ * Message stats interface
+ */
+export interface MessageStats {
+  totalMessages: number
+  messageCountByEntity: Map<string, number>
+  lastMessageByEntity: Map<string, Date>
+  averageLatency: number | null
+  maxLatency: number | null
+  minLatency: number | null
+}
+
+/**
  * StreamManager - manages SSE streams for workers and clients
  *
  * Deep module: Simple interface hides complexity of:
@@ -82,6 +94,7 @@ let connectionCounter = 0
  * - SSE protocol details
  * - Streaming token delivery
  * - Client disconnect detection
+ * - Message counting and latency tracking
  */
 export class StreamManager {
   // Map of connectionId -> subscription (supports multiple connections per entity)
@@ -89,6 +102,11 @@ export class StreamManager {
   // Map of entityKey -> Set<connectionId> (for broadcast to all connections)
   private entityConnections = new Map<string, Set<string>>()
   private messageQueues = new Map<string, Array<WorkerCommand | ClientEvent>>()
+  // Message tracking
+  private messageCountByEntity = new Map<string, number>()
+  private lastMessageByEntity = new Map<string, Date>()
+  private latencies: number[] = []
+  private totalMessages = 0
 
   /**
    * Subscribe to a stream (creates SSE connection)
@@ -191,6 +209,7 @@ export class StreamManager {
   ): boolean {
     const entityKey = `${type}:${entityId}`
     const connections = this.entityConnections.get(entityKey)
+    const startTime = Date.now()
 
     console.log(`[StreamManager] publish() called: ${entityKey}, event: ${message.type}`)
 
@@ -221,6 +240,22 @@ export class StreamManager {
         })
         subscription.lastMessageAt = new Date()
         delivered = true
+      }
+    }
+
+    // Track message stats
+    if (delivered) {
+      const endTime = Date.now()
+      const latency = endTime - startTime
+
+      this.totalMessages++
+      this.messageCountByEntity.set(entityKey, (this.messageCountByEntity.get(entityKey) || 0) + 1)
+      this.lastMessageByEntity.set(entityKey, new Date())
+
+      // Track latency (keep last 1000 samples)
+      this.latencies.push(latency)
+      if (this.latencies.length > 1000) {
+        this.latencies.shift()
       }
     }
 
@@ -324,6 +359,31 @@ export class StreamManager {
     const entityKey = `${type}:${entityId}`
     const connections = this.entityConnections.get(entityKey)
     return connections !== undefined && connections.size > 0
+  }
+
+  /**
+   * Get message statistics
+   */
+  getMessageStats(): MessageStats {
+    let averageLatency: number | null = null
+    let maxLatency: number | null = null
+    let minLatency: number | null = null
+
+    if (this.latencies.length > 0) {
+      const sum = this.latencies.reduce((a, b) => a + b, 0)
+      averageLatency = sum / this.latencies.length
+      maxLatency = Math.max(...this.latencies)
+      minLatency = Math.min(...this.latencies)
+    }
+
+    return {
+      totalMessages: this.totalMessages,
+      messageCountByEntity: this.messageCountByEntity,
+      lastMessageByEntity: this.lastMessageByEntity,
+      averageLatency,
+      maxLatency,
+      minLatency,
+    }
   }
 
   /**

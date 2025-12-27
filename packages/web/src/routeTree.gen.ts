@@ -10,33 +10,102 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as WorkersIndexRouteImport } from './routes/workers/index'
+import { Route as TopologyIndexRouteImport } from './routes/topology/index'
+import { Route as ThreadsIndexRouteImport } from './routes/threads/index'
+import { Route as SchedulesIndexRouteImport } from './routes/schedules/index'
+import { Route as ThreadsThreadIdRouteImport } from './routes/threads/$threadId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WorkersIndexRoute = WorkersIndexRouteImport.update({
+  id: '/workers/',
+  path: '/workers/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TopologyIndexRoute = TopologyIndexRouteImport.update({
+  id: '/topology/',
+  path: '/topology/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ThreadsIndexRoute = ThreadsIndexRouteImport.update({
+  id: '/threads/',
+  path: '/threads/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SchedulesIndexRoute = SchedulesIndexRouteImport.update({
+  id: '/schedules/',
+  path: '/schedules/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ThreadsThreadIdRoute = ThreadsThreadIdRouteImport.update({
+  id: '/threads/$threadId',
+  path: '/threads/$threadId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/threads/$threadId': typeof ThreadsThreadIdRoute
+  '/schedules': typeof SchedulesIndexRoute
+  '/threads': typeof ThreadsIndexRoute
+  '/topology': typeof TopologyIndexRoute
+  '/workers': typeof WorkersIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/threads/$threadId': typeof ThreadsThreadIdRoute
+  '/schedules': typeof SchedulesIndexRoute
+  '/threads': typeof ThreadsIndexRoute
+  '/topology': typeof TopologyIndexRoute
+  '/workers': typeof WorkersIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/threads/$threadId': typeof ThreadsThreadIdRoute
+  '/schedules/': typeof SchedulesIndexRoute
+  '/threads/': typeof ThreadsIndexRoute
+  '/topology/': typeof TopologyIndexRoute
+  '/workers/': typeof WorkersIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/threads/$threadId'
+    | '/schedules'
+    | '/threads'
+    | '/topology'
+    | '/workers'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/threads/$threadId'
+    | '/schedules'
+    | '/threads'
+    | '/topology'
+    | '/workers'
+  id:
+    | '__root__'
+    | '/'
+    | '/threads/$threadId'
+    | '/schedules/'
+    | '/threads/'
+    | '/topology/'
+    | '/workers/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ThreadsThreadIdRoute: typeof ThreadsThreadIdRoute
+  SchedulesIndexRoute: typeof SchedulesIndexRoute
+  ThreadsIndexRoute: typeof ThreadsIndexRoute
+  TopologyIndexRoute: typeof TopologyIndexRoute
+  WorkersIndexRoute: typeof WorkersIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +117,51 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/workers/': {
+      id: '/workers/'
+      path: '/workers'
+      fullPath: '/workers'
+      preLoaderRoute: typeof WorkersIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/topology/': {
+      id: '/topology/'
+      path: '/topology'
+      fullPath: '/topology'
+      preLoaderRoute: typeof TopologyIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/threads/': {
+      id: '/threads/'
+      path: '/threads'
+      fullPath: '/threads'
+      preLoaderRoute: typeof ThreadsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/schedules/': {
+      id: '/schedules/'
+      path: '/schedules'
+      fullPath: '/schedules'
+      preLoaderRoute: typeof SchedulesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/threads/$threadId': {
+      id: '/threads/$threadId'
+      path: '/threads/$threadId'
+      fullPath: '/threads/$threadId'
+      preLoaderRoute: typeof ThreadsThreadIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ThreadsThreadIdRoute: ThreadsThreadIdRoute,
+  SchedulesIndexRoute: SchedulesIndexRoute,
+  ThreadsIndexRoute: ThreadsIndexRoute,
+  TopologyIndexRoute: TopologyIndexRoute,
+  WorkersIndexRoute: WorkersIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,0 +1,188 @@
+/**
+ * ScheduleList - List view of all schedules
+ *
+ * Displays:
+ * - All schedules in a grid layout
+ * - Loading and error states
+ * - Empty state with create button
+ */
+
+import type { CreateScheduleInput, Schedule } from "@remy/core";
+import { Plus } from "lucide-react";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogContent,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
+import { useSchedules } from "@/hooks/useSchedules";
+import { ScheduleCard } from "./ScheduleCard";
+import { ScheduleDeleteConfirm } from "./ScheduleDeleteConfirm";
+import { ScheduleForm } from "./ScheduleForm";
+
+export function ScheduleList() {
+	const {
+		schedules,
+		loading,
+		error,
+		createNewSchedule,
+		updateScheduleById,
+		deleteScheduleById,
+	} = useSchedules();
+
+	const [showCreateDialog, setShowCreateDialog] = useState(false);
+	const [editingSchedule, setEditingSchedule] = useState<Schedule | null>(null);
+	const [deletingSchedule, setDeletingSchedule] = useState<Schedule | null>(
+		null,
+	);
+
+	const handleCreate = async (data: CreateScheduleInput) => {
+		const result = await createNewSchedule(data);
+		if (result) {
+			setShowCreateDialog(false);
+		}
+	};
+
+	const handleUpdate = async (data: CreateScheduleInput) => {
+		if (!editingSchedule) return;
+
+		const result = await updateScheduleById(editingSchedule.id, data);
+		if (result) {
+			setEditingSchedule(null);
+		}
+	};
+
+	const handleDelete = async () => {
+		if (!deletingSchedule) return;
+
+		const result = await deleteScheduleById(deletingSchedule.id);
+		if (result) {
+			setDeletingSchedule(null);
+		}
+	};
+
+	const handleToggleEnabled = async (id: string, enabled: boolean) => {
+		await updateScheduleById(id, { enabled });
+	};
+
+	// Loading state
+	if (loading) {
+		return (
+			<div className="flex items-center justify-center h-64">
+				<p className="text-muted-foreground">Loading schedules...</p>
+			</div>
+		);
+	}
+
+	// Error state
+	if (error) {
+		return (
+			<div className="flex items-center justify-center h-64">
+				<p className="text-destructive">Error: {error}</p>
+			</div>
+		);
+	}
+
+	// Empty state
+	if (schedules.length === 0) {
+		return (
+			<div className="flex flex-col items-center justify-center h-64 gap-4">
+				<div className="text-center">
+					<p className="text-muted-foreground text-lg font-medium">
+						No schedules yet
+					</p>
+					<p className="text-muted-foreground text-sm">
+						Create your first schedule to automate tasks
+					</p>
+				</div>
+				<Button onClick={() => setShowCreateDialog(true)}>
+					<Plus className="h-4 w-4 mr-2" />
+					Create Schedule
+				</Button>
+
+				{/* Create Dialog */}
+				<Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+					<DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+						<DialogHeader>
+							<DialogTitle>Create Schedule</DialogTitle>
+						</DialogHeader>
+						<ScheduleForm
+							onSubmit={handleCreate}
+							onCancel={() => setShowCreateDialog(false)}
+						/>
+					</DialogContent>
+				</Dialog>
+			</div>
+		);
+	}
+
+	return (
+		<div className="space-y-4">
+			{/* Header with Create Button */}
+			<div className="flex items-center justify-between">
+				<h2 className="text-2xl font-bold">Schedules</h2>
+				<Button onClick={() => setShowCreateDialog(true)}>
+					<Plus className="h-4 w-4 mr-2" />
+					Create Schedule
+				</Button>
+			</div>
+
+			{/* Schedule Cards Grid */}
+			<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+				{schedules.map((schedule) => (
+					<ScheduleCard
+						key={schedule.id}
+						schedule={schedule}
+						onToggleEnabled={handleToggleEnabled}
+						onEdit={setEditingSchedule}
+						onDelete={setDeletingSchedule}
+					/>
+				))}
+			</div>
+
+			{/* Create Dialog */}
+			<Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+				<DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+					<DialogHeader>
+						<DialogTitle>Create Schedule</DialogTitle>
+					</DialogHeader>
+					<ScheduleForm
+						onSubmit={handleCreate}
+						onCancel={() => setShowCreateDialog(false)}
+					/>
+				</DialogContent>
+			</Dialog>
+
+			{/* Edit Dialog */}
+			<Dialog
+				open={!!editingSchedule}
+				onOpenChange={(open) => !open && setEditingSchedule(null)}
+			>
+				<DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+					<DialogHeader>
+						<DialogTitle>Edit Schedule</DialogTitle>
+					</DialogHeader>
+					{editingSchedule && (
+						<ScheduleForm
+							schedule={editingSchedule}
+							onSubmit={handleUpdate}
+							onCancel={() => setEditingSchedule(null)}
+						/>
+					)}
+				</DialogContent>
+			</Dialog>
+
+			{/* Delete Confirmation */}
+			{deletingSchedule && (
+				<ScheduleDeleteConfirm
+					open={!!deletingSchedule}
+					scheduleName={deletingSchedule.name}
+					onOpenChange={(open) => !open && setDeletingSchedule(null)}
+					onConfirm={handleDelete}
+				/>
+			)}
+		</div>
+	);
+}

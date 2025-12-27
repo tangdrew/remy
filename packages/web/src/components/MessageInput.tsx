@@ -1,4 +1,4 @@
-import { Loader2, ArrowUp } from "lucide-react";
+import { ArrowUp, Loader2 } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { sendMessage } from "../lib/hub-client";
 import { cn } from "../lib/utils";
@@ -74,11 +74,11 @@ export function MessageInput({
 						"border-0 bg-transparent shadow-none focus-visible:ring-0 focus-visible:ring-offset-0",
 						"px-4 py-3.5 pr-12 text-sm",
 						"disabled:opacity-50",
-						"placeholder:text-muted-foreground/70"
+						"placeholder:text-muted-foreground/70",
 					)}
 					rows={1}
 				/>
-				
+
 				<div className="absolute right-2 bottom-2">
 					<button
 						onClick={handleSend}
@@ -86,8 +86,8 @@ export function MessageInput({
 						type="button"
 						className={cn(
 							"inline-flex h-8 w-8 items-center justify-center rounded-lg",
-							isDisabled 
-								? "bg-transparent text-muted-foreground" 
+							isDisabled
+								? "bg-transparent text-muted-foreground"
 								: "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90",
 							"transition-all duration-200",
 							"focus:outline-none focus:ring-2 focus:ring-primary/50",
@@ -102,7 +102,7 @@ export function MessageInput({
 					</button>
 				</div>
 			</div>
-			
+
 			<div className="mt-2 text-center">
 				<p className="text-[10px] text-muted-foreground/60">
 					Remy can make mistakes. Please verify important information.
