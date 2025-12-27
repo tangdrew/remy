@@ -248,9 +248,12 @@ export class PluginRegistry {
   }
 
   /**
-   * Create a qualified tool name (namespace:toolName)
+   * Create a qualified tool name (namespace_toolName)
+   *
+   * Uses underscore as separator to comply with Anthropic's tool naming requirements:
+   * Tool names must match pattern ^[a-zA-Z0-9_-]{1,128}$ (no colons allowed)
    */
   private getQualifiedToolName(namespace: string, toolName: string): string {
-    return `${namespace}:${toolName}`
+    return `${namespace}_${toolName}`
   }
 }
