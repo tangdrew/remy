@@ -33,6 +33,17 @@ export type {
   ThreadStatus,
   UpdateThreadInput,
 } from './thread'
+// Topology types
+export type {
+  ConnectionStatus,
+  HubStats,
+  NodeMetadata,
+  NodeStatus,
+  NodeType,
+  TopologyConnection,
+  TopologyData,
+  TopologyNode,
+} from './topology'
 // Tool types
 export type {
   CreateToolCallInput,
