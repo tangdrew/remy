@@ -40,6 +40,7 @@ import {
   updateThreadStatus,
 } from './db/queries'
 import { getClientsForThread, subscribeToThread, unsubscribeFromThread } from './registry/clients'
+import { checkWorkerTimeouts } from './registry/workers'
 import { StreamManager } from './streams'
 
 export interface ServerOptions {
@@ -88,6 +89,13 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   const streams = new StreamManager()
   const approvalManager = new ApprovalManager(db, streams)
 
+  // Mark all workers offline on startup - they'll re-register when they connect
+  // This prevents stale workers from being used for tool routing
+  await checkWorkerTimeouts(0) // 0ms timeout = mark all as offline
+  if (verbose) {
+    console.log(`[server] Marked all workers offline on startup`)
+  }
+
   // Create model for AI SDK agent
   const model = createModel(modelConfig)
   if (verbose) {
@@ -95,10 +103,21 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   }
 
   // Create worker tools from connected workers
-  // Note: This will be refreshed when workers register/unregister
-  const workerTools = await createWorkerTools(db, streams, approvalManager)
+  // This is mutable and will be refreshed when workers register/unregister
+  let workerTools = await createWorkerTools(db, streams, approvalManager)
   if (verbose) {
     console.log(`[server] Loaded ${Object.keys(workerTools).length} worker tools`)
+  }
+
+  // Function to refresh worker tools - called when workers register/unregister
+  const refreshTools = async () => {
+    const newTools = await createWorkerTools(db, streams, approvalManager)
+    workerTools = newTools
+    if (verbose) {
+      console.log(
+        `[server] Refreshed worker tools: ${Object.keys(workerTools).length} tools available`
+      )
+    }
   }
 
   // Create AI SDK agent configuration
@@ -202,7 +221,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       log(`Worker event: ${workerId} -> ${event.type}`)
 
       // Handle worker events
-      await handleWorkerEvent(db, streams, workerId, event)
+      await handleWorkerEvent(db, streams, workerId, event, refreshTools)
 
       return c.json({ success: true })
     } catch (error) {
@@ -482,6 +501,16 @@ export async function createServer(options: ServerOptions): Promise<Server> {
 
   log(`Server started on http://${hostname}:${port}`)
 
+  // Start periodic heartbeat timeout check (every 30 seconds)
+  const heartbeatCheckInterval = setInterval(async () => {
+    const timedOut = await checkWorkerTimeouts()
+    if (timedOut.length > 0) {
+      log(`Marked ${timedOut.length} worker(s) offline due to heartbeat timeout`)
+      // Refresh tools when workers go offline
+      await refreshTools()
+    }
+  }, 30_000)
+
   return {
     port,
     hostname,
@@ -490,6 +519,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     approvalManager,
     async stop() {
       log('Stopping server...')
+      clearInterval(heartbeatCheckInterval)
       server.stop()
     },
   }
@@ -502,7 +532,8 @@ async function handleWorkerEvent(
   db: HubDatabase,
   streams: StreamManager,
   workerId: string,
-  event: WorkerEvent
+  event: WorkerEvent,
+  onWorkerRegistered?: () => Promise<void>
 ): Promise<void> {
   switch (event.type) {
     case 'register': {
@@ -606,6 +637,11 @@ async function handleWorkerEvent(
       } catch (err) {
         console.error('Worker registration error:', err)
         throw err
+      }
+
+      // Refresh worker tools after successful registration
+      if (onWorkerRegistered) {
+        await onWorkerRegistered()
       }
       break
     }
