@@ -100,7 +100,9 @@ export async function createWorkerTools(
     }
 
     for (const workerTool of workerTools) {
-      const toolName = `${worker.id}:${workerTool.name}`
+      // Use underscore as separator to comply with Anthropic's tool naming:
+      // Pattern must be ^[a-zA-Z0-9_-]{1,128}$ (no colons allowed)
+      const toolName = `${worker.id}__${workerTool.name}`
       const needsApproval = workerTool.annotations?.destructiveHint === true
 
       tools[toolName] = tool({
