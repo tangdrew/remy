@@ -13,7 +13,9 @@
  * - Hides: routing, SSE details, connection management, error handling
  */
 
+import type { CoreMessage } from 'ai'
 import type { ClientCommand, WorkerEvent } from '@remy/core/protocol'
+import type { Message } from '@remy/core'
 import { stateSchema, type ToolCallState, type WorkerState } from '@remy/core/state/schema'
 import { eq } from 'drizzle-orm'
 import { Hono } from 'hono'
@@ -524,6 +526,19 @@ async function handleWorkerEvent(
 }
 
 /**
+ * Convert Remy messages to AI SDK CoreMessage format
+ *
+ * AI SDK 6 uses CoreMessage[] for multi-turn conversations.
+ * This maps our Message type (user/assistant/system roles) to CoreMessage.
+ */
+function messagesToCoreMessages(messages: Message[]): CoreMessage[] {
+  return messages.map((msg) => ({
+    role: msg.role as 'user' | 'assistant' | 'system',
+    content: msg.content,
+  }))
+}
+
+/**
  * Handle client commands (internal - complexity hidden)
  */
 async function handleClientCommand(
@@ -581,10 +596,16 @@ async function handleClientCommand(
         // Trigger AI SDK agent for LLM processing (async execution)
         if (agentConfig) {
           console.log('[DEBUG] Triggering AI SDK agent for thread:', threadId)
+
+          // Fetch full conversation history for multi-turn support
+          const conversationHistory = listMessages(threadId)
+          const coreMessages = messagesToCoreMessages(conversationHistory)
+          console.log(`[DEBUG] Loaded ${coreMessages.length} messages from conversation history`)
+
           // Run asynchronously without blocking the command response
           runAgentConversation(
             agentConfig,
-            content,
+            coreMessages,
             { threadId, clientId },
             streams,
             workerTools

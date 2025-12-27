@@ -1,4 +1,4 @@
-import type { LanguageModel, Tool } from 'ai'
+import type { CoreMessage, LanguageModel, Tool } from 'ai'
 import { stepCountIs, streamText } from 'ai'
 
 import { createMessage } from '../db/queries/messages.js'
@@ -37,10 +37,13 @@ If a tool requires approval, wait for the user to approve before proceeding.`,
 
 /**
  * Runs a conversation turn with the agent using AI SDK 6's streamText
+ *
+ * Uses the `messages` parameter to support full multi-turn conversations.
+ * AI SDK 6 supports both `prompt` (single-turn) and `messages` (multi-turn).
  */
 export async function runAgentConversation(
   agentConfig: ReturnType<typeof createHubAgent>,
-  prompt: string,
+  messages: CoreMessage[],
   context: ConversationContext,
   streamManager: StreamManager,
   workerTools: Record<string, Tool>
@@ -64,11 +67,11 @@ export async function runAgentConversation(
   })
 
   try {
-    // Use AI SDK 6's streamText with tool loop
+    // Use AI SDK 6's streamText with tool loop and full conversation history
     const result = streamText({
       model: agentConfig.model,
       system: agentConfig.systemPrompt,
-      prompt,
+      messages, // Use messages array for multi-turn conversation support
       tools: workerTools,
       stopWhen: stepCountIs(agentConfig.maxSteps),
       onStepFinish: ({ toolCalls, toolResults, finishReason }) => {
