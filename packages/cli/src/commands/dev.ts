@@ -17,16 +17,17 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer } from '@remy/hub'
+import { setApprovalsDatabase } from '@remy/hub/approval/queries'
 import { createDrizzleDatabase } from '@remy/hub/db'
 import { runMigrations } from '@remy/hub/db/drizzle-migrate'
-import { setThreadsDatabase } from '@remy/hub/db/queries/threads'
 import { setMessagesDatabase } from '@remy/hub/db/queries/messages'
+import { setThreadsDatabase } from '@remy/hub/db/queries/threads'
 import { setToolCallsDatabase } from '@remy/hub/db/queries/tool-calls'
-import { setApprovalsDatabase } from '@remy/hub/approval/queries'
 import { setWorkersDatabase } from '@remy/hub/registry/workers'
-import { startStreamServer, OutboxPublisher, type StreamServer } from '@remy/hub/streams'
-import { WorkerRuntime } from '@remy/worker'
+import { OutboxPublisher, type StreamServer, startStreamServer } from '@remy/hub/streams'
+import type { WorkerRuntime } from '@remy/worker'
 import { Command } from 'commander'
+import { createDevWorker } from './dev-worker'
 
 interface DevOptions {
   port?: string
@@ -174,20 +175,15 @@ async function startDev(options: DevOptions): Promise<void> {
 
     // 5. Start Worker Runtime with dev defaults
     console.log('🔧 Starting worker...')
-    // Set dev defaults via environment if not already set
-    if (!process.env.REMY_WORKER_ID) {
-      process.env.REMY_WORKER_ID = 'dev-worker-1'
-    }
-    if (!process.env.REMY_WORKER_SECRET) {
-      process.env.REMY_WORKER_SECRET = 'dev-secret-change-in-production'
-    }
-    if (!process.env.REMY_HUB_URL) {
-      process.env.REMY_HUB_URL = hubUrl
-    }
-
-    workerRuntime = new WorkerRuntime()
+    workerRuntime = await createDevWorker({
+      workerId: process.env.REMY_WORKER_ID ?? `dev-worker-${Date.now()}`,
+      hubUrl: hubUrl,
+      workerSecret: process.env.REMY_WORKER_SECRET ?? 'dev-secret-change-in-production',
+      rootPath: process.cwd(),
+      allowWrite: true,
+    })
     await workerRuntime.start()
-    console.log('✅ Worker started\n')
+    console.log(`✅ Worker started with ${workerRuntime.getStats().toolCount} tools\n`)
 
     // 3. Client TUI - run separately with `bun client`
 
