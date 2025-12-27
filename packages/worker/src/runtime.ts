@@ -86,12 +86,24 @@ export class WorkerRuntime {
     try {
       // 1. Load configuration
       console.log('[Runtime] Loading configuration...')
-      const baseConfig = loadConfig()
 
-      // Merge provided config with loaded config
-      this.config = {
-        ...baseConfig,
-        ...this.options?.config,
+      // If we have all required config from options, skip loading from file/env
+      const providedConfig = this.options?.config
+      if (providedConfig?.workerId && providedConfig?.hubUrl && providedConfig?.workerSecret) {
+        // Use provided config directly with defaults for missing optional fields
+        this.config = {
+          hubUrl: providedConfig.hubUrl,
+          workerId: providedConfig.workerId,
+          workerSecret: providedConfig.workerSecret,
+          plugins: providedConfig.plugins ?? [],
+        }
+      } else {
+        // Load from file/env and merge with provided config
+        const baseConfig = loadConfig()
+        this.config = {
+          ...baseConfig,
+          ...providedConfig,
+        }
       }
       console.log(`[Runtime] Loaded config for worker: ${this.config.workerId}`)
 
