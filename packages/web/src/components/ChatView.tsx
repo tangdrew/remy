@@ -140,7 +140,7 @@ export function ChatView({ threadId }: ChatViewProps) {
 				) : messages.length === 0 ? (
 					<EmptyState />
 				) : (
-					<ScrollArea ref={scrollAreaRef} className="h-full">
+					<ScrollArea ref={scrollAreaRef} className="h-full w-full">
 						<div
 							className="flex flex-col max-w-3xl mx-auto pb-4"
 							style={{ minHeight: "100%" }}

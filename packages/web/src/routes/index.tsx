@@ -59,7 +59,7 @@ function IndexRoute() {
 			</aside>
 
 			{/* Main content area */}
-			<main className="flex-1 flex flex-col h-full overflow-hidden bg-background relative z-0">
+			<main className="flex-1 flex flex-col h-full overflow-hidden bg-background relative z-0 min-w-0">
 				{/* Top Header / Context Bar */}
 				<Header className="bg-background/80 backdrop-blur border-b border-border/40" />
 
