@@ -11,12 +11,24 @@
  * 7. Handles graceful shutdown (SIGINT/SIGTERM)
  */
 
+import os from 'node:os'
+import type { ToolPlugin } from '@remy/core'
 import type { WorkerCommand, WorkerEvent } from '@remy/core/protocol'
 import { isToolCallCommand, isToolCancelCommand } from '@remy/core/protocol'
 import { loadConfig, type WorkerConfig } from './config'
 import { loadPlugins } from './plugins/loader'
 import { PluginRegistry } from './plugins/registry'
 import { HubConnection } from './stream/connection'
+
+/**
+ * Options for configuring WorkerRuntime
+ */
+export interface WorkerRuntimeOptions {
+  /** Override config file/env configuration */
+  config?: Partial<WorkerConfig>
+  /** Pre-loaded plugins (skip dynamic loading) */
+  plugins?: ToolPlugin[]
+}
 
 /**
  * Active tool call tracking
@@ -49,6 +61,8 @@ export class WorkerRuntime {
   private activeToolCalls = new Map<string, ActiveToolCall>()
   private shutdownHandlers: (() => void)[] = []
 
+  constructor(private options?: WorkerRuntimeOptions) {}
+
   /**
    * Start the worker runtime
    *
@@ -72,16 +86,30 @@ export class WorkerRuntime {
     try {
       // 1. Load configuration
       console.log('[Runtime] Loading configuration...')
-      this.config = loadConfig()
+      const baseConfig = loadConfig()
+
+      // Merge provided config with loaded config
+      this.config = {
+        ...baseConfig,
+        ...this.options?.config,
+      }
       console.log(`[Runtime] Loaded config for worker: ${this.config.workerId}`)
 
       // 2. Load and register plugins
-      console.log(`[Runtime] Loading ${this.config.plugins.length} plugin(s)...`)
-      const plugins = await loadPlugins(this.config.plugins)
-
       this.registry = new PluginRegistry()
-      for (const plugin of plugins) {
-        this.registry.register(plugin)
+
+      // Use provided plugins or load from config
+      if (this.options?.plugins) {
+        console.log(`[Runtime] Using ${this.options.plugins.length} pre-loaded plugin(s)...`)
+        for (const plugin of this.options.plugins) {
+          this.registry.register(plugin)
+        }
+      } else {
+        console.log(`[Runtime] Loading ${this.config.plugins.length} plugin(s)...`)
+        const plugins = await loadPlugins(this.config.plugins)
+        for (const plugin of plugins) {
+          this.registry.register(plugin)
+        }
       }
 
       console.log(
@@ -213,10 +241,34 @@ export class WorkerRuntime {
       type: 'register',
       workerId: this.config.workerId,
       tools: this.registry.getAllTools(),
-      capabilities: [], // TODO: Add platform capabilities
+      capabilities: this.getCapabilities(),
+      platform: {
+        os: process.platform,
+        arch: process.arch,
+        version: process.version,
+        hostname: os.hostname(),
+      },
     }
 
     await this.connection.send(event)
+  }
+
+  /**
+   * Get worker capabilities based on platform and available plugins
+   */
+  private getCapabilities(): string[] {
+    const caps: string[] = []
+
+    // Platform capabilities
+    if (process.platform === 'darwin') caps.push('macos')
+    if (process.platform === 'linux') caps.push('linux')
+    if (process.platform === 'win32') caps.push('windows')
+
+    // Plugin-based capabilities
+    if (this.registry?.getPlugin('fs')) caps.push('filesystem')
+    if (this.registry?.getPlugin('shell')) caps.push('shell')
+
+    return caps
   }
 
   /**
