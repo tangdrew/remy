@@ -1,51 +1,73 @@
 @import "tailwindcss";
 
+/* Linear-inspired Dark Theme with oklch colors */
 @theme {
-	--color-background: 0 0% 100%;
-	--color-foreground: 222.2 84% 4.9%;
-	--color-card: 0 0% 100%;
-	--color-card-foreground: 222.2 84% 4.9%;
-	--color-popover: 0 0% 100%;
-	--color-popover-foreground: 222.2 84% 4.9%;
-	--color-primary: 222.2 47.4% 11.2%;
-	--color-primary-foreground: 210 40% 98%;
-	--color-secondary: 210 40% 96.1%;
-	--color-secondary-foreground: 222.2 47.4% 11.2%;
-	--color-muted: 210 40% 96.1%;
-	--color-muted-foreground: 215.4 16.3% 46.9%;
-	--color-accent: 210 40% 96.1%;
-	--color-accent-foreground: 222.2 47.4% 11.2%;
-	--color-destructive: 0 84.2% 60.2%;
-	--color-destructive-foreground: 210 40% 98%;
-	--color-border: 214.3 31.8% 91.4%;
-	--color-input: 214.3 31.8% 91.4%;
-	--color-ring: 222.2 84% 4.9%;
+	/* Light mode - clean and minimal */
+	--color-background: oklch(0.98 0 0);
+	--color-foreground: oklch(0.15 0 0);
+	--color-card: oklch(1 0 0);
+	--color-card-foreground: oklch(0.15 0 0);
+	--color-popover: oklch(1 0 0);
+	--color-popover-foreground: oklch(0.15 0 0);
+	--color-primary: oklch(0.55 0.18 280);
+	--color-primary-foreground: oklch(0.98 0 0);
+	--color-secondary: oklch(0.95 0 0);
+	--color-secondary-foreground: oklch(0.15 0 0);
+	--color-muted: oklch(0.96 0 0);
+	--color-muted-foreground: oklch(0.5 0 0);
+	--color-accent: oklch(0.95 0.01 280);
+	--color-accent-foreground: oklch(0.15 0 0);
+	--color-destructive: oklch(0.55 0.22 25);
+	--color-destructive-foreground: oklch(0.98 0 0);
+	--color-border: oklch(0.9 0 0);
+	--color-input: oklch(0.9 0 0);
+	--color-ring: oklch(0.55 0.18 280);
 	--radius-sm: 0.375rem;
 	--radius-md: 0.5rem;
 	--radius-lg: 0.75rem;
 }
 
-@media (prefers-color-scheme: dark) {
+/* Dark mode - near-black with blue tint, violet/purple accents */
+.dark {
 	@theme {
-		--color-background: 222.2 84% 4.9%;
-		--color-foreground: 210 40% 98%;
-		--color-card: 222.2 84% 4.9%;
-		--color-card-foreground: 210 40% 98%;
-		--color-popover: 222.2 84% 4.9%;
-		--color-popover-foreground: 210 40% 98%;
-		--color-primary: 210 40% 98%;
-		--color-primary-foreground: 222.2 47.4% 11.2%;
-		--color-secondary: 217.2 32.6% 17.5%;
-		--color-secondary-foreground: 210 40% 98%;
-		--color-muted: 217.2 32.6% 17.5%;
-		--color-muted-foreground: 215 20.2% 65.1%;
-		--color-accent: 217.2 32.6% 17.5%;
-		--color-accent-foreground: 210 40% 98%;
-		--color-destructive: 0 62.8% 30.6%;
-		--color-destructive-foreground: 210 40% 98%;
-		--color-border: 217.2 32.6% 17.5%;
-		--color-input: 217.2 32.6% 17.5%;
-		--color-ring: 212.7 26.8% 83.9%;
+		/* Near-black background with subtle blue tint */
+		--color-background: oklch(0.12 0.01 250);
+		--color-foreground: oklch(0.95 0 0);
+		
+		/* Cards slightly elevated from background */
+		--color-card: oklch(0.15 0.01 250);
+		--color-card-foreground: oklch(0.95 0 0);
+		
+		/* Popovers and dialogs */
+		--color-popover: oklch(0.15 0.01 250);
+		--color-popover-foreground: oklch(0.95 0 0);
+		
+		/* Violet/purple primary (Linear's signature color) */
+		--color-primary: oklch(0.60 0.20 285);
+		--color-primary-foreground: oklch(0.98 0 0);
+		
+		/* Subtle secondary with purple tint */
+		--color-secondary: oklch(0.20 0.02 270);
+		--color-secondary-foreground: oklch(0.90 0 0);
+		
+		/* Muted elements */
+		--color-muted: oklch(0.18 0.01 250);
+		--color-muted-foreground: oklch(0.60 0 0);
+		
+		/* Accent with violet tint */
+		--color-accent: oklch(0.22 0.03 280);
+		--color-accent-foreground: oklch(0.95 0 0);
+		
+		/* Destructive red */
+		--color-destructive: oklch(0.55 0.22 25);
+		--color-destructive-foreground: oklch(0.98 0 0);
+		
+		/* Borders - subtle but visible */
+		--color-border: oklch(0.25 0.01 250);
+		--color-input: oklch(0.20 0.01 250);
+		
+		/* Ring for focus states - bright violet */
+		--color-ring: oklch(0.65 0.22 285);
 	}
 }
 
