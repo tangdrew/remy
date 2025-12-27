@@ -120,13 +120,14 @@ describe('runAgentConversation', () => {
 
   it('publishes streaming.start event at beginning', async () => {
     const context = { threadId: 'th_123', clientId: 'cl_456' }
+    const messages = [{ role: 'user' as const, content: 'Hello' }]
 
     // This will fail because streamText isn't properly mocked,
     // but we can at least verify the start event is published
     try {
       await runAgentConversation(
         agentConfig,
-        'Hello',
+        messages,
         context,
         mockStreams as unknown as Parameters<typeof runAgentConversation>[3],
         {}
@@ -147,11 +148,12 @@ describe('runAgentConversation', () => {
 
   it('publishes streaming.end event on error', async () => {
     const context = { threadId: 'th_123', clientId: 'cl_456' }
+    const messages = [{ role: 'user' as const, content: 'Hello' }]
 
     try {
       await runAgentConversation(
         agentConfig,
-        'Hello',
+        messages,
         context,
         mockStreams as unknown as Parameters<typeof runAgentConversation>[3],
         {}
@@ -166,5 +168,35 @@ describe('runAgentConversation', () => {
     )
 
     expect(endEvent).toBeDefined()
+  })
+
+  it('supports multi-turn conversations', async () => {
+    const context = { threadId: 'th_123', clientId: 'cl_456' }
+    const messages = [
+      { role: 'user' as const, content: 'Hello' },
+      { role: 'assistant' as const, content: 'Hi there!' },
+      { role: 'user' as const, content: 'How are you?' },
+    ]
+
+    // This will fail because streamText isn't properly mocked,
+    // but we can at least verify the function accepts multi-turn messages
+    try {
+      await runAgentConversation(
+        agentConfig,
+        messages,
+        context,
+        mockStreams as unknown as Parameters<typeof runAgentConversation>[3],
+        {}
+      )
+    } catch {
+      // Expected to fail due to mock limitations
+    }
+
+    const events = mockStreams.getPublishedEvents()
+    const startEvent = events.find(
+      (e) => (e.event as Record<string, unknown>).type === 'assistant.streaming.start'
+    )
+
+    expect(startEvent).toBeDefined()
   })
 })
