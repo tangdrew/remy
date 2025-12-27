@@ -43,13 +43,13 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 
 function RootComponent() {
 	return (
-		<>
+		<div className="h-screen w-screen overflow-hidden">
 			{/* Route content */}
 			<Outlet />
 
 			{/* DevTools */}
 			<TanStackRouterDevtools position="bottom-right" />
 			<TanStackDevtools />
-		</>
+		</div>
 	);
 }
