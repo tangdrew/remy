@@ -14,7 +14,7 @@ interface AppLayoutProps {
 
 export function AppLayout({ children, className }: AppLayoutProps) {
 	return (
-		<div className="flex h-full w-full bg-background text-foreground overflow-hidden">
+		<div className="flex h-screen w-full bg-background text-foreground overflow-hidden">
 			{/* Sidebar - Navigation */}
 			<aside className="w-[240px] border-r border-border/40 bg-card/30 shrink-0 h-full flex flex-col">
 				{/* Branding */}
