@@ -15,6 +15,13 @@ import os from 'node:os'
 import type { ToolPlugin } from '@remy/core'
 import type { WorkerCommand, WorkerEvent } from '@remy/core/protocol'
 import { isToolCallCommand, isToolCancelCommand } from '@remy/core/protocol'
+import {
+  extractTraceContext,
+  initTracing,
+  injectTraceContext,
+  runWithSpan,
+  type TraceContext,
+} from '@remy/core/tracing'
 import { loadConfig, type WorkerConfig } from './config'
 import { loadPlugins } from './plugins/loader'
 import { PluginRegistry } from './plugins/registry'
@@ -38,6 +45,8 @@ interface ActiveToolCall {
   tool: string
   controller: AbortController
   promise: Promise<void>
+  /** Trace context from hub for distributed tracing */
+  traceContext?: TraceContext
 }
 
 /**
@@ -84,6 +93,9 @@ export class WorkerRuntime {
     this.state = 'starting'
 
     try {
+      // Initialize distributed tracing
+      initTracing('remy-worker')
+
       // 1. Load configuration
       console.log('[Runtime] Loading configuration...')
 
@@ -325,14 +337,16 @@ export class WorkerRuntime {
     callId: string
     tool: string
     arguments: unknown
+    /** Trace context from hub for distributed tracing */
+    traceContext?: TraceContext
   }): void {
-    const { callId, tool, arguments: args } = command
+    const { callId, tool, arguments: args, traceContext } = command
 
     // Create abort controller for cancellation support
     const controller = new AbortController()
 
-    // Execute tool call asynchronously
-    const promise = this.executeToolCall(callId, tool, args, controller.signal)
+    // Execute tool call asynchronously with trace context
+    const promise = this.executeToolCall(callId, tool, args, controller.signal, traceContext)
 
     // Track active call
     this.activeToolCalls.set(callId, {
@@ -340,6 +354,7 @@ export class WorkerRuntime {
       tool,
       controller,
       promise,
+      traceContext,
     })
 
     // Clean up when done
@@ -370,51 +385,76 @@ export class WorkerRuntime {
     callId: string,
     tool: string,
     args: unknown,
-    signal: AbortSignal
+    signal: AbortSignal,
+    parentTraceContext?: TraceContext
   ): Promise<void> {
     if (!this.registry || !this.connection) {
       throw new Error('Cannot execute tool: not fully initialized')
     }
 
-    try {
-      console.log(`[Runtime] Executing tool call ${callId}: ${tool}`)
-
-      // Check if already cancelled
-      if (signal.aborted) {
-        throw new Error('Tool call cancelled before execution')
-      }
-
-      // Execute tool via registry
-      const result = await this.registry.execute(tool, args)
-
-      // Check if cancelled during execution
-      if (signal.aborted) {
-        throw new Error('Tool call cancelled during execution')
-      }
-
-      // Send success result
-      const event: WorkerEvent = {
-        type: 'tool.result',
-        callId,
-        result,
-      }
-
-      await this.connection.send(event)
-      console.log(`[Runtime] Tool call ${callId} completed successfully`)
-    } catch (error) {
-      // Send error result
-      const event: WorkerEvent = {
-        type: 'tool.result',
-        callId,
-        error: {
-          message: error instanceof Error ? error.message : String(error),
-          code: 'EXECUTION_ERROR',
+    // Wrap tool execution in traced span for distributed tracing
+    await runWithSpan(
+      {
+        name: `tool.execute.${tool}`,
+        component: 'worker',
+        attributes: {
+          callId,
+          tool,
+          workerId: this.config?.workerId ?? 'unknown',
         },
-      }
+        parentContext: parentTraceContext,
+      },
+      async (spanHandle) => {
+        try {
+          console.log(`[Runtime] Executing tool call ${callId}: ${tool}`)
 
-      await this.connection.send(event)
-      console.error(`[Runtime] Tool call ${callId} failed:`, error)
-    }
+          // Check if already cancelled
+          if (signal.aborted) {
+            throw new Error('Tool call cancelled before execution')
+          }
+
+          // Execute tool via registry
+          const result = await this.registry!.execute(tool, args)
+
+          // Check if cancelled during execution
+          if (signal.aborted) {
+            throw new Error('Tool call cancelled during execution')
+          }
+
+          // Add result info to span
+          spanHandle.addAttribute('success', true)
+          spanHandle.addEvent('tool.completed')
+
+          // Send success result with trace context for response correlation
+          const traceContext = spanHandle.getTraceContext()
+          const event: WorkerEvent = {
+            type: 'tool.result',
+            callId,
+            result,
+          }
+
+          // Inject trace headers into the send
+          await this.connection!.send(event, injectTraceContext(traceContext))
+          console.log(`[Runtime] Tool call ${callId} completed successfully`)
+        } catch (error) {
+          spanHandle.addAttribute('success', false)
+          spanHandle.addAttribute('error', error instanceof Error ? error.message : String(error))
+
+          // Send error result
+          const event: WorkerEvent = {
+            type: 'tool.result',
+            callId,
+            error: {
+              message: error instanceof Error ? error.message : String(error),
+              code: 'EXECUTION_ERROR',
+            },
+          }
+
+          await this.connection!.send(event)
+          console.error(`[Runtime] Tool call ${callId} failed:`, error)
+        }
+      }
+    )
   }
 
   /**
