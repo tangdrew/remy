@@ -44,6 +44,7 @@ export type WorkerCommand = ToolCallCommand | ToolCancelCommand
 export interface WorkerRegisterEvent {
   type: 'register'
   workerId: string
+  name?: string
   tools: ToolDefinition[]
   capabilities: string[]
   secretHash?: string
@@ -51,6 +52,7 @@ export interface WorkerRegisterEvent {
     os?: string
     arch?: string
     version?: string
+    hostname?: string
   }
 }
 

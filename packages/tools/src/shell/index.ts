@@ -1,5 +1,5 @@
 /**
- * @remy/tool-shell - Shell execution plugin
+ * Shell execution plugin
  *
  * Provides secure shell command execution with configurable security controls.
  */
