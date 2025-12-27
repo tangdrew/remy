@@ -34,7 +34,9 @@
       "@remy/worker": ["./packages/worker/src"],
       "@remy/worker/*": ["./packages/worker/src/*"],
       "@remy/client": ["./packages/client/src"],
-      "@remy/client/*": ["./packages/client/src/*"]
+      "@remy/client/*": ["./packages/client/src/*"],
+      "@remy/tools": ["./packages/tools/src"],
+      "@remy/tools/*": ["./packages/tools/src/*"]
     },
 
     // Best practices
