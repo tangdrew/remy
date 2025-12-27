@@ -84,6 +84,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     modelConfig = getDefaultModelConfig(),
   } = options
 
+  const serverStartTime = new Date()
   const streams = new StreamManager()
   const approvalManager = new ApprovalManager(db, streams)
 
@@ -120,7 +121,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     '*',
     cors({
       origin: '*', // Allow any origin in dev - restrict in production
-      allowMethods: ['GET', 'POST', 'OPTIONS'],
+      allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
       allowHeaders: ['Content-Type', 'Accept'],
       exposeHeaders: ['Content-Type'],
     })
@@ -284,6 +285,181 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       return c.json({ messages })
     } catch (error) {
       log(`Error fetching messages: ${error}`)
+      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+    }
+  })
+
+  // ============================================================
+  // Worker Endpoints
+  // ============================================================
+
+  /**
+   * GET /workers
+   * List all workers with status, tools, capabilities
+   */
+  app.get('/workers', async (c) => {
+    try {
+      const { getOnlineWorkers } = await import('./registry/workers')
+      const workers = getOnlineWorkers()
+      return c.json({ workers })
+    } catch (error) {
+      log(`Error fetching workers: ${error}`)
+      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+    }
+  })
+
+  /**
+   * PATCH /workers/:id
+   * Update worker name
+   */
+  app.patch('/workers/:id', async (c) => {
+    const workerId = c.req.param('id')
+    if (!workerId) {
+      return c.text('Missing worker ID', 400)
+    }
+
+    try {
+      const body = await c.req.json()
+      const { name } = body
+
+      if (!name || typeof name !== 'string') {
+        return c.json({ error: 'Invalid name' }, 400)
+      }
+
+      // Update worker name in database
+      db.update(workers).set({ name }).where(eq(workers.id, workerId)).run()
+
+      // Get updated worker
+      const updated = db.select().from(workers).where(eq(workers.id, workerId)).get()
+
+      if (!updated) {
+        return c.json({ error: 'Worker not found' }, 404)
+      }
+
+      return c.json({ worker: updated })
+    } catch (error) {
+      log(`Error updating worker: ${error}`)
+      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+    }
+  })
+
+  // ============================================================
+  // Schedule Endpoints
+  // ============================================================
+
+  /**
+   * GET /schedules
+   * List all schedules
+   */
+  app.get('/schedules', async (c) => {
+    try {
+      const { listSchedules } = await import('./db/queries/schedules')
+      const schedules = listSchedules()
+      return c.json({ schedules })
+    } catch (error) {
+      log(`Error fetching schedules: ${error}`)
+      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+    }
+  })
+
+  /**
+   * POST /schedules
+   * Create a new schedule
+   */
+  app.post('/schedules', async (c) => {
+    try {
+      const body = await c.req.json()
+      const { name, cron, enabled, prompt, threadTitleTemplate, allowedTools, nextRunAt } = body
+
+      if (!name || !cron || !prompt) {
+        return c.json({ error: 'Missing required fields: name, cron, prompt' }, 400)
+      }
+
+      const { createSchedule } = await import('./db/queries/schedules')
+      const schedule = await createSchedule({
+        name,
+        cron,
+        enabled,
+        prompt,
+        threadTitleTemplate,
+        allowedTools,
+        nextRunAt: nextRunAt ? new Date(nextRunAt) : undefined,
+      })
+
+      return c.json({ schedule }, 201)
+    } catch (error) {
+      log(`Error creating schedule: ${error}`)
+      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+    }
+  })
+
+  /**
+   * PATCH /schedules/:id
+   * Update a schedule
+   */
+  app.patch('/schedules/:id', async (c) => {
+    const scheduleId = c.req.param('id')
+    if (!scheduleId) {
+      return c.text('Missing schedule ID', 400)
+    }
+
+    try {
+      const body = await c.req.json()
+      const { updateSchedule } = await import('./db/queries/schedules')
+
+      const updated = await updateSchedule(scheduleId, body)
+
+      if (!updated) {
+        return c.json({ error: 'Schedule not found' }, 404)
+      }
+
+      return c.json({ schedule: updated })
+    } catch (error) {
+      log(`Error updating schedule: ${error}`)
+      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+    }
+  })
+
+  /**
+   * DELETE /schedules/:id
+   * Delete a schedule
+   */
+  app.delete('/schedules/:id', async (c) => {
+    const scheduleId = c.req.param('id')
+    if (!scheduleId) {
+      return c.text('Missing schedule ID', 400)
+    }
+
+    try {
+      const { deleteSchedule } = await import('./db/queries/schedules')
+      const deleted = await deleteSchedule(scheduleId)
+
+      if (!deleted) {
+        return c.json({ error: 'Schedule not found' }, 404)
+      }
+
+      return c.json({ success: true })
+    } catch (error) {
+      log(`Error deleting schedule: ${error}`)
+      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+    }
+  })
+
+  // ============================================================
+  // Topology Endpoint
+  // ============================================================
+
+  /**
+   * GET /topology
+   * Get topology data (hub stats, connections, metrics)
+   */
+  app.get('/topology', async (c) => {
+    try {
+      const { getTopology } = await import('./topology')
+      const topology = getTopology(streams, serverStartTime)
+      return c.json(topology)
+    } catch (error) {
+      log(`Error fetching topology: ${error}`)
       return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
     }
   })
@@ -705,6 +881,22 @@ async function handleClientCommand(
       streams.publish('client', clientId, {
         type: 'thread.deleted',
         threadId: command.threadId,
+      })
+      break
+    }
+
+    case 'thread.create': {
+      console.log('[DEBUG] Handling thread.create command:', command)
+      const thread = await createThread({
+        sourceType: 'user',
+        sourceId: clientId,
+        title: command.title,
+      })
+
+      // Publish thread.created event to client
+      streams.publish('client', clientId, {
+        type: 'thread.created',
+        thread,
       })
       break
     }

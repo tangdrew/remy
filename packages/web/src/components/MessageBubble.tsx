@@ -3,7 +3,7 @@
  */
 
 import type { Message } from "@remy/core";
-import { Bot, User, Sparkles } from "lucide-react";
+import { Bot, Sparkles, User } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { Markdown } from "./Markdown";
@@ -41,15 +41,23 @@ export function MessageBubble({ message }: MessageBubbleProps) {
 		>
 			{/* Avatar column */}
 			<div className="flex-shrink-0 pt-1">
-				<Avatar className={cn(
-					"size-7 border border-border/50 shadow-sm", 
-					isUser ? "bg-muted" : "bg-primary/10"
-				)}>
-					<AvatarFallback className={cn(
-						"text-[10px] font-medium",
-						isUser ? "text-muted-foreground" : "text-primary"
-					)}>
-						{isUser ? <User className="size-4" /> : <Sparkles className="size-4" />}
+				<Avatar
+					className={cn(
+						"size-7 border border-border/50 shadow-sm",
+						isUser ? "bg-muted" : "bg-primary/10",
+					)}
+				>
+					<AvatarFallback
+						className={cn(
+							"text-[10px] font-medium",
+							isUser ? "text-muted-foreground" : "text-primary",
+						)}
+					>
+						{isUser ? (
+							<User className="size-4" />
+						) : (
+							<Sparkles className="size-4" />
+						)}
 					</AvatarFallback>
 				</Avatar>
 			</div>

@@ -4,16 +4,24 @@
  */
 
 import type { Message } from "@remy/core";
-import { MessageCircle } from "lucide-react";
+import { MessageCircle, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchMessages } from "../lib/hub-client";
+import { Markdown } from "./Markdown";
 import { MessageBubble } from "./MessageBubble";
 import { MessageInput } from "./MessageInput";
 
 interface ChatViewProps {
 	threadId: string;
+	/** Content being streamed from the assistant */
+	streamingContent?: string;
+	/** Whether the assistant is currently streaming a response */
+	isStreaming?: boolean;
+	/** Called when streaming ends - triggers message refetch */
+	onStreamingEnd?: () => void;
 }
 
 /**
@@ -51,7 +59,65 @@ function EmptyState() {
 	);
 }
 
-export function ChatView({ threadId }: ChatViewProps) {
+/**
+ * Streaming message component - shows the assistant's response as it streams
+ */
+function StreamingMessage({ content }: { content: string }) {
+	return (
+		<div className="group flex w-full gap-4 px-6 py-6 transition-colors">
+			{/* Avatar column */}
+			<div className="flex-shrink-0 pt-1">
+				<Avatar className="size-7 border border-border/50 shadow-sm bg-primary/10">
+					<AvatarFallback className="text-[10px] font-medium text-primary">
+						<Sparkles className="size-4 animate-pulse" />
+					</AvatarFallback>
+				</Avatar>
+			</div>
+
+			{/* Content column */}
+			<div className="flex-1 min-w-0 space-y-1">
+				<div className="flex items-center gap-2">
+					<span className="text-xs font-semibold text-foreground/80">Remy</span>
+					<span className="text-[10px] text-muted-foreground flex items-center gap-1">
+						<span className="inline-block w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+						typing...
+					</span>
+				</div>
+
+				<div className="text-sm leading-relaxed text-foreground/90 markdown-content">
+					{content ? (
+						<>
+							<Markdown>{content}</Markdown>
+							<span className="inline-block w-2 h-4 ml-0.5 bg-primary/60 animate-pulse" />
+						</>
+					) : (
+						<span className="inline-flex items-center gap-1 text-muted-foreground">
+							<span
+								className="inline-block w-1.5 h-1.5 rounded-full bg-muted-foreground/50 animate-bounce"
+								style={{ animationDelay: "0ms" }}
+							/>
+							<span
+								className="inline-block w-1.5 h-1.5 rounded-full bg-muted-foreground/50 animate-bounce"
+								style={{ animationDelay: "150ms" }}
+							/>
+							<span
+								className="inline-block w-1.5 h-1.5 rounded-full bg-muted-foreground/50 animate-bounce"
+								style={{ animationDelay: "300ms" }}
+							/>
+						</span>
+					)}
+				</div>
+			</div>
+		</div>
+	);
+}
+
+export function ChatView({
+	threadId,
+	streamingContent,
+	isStreaming,
+	onStreamingEnd,
+}: ChatViewProps) {
 	const [messages, setMessages] = useState<Message[]>([]);
 	const [isLoading, setIsLoading] = useState(false);
 	const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -80,12 +146,25 @@ export function ChatView({ threadId }: ChatViewProps) {
 		previousMessageCount.current = 0;
 	}, [loadMessages]);
 
+	// Refetch messages when streaming ends to get the final message
+	const wasStreamingRef = useRef(false);
+	useEffect(() => {
+		if (wasStreamingRef.current && !isStreaming) {
+			// Streaming just ended, refetch to get the final saved message
+			loadMessages();
+			onStreamingEnd?.();
+		}
+		wasStreamingRef.current = isStreaming ?? false;
+	}, [isStreaming, loadMessages, onStreamingEnd]);
+
 	// Track if user has scrolled up by attaching listener to the actual viewport
 	useEffect(() => {
 		const scrollAreaRoot = scrollAreaRef.current;
 		// Radix UI ScrollArea viewport selector
-		const viewport = scrollAreaRoot?.querySelector('[data-radix-scroll-area-viewport]') as HTMLElement;
-		
+		const viewport = scrollAreaRoot?.querySelector(
+			"[data-radix-scroll-area-viewport]",
+		) as HTMLElement;
+
 		if (!viewport) return;
 
 		const handleScroll = () => {
@@ -99,45 +178,71 @@ export function ChatView({ threadId }: ChatViewProps) {
 		return () => viewport.removeEventListener("scroll", handleScroll);
 	}, [isLoading, messages.length]); // Re-attach if DOM changes (though viewport shouldn't change often)
 
-	// Smart auto-scroll: scroll to bottom on new messages, but not if user scrolled up
+	// Smart auto-scroll: scroll to bottom on new messages or streaming updates
 	useEffect(() => {
-		if (messages.length === 0) return;
+		if (messages.length === 0 && !isStreaming) return;
 
 		// Scroll to bottom if:
 		// 1. New messages arrived (count increased)
 		// 2. OR User hasn't scrolled up (initial load or staying at bottom)
+		// 3. OR Streaming content is being received
 		const hasNewMessages = messages.length > previousMessageCount.current;
 		previousMessageCount.current = messages.length;
 
-		if ((hasNewMessages && !userHasScrolledUp) || (!userHasScrolledUp && messages.length > 0)) {
+		if (
+			(hasNewMessages && !userHasScrolledUp) ||
+			(!userHasScrolledUp && (messages.length > 0 || isStreaming))
+		) {
 			// Small timeout to ensure DOM is updated
 			setTimeout(() => {
 				messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
 			}, 100);
 		}
-	}, [messages, userHasScrolledUp]);
+	}, [messages, userHasScrolledUp, isStreaming, streamingContent]);
 
-	// Handle message sent - refetch after a short delay to get the response
+	// Handle message sent - refetch for user's message, streaming handles assistant response
 	const handleMessageSent = useCallback(() => {
 		// User just sent a message, so force scroll to bottom
 		setUserHasScrolledUp(false);
 		// Refetch immediately for the user's message
 		loadMessages();
-		// Refetch again after a delay for the assistant's response
-		setTimeout(loadMessages, 2000);
-		setTimeout(loadMessages, 5000);
+		// Note: Assistant's response will appear via streaming, then final message via sync
 	}, [loadMessages]);
 
+	// Determine if we should show the streaming message
+	// Hide it if the final assistant message has already arrived to prevent duplicate display
+	const shouldShowStreaming = (() => {
+		if (!isStreaming) return false;
+
+		const lastMessage = messages[messages.length - 1];
+		if (!lastMessage || lastMessage.role !== "assistant") return true;
+
+		// If the last message is from the assistant and its content matches
+		// the beginning of what we're streaming, the final message has arrived
+		if (streamingContent && streamingContent.length > 20) {
+			const streamStart = streamingContent.slice(0, 50).trim();
+			const messageStart = lastMessage.content.slice(0, 50).trim();
+			if (
+				messageStart === streamStart ||
+				lastMessage.content.includes(streamStart)
+			) {
+				return false; // Final message already arrived
+			}
+		}
+
+		return true;
+	})();
+
 	return (
-		<>
-			<div className="flex-1 overflow-hidden relative">
+		<div className="flex flex-col h-full overflow-hidden">
+			<div className="flex-1 min-h-0 overflow-hidden relative">
 				{isLoading && messages.length === 0 ? (
-					<div className="flex h-full flex-col py-2">
+					<div className="flex h-full flex-col py-2 overflow-y-auto">
 						<MessageSkeleton />
 						<MessageSkeleton />
 						<MessageSkeleton />
 					</div>
-				) : messages.length === 0 ? (
+				) : messages.length === 0 && !isStreaming ? (
 					<EmptyState />
 				) : (
 					<ScrollArea ref={scrollAreaRef} className="h-full w-full">
@@ -148,6 +253,10 @@ export function ChatView({ threadId }: ChatViewProps) {
 							{messages.map((message) => (
 								<MessageBubble key={message.id} message={message} />
 							))}
+							{/* Show streaming message when assistant is responding, but hide if final message already arrived */}
+							{shouldShowStreaming && (
+								<StreamingMessage content={streamingContent || ""} />
+							)}
 							<div ref={messagesEndRef} className="h-4" />
 						</div>
 					</ScrollArea>
@@ -156,6 +265,6 @@ export function ChatView({ threadId }: ChatViewProps) {
 			<div className="flex-none bg-background/80 backdrop-blur z-10">
 				<MessageInput threadId={threadId} onMessageSent={handleMessageSent} />
 			</div>
-		</>
+		</div>
 	);
 }

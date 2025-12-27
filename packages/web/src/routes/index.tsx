@@ -1,23 +1,12 @@
 /**
- * Main chat route - Composes ThreadSidebar and ChatView in a Linear-style layout
+ * Index route - Dashboard/Welcome view with navigation
  * Uses client-only rendering because TanStack DB hooks don't support SSR
  */
 
-import { createFileRoute } from "@tanstack/react-router";
-import { lazy, Suspense, useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Calendar, MessageSquare, Network, Users } from "lucide-react";
+import { AppLayout } from "../components/AppLayout";
 import { Header } from "../components/Header";
-import { useHubEvents } from "../hooks/useHubEvents";
-import { cn } from "../lib/utils";
-
-// Lazy load components that use TanStack DB hooks to avoid SSR issues
-const ThreadSidebar = lazy(() =>
-	import("../components/ThreadSidebar").then((m) => ({
-		default: m.ThreadSidebar,
-	})),
-);
-const ChatView = lazy(() =>
-	import("../components/ChatView").then((m) => ({ default: m.ChatView })),
-);
 
 export const Route = createFileRoute("/")({
 	component: IndexRoute,
@@ -26,92 +15,86 @@ export const Route = createFileRoute("/")({
 });
 
 function IndexRoute() {
-	const [selectedThreadId, setSelectedThreadId] = useState<string | undefined>(
-		undefined,
-	);
-
-	// Connect to hub SSE stream and update store
-	useHubEvents();
-
 	return (
-		<div className="flex h-full w-full bg-background text-foreground overflow-hidden">
-			{/* Sidebar - Full height */}
-			<aside className="w-[260px] border-r border-border/40 bg-card/30 shrink-0 h-full flex flex-col">
-				{/* Sidebar Title Area */}
-				<div className="h-12 flex items-center px-4 border-b border-transparent">
-					<span className="font-semibold text-sm tracking-tight flex items-center gap-2">
-						<div className="w-4 h-4 rounded bg-primary/20 flex items-center justify-center">
-							<div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-						</div>
-						Remy
-					</span>
-				</div>
-				
-				<div className="flex-1 overflow-hidden">
-					<Suspense fallback={<SidebarSkeleton />}>
-						<ThreadSidebar
-							selectedThreadId={selectedThreadId}
-							onSelectThread={setSelectedThreadId}
-							className="bg-transparent" 
-						/>
-					</Suspense>
-				</div>
-			</aside>
+		<AppLayout>
+			{/* Header */}
+			<Header className="bg-background/80 backdrop-blur border-b border-border/40" />
 
-			{/* Main content area */}
-			<main className="flex-1 flex flex-col h-full overflow-hidden bg-background relative z-0 min-w-0">
-				{/* Top Header / Context Bar */}
-				<Header className="bg-background/80 backdrop-blur border-b border-border/40" />
-
-				<div className="flex-1 overflow-hidden relative">
-					{selectedThreadId ? (
-						<Suspense fallback={<ChatSkeleton />}>
-							<ChatView threadId={selectedThreadId} />
-						</Suspense>
-					) : (
-						<div className="flex flex-col items-center justify-center h-full text-center p-8 space-y-4 animate-in fade-in duration-500">
-							<div className="p-6 rounded-2xl bg-accent/10 border border-accent/20 shadow-sm">
-								<h2 className="text-xl font-medium mb-2 tracking-tight">Welcome to Remy</h2>
-								<p className="text-sm text-muted-foreground max-w-xs mx-auto">
-									Select a thread from the sidebar or create a new one to start chatting.
-								</p>
-							</div>
-						</div>
-					)}
-				</div>
-			</main>
-		</div>
-	);
-}
-
-function SidebarSkeleton() {
-	return (
-		<div className="p-3 space-y-4">
-			<div className="h-8 bg-muted/50 animate-pulse rounded-md" />
-			<div className="space-y-2 pt-2">
-				{[1, 2, 3, 4].map((i) => (
-					<div key={i} className="h-12 bg-muted/30 animate-pulse rounded-md" />
-				))}
-			</div>
-		</div>
-	);
-}
-
-function ChatSkeleton() {
-	return (
-		<div className="flex-1 flex flex-col p-6 max-w-3xl mx-auto w-full">
-			<div className="flex-1 space-y-8">
-				{[1, 2, 3].map((i) => (
-					<div
-						key={i}
-						className={`flex flex-col gap-2 ${i % 2 === 0 ? "items-end" : "items-start"}`}
-					>
-						<div className="h-4 w-24 bg-muted/50 animate-pulse rounded" />
-						<div className={`h-16 w-3/4 bg-muted/30 animate-pulse rounded-2xl ${i % 2 === 0 ? "rounded-tr-none" : "rounded-tl-none"}`} />
+			{/* Dashboard Content */}
+			<div className="flex-1 overflow-auto">
+				<div className="max-w-4xl mx-auto p-8 space-y-8">
+					{/* Welcome Section */}
+					<div className="space-y-2">
+						<h1 className="text-3xl font-bold tracking-tight">
+							Welcome to Remy
+						</h1>
+						<p className="text-muted-foreground">
+							Your personal agent coordination system
+						</p>
 					</div>
-				))}
+
+					{/* Quick Links */}
+					<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+						<QuickLinkCard
+							to="/threads"
+							icon={MessageSquare}
+							title="Threads"
+							description="View and manage conversation threads"
+						/>
+						<QuickLinkCard
+							to="/workers"
+							icon={Users}
+							title="Workers"
+							description="Monitor and manage worker agents"
+						/>
+						<QuickLinkCard
+							to="/schedules"
+							icon={Calendar}
+							title="Schedules"
+							description="Configure cron schedules and jobs"
+						/>
+						<QuickLinkCard
+							to="/topology"
+							icon={Network}
+							title="Topology"
+							description="Visualize system architecture"
+						/>
+					</div>
+				</div>
 			</div>
-			<div className="h-12 bg-muted/30 animate-pulse rounded-xl mt-8" />
-		</div>
+		</AppLayout>
+	);
+}
+
+interface QuickLinkCardProps {
+	to: string;
+	icon: React.ComponentType<{ className?: string }>;
+	title: string;
+	description: string;
+}
+
+function QuickLinkCard({
+	to,
+	icon: Icon,
+	title,
+	description,
+}: QuickLinkCardProps) {
+	return (
+		<Link
+			to={to}
+			className="group p-6 rounded-lg border border-border/40 bg-card/30 hover:bg-card/50 hover:border-border/60 transition-all duration-200"
+		>
+			<div className="flex items-start gap-4">
+				<div className="p-2 rounded-md bg-primary/10 group-hover:bg-primary/20 transition-colors">
+					<Icon className="w-5 h-5 text-primary" />
+				</div>
+				<div className="flex-1 space-y-1">
+					<h3 className="font-semibold text-foreground group-hover:text-primary transition-colors">
+						{title}
+					</h3>
+					<p className="text-sm text-muted-foreground">{description}</p>
+				</div>
+			</div>
+		</Link>
 	);
 }

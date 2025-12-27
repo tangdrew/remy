@@ -28,6 +28,16 @@ export {
   listMessages,
   listMessagesPaginated,
 } from './messages'
+
+// Schedule queries
+export {
+  createSchedule,
+  deleteSchedule,
+  getSchedule,
+  listSchedules,
+  updateSchedule,
+} from './schedules'
+
 // Thread queries
 export {
   createThread,
@@ -38,6 +48,7 @@ export {
   updateThread,
   updateThreadStatus,
 } from './threads'
+
 // Tool call queries
 export {
   cancelThreadToolCalls,

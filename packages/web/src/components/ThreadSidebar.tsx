@@ -5,16 +5,13 @@
  */
 
 import { isThisWeek, isToday, isYesterday } from "date-fns";
-import { Plus, Search, MessageSquarePlus } from "lucide-react";
+import { MessageSquarePlus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
-import { createThread } from "../lib/hub-client";
+import { createThread, deleteThread, renameThread } from "../lib/hub-client";
 import { cn } from "../lib/utils";
 import { useThreads } from "../store";
 import { ThreadItem } from "./ThreadItem";
-import { Input } from "./ui/input";
 import { ScrollArea } from "./ui/scroll-area";
-import { Separator } from "./ui/separator";
-import { Button } from "./ui/button"; // Assuming we have a Button component or I'll use standard button
 
 interface ThreadSidebarProps {
 	selectedThreadId?: string;
@@ -50,12 +47,24 @@ export function ThreadSidebar({
 		onSelectThread?.(threadId);
 	};
 
-	const handleRename = (threadId: string) => {
-		console.log("Rename thread:", threadId);
+	const handleRename = async (threadId: string, newTitle: string) => {
+		try {
+			await renameThread(threadId, newTitle);
+		} catch (error) {
+			console.error("Failed to rename thread:", error);
+		}
 	};
 
-	const handleDelete = (threadId: string) => {
-		console.log("Delete thread:", threadId);
+	const handleDelete = async (threadId: string) => {
+		try {
+			await deleteThread(threadId);
+			// If the deleted thread was selected, clear the selection
+			if (selectedThreadId === threadId) {
+				onSelectThread?.("");
+			}
+		} catch (error) {
+			console.error("Failed to delete thread:", error);
+		}
 	};
 
 	// Group threads by date
@@ -121,7 +130,7 @@ export function ThreadSidebar({
 						className={cn(
 							"p-1 text-muted-foreground hover:text-foreground hover:bg-accent/50 rounded-sm transition-colors",
 							"focus:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-							"disabled:opacity-50"
+							"disabled:opacity-50",
 						)}
 						title="New Thread"
 					>
@@ -141,7 +150,7 @@ export function ThreadSidebar({
 							"w-full h-8 pl-8 pr-3 text-sm bg-transparent border border-transparent rounded-md",
 							"text-foreground placeholder:text-muted-foreground/50",
 							"hover:bg-accent/30 focus:bg-accent/50 focus:border-border/50",
-							"transition-all duration-200 outline-none"
+							"transition-all duration-200 outline-none",
 						)}
 					/>
 				</div>
@@ -156,12 +165,14 @@ export function ThreadSidebar({
 								<MessageSquarePlus className="w-5 h-5 text-muted-foreground" />
 							</div>
 							<div className="space-y-1">
-								<p className="text-sm font-medium text-foreground">No threads</p>
+								<p className="text-sm font-medium text-foreground">
+									No threads
+								</p>
 								<p className="text-xs text-muted-foreground">
 									Start a conversation to get help.
 								</p>
 							</div>
-							<button 
+							<button
 								onClick={handleNewThread}
 								className="text-xs text-primary hover:underline"
 							>
@@ -174,30 +185,32 @@ export function ThreadSidebar({
 						</div>
 					) : (
 						<div className="space-y-4">
-							{(Object.keys(groupedThreads) as ThreadGroup[]).map((groupName) => {
-								const groupThreads = groupedThreads[groupName];
-								if (groupThreads.length === 0) return null;
+							{(Object.keys(groupedThreads) as ThreadGroup[]).map(
+								(groupName) => {
+									const groupThreads = groupedThreads[groupName];
+									if (groupThreads.length === 0) return null;
 
-								return (
-									<div key={groupName} className="space-y-1">
-										<h3 className="px-3 py-1 text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-widest">
-											{groupName}
-										</h3>
-										<div className="space-y-[1px]">
-											{groupThreads.map((thread) => (
-												<ThreadItem
-													key={thread.id}
-													thread={thread}
-													isSelected={thread.id === selectedThreadId}
-													onSelect={handleSelectThread}
-													onRename={handleRename}
-													onDelete={handleDelete}
-												/>
-											))}
+									return (
+										<div key={groupName} className="space-y-1">
+											<h3 className="px-3 py-1 text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-widest">
+												{groupName}
+											</h3>
+											<div className="space-y-[1px]">
+												{groupThreads.map((thread) => (
+													<ThreadItem
+														key={thread.id}
+														thread={thread}
+														isSelected={thread.id === selectedThreadId}
+														onSelect={handleSelectThread}
+														onRename={handleRename}
+														onDelete={handleDelete}
+													/>
+												))}
+											</div>
 										</div>
-									</div>
-								);
-							})}
+									);
+								},
+							)}
 						</div>
 					)}
 				</div>
