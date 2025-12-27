@@ -1,10 +1,11 @@
 /**
- * Main chat route - Composes ThreadSidebar, MessageList, and MessageInput
+ * Main chat route - Composes Header, ThreadSidebar, MessageList, and MessageInput
  * Uses client-only rendering because TanStack DB hooks don't support SSR
  */
 
 import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useState } from "react";
+import { Header } from "../components/Header";
 import { useHubEvents } from "../hooks/useHubEvents";
 
 // Lazy load components that use TanStack DB hooks to avoid SSR issues
@@ -32,32 +33,38 @@ function IndexRoute() {
 	useHubEvents();
 
 	return (
-		<div className="flex h-full w-full">
-			{/* Sidebar with ThreadList */}
-			<aside className="w-80 border-r border-border bg-card flex-shrink-0 h-full">
-				<Suspense fallback={<SidebarSkeleton />}>
-					<ThreadSidebar
-						selectedThreadId={selectedThreadId}
-						onSelectThread={setSelectedThreadId}
-					/>
-				</Suspense>
-			</aside>
+		<div className="flex flex-col h-full w-full">
+			{/* Header */}
+			<Header />
 
-			{/* Main content area with messages and input */}
-			<main className="flex-1 flex flex-col h-full overflow-hidden">
-				{selectedThreadId ? (
-					<Suspense fallback={<ChatSkeleton />}>
-						<ChatView threadId={selectedThreadId} />
+			{/* Main content: sidebar + chat area */}
+			<div className="flex flex-1 overflow-hidden">
+				{/* Sidebar with ThreadList */}
+				<aside className="w-[280px] border-r border-border bg-card flex-shrink-0 h-full">
+					<Suspense fallback={<SidebarSkeleton />}>
+						<ThreadSidebar
+							selectedThreadId={selectedThreadId}
+							onSelectThread={setSelectedThreadId}
+						/>
 					</Suspense>
-				) : (
-					<div className="flex items-center justify-center h-full">
-						<div className="text-center text-muted-foreground">
-							<h2 className="text-2xl font-semibold mb-2">Welcome to Remy</h2>
-							<p>Select a thread or create a new one to start chatting</p>
+				</aside>
+
+				{/* Main content area with messages and input */}
+				<main className="flex-1 flex flex-col h-full overflow-hidden">
+					{selectedThreadId ? (
+						<Suspense fallback={<ChatSkeleton />}>
+							<ChatView threadId={selectedThreadId} />
+						</Suspense>
+					) : (
+						<div className="flex items-center justify-center h-full">
+							<div className="text-center text-muted-foreground">
+								<h2 className="text-2xl font-semibold mb-2">Welcome to Remy</h2>
+								<p>Select a thread or create a new one to start chatting</p>
+							</div>
 						</div>
-					</div>
-				)}
-			</main>
+					)}
+				</main>
+			</div>
 		</div>
 	);
 }

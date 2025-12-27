@@ -8,8 +8,8 @@
  * and this StreamDB consumes those changes to maintain a reactive local cache.
  */
 
-import { stateSchema } from "@remy/core/state/schema";
 import { createStreamDB, type StreamDB } from "@durable-streams/state";
+import { stateSchema } from "@remy/core/state/schema";
 import { getStreamUrl } from "../lib/hub-client";
 
 /**
@@ -58,15 +58,24 @@ export async function preloadDB(): Promise<void> {
 	// Only preload once
 	if (!_preloadPromise) {
 		console.log("[StreamDB] Starting preload...");
-		_preloadPromise = db.preload().then(() => {
-			console.log("[StreamDB] Preload complete - data is ready");
-			// Log current state of collections
-			console.log("[StreamDB] Threads collection size:", db.collections.threads.size);
-			console.log("[StreamDB] Messages collection size:", db.collections.messages.size);
-		}).catch((err) => {
-			console.error("[StreamDB] Preload failed:", err);
-			throw err;
-		});
+		_preloadPromise = db
+			.preload()
+			.then(() => {
+				console.log("[StreamDB] Preload complete - data is ready");
+				// Log current state of collections
+				console.log(
+					"[StreamDB] Threads collection size:",
+					db.collections.threads.size,
+				);
+				console.log(
+					"[StreamDB] Messages collection size:",
+					db.collections.messages.size,
+				);
+			})
+			.catch((err) => {
+				console.error("[StreamDB] Preload failed:", err);
+				throw err;
+			});
 	}
 
 	return _preloadPromise;

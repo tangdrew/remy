@@ -227,7 +227,7 @@ export function getClientId(): string {
 
 /**
  * Get the URL for Durable Streams state sync
- * 
+ *
  * The Durable Streams server runs on a separate port (default 4437).
  * The stream name is "state:default" which contains all state events.
  */
@@ -236,7 +236,7 @@ export function getStreamUrl(): string {
 	if (import.meta.env.VITE_STREAM_URL) {
 		return import.meta.env.VITE_STREAM_URL;
 	}
-	
+
 	// Default: stream server on port 4437 with state:default stream
 	return "http://localhost:4437/v1/stream/state:default";
 }
