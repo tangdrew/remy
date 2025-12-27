@@ -17,6 +17,13 @@ import type { CoreMessage } from 'ai'
 import type { ClientCommand, WorkerEvent } from '@remy/core/protocol'
 import type { Message } from '@remy/core'
 import { stateSchema, type ToolCallState, type WorkerState } from '@remy/core/state/schema'
+import {
+  extractTraceContext,
+  initTracing,
+  injectTraceContext,
+  runWithSpan,
+  type TraceContext,
+} from '@remy/core/tracing'
 import { eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
@@ -84,6 +91,9 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     verbose = false,
     modelConfig = getDefaultModelConfig(),
   } = options
+
+  // Initialize distributed tracing
+  initTracing('remy-hub')
 
   const serverStartTime = new Date()
   const streams = new StreamManager()
@@ -216,12 +226,29 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       return c.text('Missing worker ID', 400)
     }
 
+    // Extract trace context from request headers for distributed tracing
+    const headers: Record<string, string | undefined> = {}
+    c.req.raw.headers.forEach((value, key) => {
+      headers[key.toLowerCase()] = value
+    })
+    const parentContext = extractTraceContext(headers)
+
     try {
       const event = (await c.req.json()) as WorkerEvent
       log(`Worker event: ${workerId} -> ${event.type}`)
 
-      // Handle worker events
-      await handleWorkerEvent(db, streams, workerId, event, refreshTools)
+      // Handle worker events with tracing
+      await runWithSpan(
+        {
+          name: `worker.event.${event.type}`,
+          component: 'hub',
+          attributes: { workerId, eventType: event.type },
+          parentContext: parentContext ?? undefined,
+        },
+        async () => {
+          await handleWorkerEvent(db, streams, workerId, event, refreshTools)
+        }
+      )
 
       return c.json({ success: true })
     } catch (error) {
@@ -243,15 +270,24 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       const command = (await c.req.json()) as ClientCommand
       log(`Client command: ${clientId} -> ${command.type}`)
 
-      // Handle client commands
-      await handleClientCommand(
-        db,
-        streams,
-        approvalManager,
-        agentConfig,
-        workerTools,
-        clientId,
-        command
+      // Handle client commands with tracing
+      await runWithSpan(
+        {
+          name: `client.command.${command.type}`,
+          component: 'hub',
+          attributes: { clientId, commandType: command.type },
+        },
+        async () => {
+          await handleClientCommand(
+            db,
+            streams,
+            approvalManager,
+            agentConfig,
+            workerTools,
+            clientId,
+            command
+          )
+        }
       )
 
       return c.json({ success: true })

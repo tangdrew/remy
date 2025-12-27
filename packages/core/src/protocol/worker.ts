@@ -5,6 +5,7 @@
  * Worker → Hub: Events (registration, heartbeats, results)
  */
 
+import type { TraceContext } from '../tracing'
 import type { ToolDefinition, ToolError } from '../types'
 
 // ============================================================================
@@ -19,6 +20,8 @@ export interface ToolCallCommand {
   callId: string
   tool: string
   arguments: unknown
+  /** Trace context for distributed tracing */
+  traceContext?: TraceContext
 }
 
 /**

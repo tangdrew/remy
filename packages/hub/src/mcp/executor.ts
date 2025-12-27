@@ -5,9 +5,11 @@
  * - Publishing tool.call commands to workers
  * - Tracking pending calls with timeout
  * - Receiving tool.result events from workers
+ * - Trace context propagation for distributed tracing
  */
 
 import type { ToolResultEvent } from '@remy/core/protocol/worker'
+import type { TraceContext } from '@remy/core/tracing'
 import { generateId } from '@remy/core/utils/id'
 import type { StreamManager } from '../streams/index.js'
 
@@ -33,6 +35,7 @@ const pendingCalls = new Map<string, PendingCall>()
  * @param toolName - Name of the tool (without remy:workerId: prefix)
  * @param args - Tool arguments
  * @param timeoutMs - Timeout in milliseconds (default: 30000)
+ * @param traceContext - Optional trace context for distributed tracing
  * @returns Promise resolving to tool result
  */
 export async function executeOnWorker(
@@ -40,16 +43,18 @@ export async function executeOnWorker(
   workerId: string,
   toolName: string,
   args: unknown,
-  timeoutMs = 30000
+  timeoutMs = 30000,
+  traceContext?: TraceContext
 ): Promise<ToolResultEvent> {
   const callId = generateId('tc_')
 
-  // Send command to worker via SSE
+  // Send command to worker via SSE with trace context
   streamManager.publish('worker', workerId, {
     type: 'tool.call',
     callId,
     tool: toolName,
     arguments: args,
+    traceContext,
   })
 
   // Wait for result with timeout

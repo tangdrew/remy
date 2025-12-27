@@ -132,8 +132,10 @@ export class HubConnection {
 
   /**
    * Send event to hub
+   * @param event - The event to send
+   * @param extraHeaders - Optional additional headers (e.g., for trace context propagation)
    */
-  async send(event: WorkerEvent): Promise<void> {
+  async send(event: WorkerEvent, extraHeaders?: Record<string, string>): Promise<void> {
     if (this.state !== 'connected') {
       throw new Error(`Cannot send events when ${this.state}`)
     }
@@ -143,6 +145,7 @@ export class HubConnection {
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${this.workerSecret}`,
+        ...extraHeaders,
       },
       body: JSON.stringify(event),
     })
