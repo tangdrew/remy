@@ -103,6 +103,16 @@ export async function createWorkerTools(
       // Use underscore as separator to comply with Anthropic's tool naming:
       // Pattern must be ^[a-zA-Z0-9_-]{1,128}$ (no colons allowed)
       const toolName = `${worker.id}__${workerTool.name}`
+
+      // Validate tool name against Anthropic's pattern
+      const validPattern = /^[a-zA-Z0-9_-]{1,128}$/
+      if (!validPattern.test(toolName)) {
+        console.error(
+          `[worker-tools] INVALID tool name: "${toolName}" (worker: ${worker.id}, tool: ${workerTool.name})`
+        )
+        continue // Skip invalid tool names
+      }
+
       const needsApproval = workerTool.annotations?.destructiveHint === true
 
       tools[toolName] = tool({
