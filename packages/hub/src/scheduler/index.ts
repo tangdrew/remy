@@ -34,26 +34,51 @@ export interface SchedulerOptions {
 function mapScheduleRow(row: {
   readonly id: string
   readonly name: string
+  readonly type: string
   readonly cron: string
+  readonly run_at: string | null
   readonly enabled: boolean
   readonly prompt: string
   readonly thread_title_template: string | null
   readonly allowed_tools: string | null
+  readonly timezone: string
   readonly next_run_at: string | null
   readonly last_run_at: string | null
+  readonly retry_enabled: boolean
+  readonly max_retries: number
+  readonly retry_delay_ms: number
+  readonly retry_backoff_multiplier: number
   readonly created_at: string
 }): Schedule {
-  return {
+  const base = {
     id: row.id,
     name: row.name,
-    cron: row.cron,
     enabled: row.enabled,
     prompt: row.prompt,
     threadTitleTemplate: row.thread_title_template,
     allowedTools: row.allowed_tools ? JSON.parse(row.allowed_tools) : [],
+    timezone: row.timezone,
     nextRunAt: row.next_run_at ? new Date(row.next_run_at) : null,
     lastRunAt: row.last_run_at ? new Date(row.last_run_at) : null,
+    retryEnabled: row.retry_enabled,
+    maxRetries: row.max_retries,
+    retryDelayMs: row.retry_delay_ms,
+    retryBackoffMultiplier: row.retry_backoff_multiplier,
     createdAt: new Date(row.created_at),
+  }
+
+  if (row.type === 'once') {
+    return {
+      ...base,
+      type: 'once',
+      runAt: row.run_at ? new Date(row.run_at) : new Date(),
+    }
+  }
+
+  return {
+    ...base,
+    type: 'recurring',
+    cron: row.cron || '0 0 * * *', // Default cron if empty
   }
 }
 
@@ -170,7 +195,11 @@ export class Scheduler {
       }
 
       // Calculate next run time
-      const nextRunAt = getNextRunTime(schedule.cron, now)
+      const nextRunAt =
+        schedule.type === 'recurring' ? getNextRunTime(schedule.cron, now, schedule.timezone) : null
+      if (!nextRunAt) {
+        throw new Error(`Cannot calculate next run time for schedule ${schedule.id}`)
+      }
 
       // Get current schedule state for update event
       const existing = this.db.select().from(schedules).where(eq(schedules.id, schedule.id)).get()
@@ -182,13 +211,20 @@ export class Scheduler {
       const oldScheduleState: ScheduleState = {
         id: existing.id,
         name: existing.name,
-        cron: existing.cron,
+        type: existing.type as 'recurring' | 'once',
+        cron: existing.cron || null,
+        run_at: existing.run_at,
         enabled: existing.enabled,
         prompt: existing.prompt,
         thread_title_template: existing.thread_title_template,
         allowed_tools: existing.allowed_tools,
+        timezone: existing.timezone,
         next_run_at: existing.next_run_at,
         last_run_at: existing.last_run_at,
+        retry_enabled: existing.retry_enabled,
+        max_retries: existing.max_retries,
+        retry_delay_ms: existing.retry_delay_ms,
+        retry_backoff_multiplier: existing.retry_backoff_multiplier,
         created_at: existing.created_at,
       }
 
@@ -257,3 +293,10 @@ export function createThreadFromSchedule(schedule: Schedule): {
 
 // Re-export cron utilities
 export { expandTemplate, getNextRunTime } from './cron.js'
+
+// Re-export ScheduleExecutor
+export {
+  ScheduleExecutor,
+  type ScheduleExecutorOptions,
+  type ExecuteScheduleOptions,
+} from './executor.js'

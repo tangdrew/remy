@@ -1,0 +1,301 @@
+/**
+ * Schedule Executor - runs scheduled workflows with retry logic
+ *
+ * Handles:
+ * - Creating schedule runs and threads
+ * - Expanding template variables in prompts
+ * - Filtering tools based on schedule.allowedTools
+ * - Running agent conversations
+ * - Managing retry logic with exponential backoff
+ * - Disabling one-time schedules after execution
+ * - Calculating next run times for recurring schedules
+ */
+
+import type { Schedule, ScheduleRun } from '@remy/core'
+import type { CoreMessage, LanguageModel, Tool } from 'ai'
+import type { createHubAgent, runAgentConversation } from '../agent/index.js'
+import type { HubDatabase } from '../db/drizzle-client.js'
+import { createMessage, listMessages } from '../db/queries/messages.js'
+import { createScheduleRun, updateScheduleRun } from '../db/queries/schedule-runs.js'
+import { updateSchedule } from '../db/queries/schedules.js'
+import { createThread } from '../db/queries/threads.js'
+import type { StreamManager } from '../streams/index.js'
+import { expandTemplate, getNextRunTime } from './cron.js'
+
+export interface ScheduleExecutorOptions {
+  db: HubDatabase
+  streamManager: StreamManager
+  agentConfig: ReturnType<typeof createHubAgent>
+  workerTools: Record<string, Tool>
+}
+
+export interface ExecuteScheduleOptions {
+  /** Manual trigger (default: 'cron') */
+  triggeredBy?: 'cron' | 'manual' | 'retry'
+  /** Attempt number for retries (default: 1) */
+  attemptNumber?: number
+  /** ID of the run being retried (for retry attempts) */
+  retryOfRunId?: string
+  /** Scheduled time (defaults to now) */
+  scheduledTime?: Date
+}
+
+/**
+ * ScheduleExecutor executes scheduled workflows
+ */
+export class ScheduleExecutor {
+  private db: HubDatabase
+  private streamManager: StreamManager
+  private agentConfig: ReturnType<typeof createHubAgent>
+  private workerTools: Record<string, Tool>
+  private runAgentConversation: typeof runAgentConversation
+
+  constructor(
+    options: ScheduleExecutorOptions,
+    runAgentConversationFn: typeof runAgentConversation
+  ) {
+    this.db = options.db
+    this.streamManager = options.streamManager
+    this.agentConfig = options.agentConfig
+    this.workerTools = options.workerTools
+    this.runAgentConversation = runAgentConversationFn
+  }
+
+  /**
+   * Execute a schedule
+   *
+   * Flow:
+   * 1. Create schedule_run record with status='running'
+   * 2. Create thread with sourceType='schedule', sourceId=schedule.id
+   * 3. Update run with threadId
+   * 4. Create user message from schedule.prompt (expand template variables)
+   * 5. Filter tools based on allowedTools
+   * 6. Run agent conversation with clientId='schedule:{id}'
+   * 7. Mark run as 'completed' or 'failed'
+   * 8. For one-time schedules: disable after execution
+   * 9. For recurring schedules: calculate nextRunAt
+   */
+  async executeSchedule(
+    schedule: Schedule,
+    options: ExecuteScheduleOptions = {}
+  ): Promise<ScheduleRun> {
+    const startTime = Date.now()
+    const triggeredBy = options.triggeredBy ?? 'cron'
+    const attemptNumber = options.attemptNumber ?? 1
+    const scheduledTime = options.scheduledTime ?? new Date()
+
+    // Step 1: Create schedule_run record with status='running'
+    let run = await createScheduleRun({
+      scheduleId: schedule.id,
+      scheduledTime,
+      triggeredBy,
+      attemptNumber,
+      retryOfRunId: options.retryOfRunId,
+    })
+
+    try {
+      // Step 2: Create thread with sourceType='schedule', sourceId=schedule.id
+      const threadTitle = schedule.threadTitleTemplate
+        ? expandTemplate(schedule.threadTitleTemplate, schedule)
+        : `Scheduled: ${schedule.name} - ${new Date().toISOString()}`
+
+      const thread = await createThread({
+        title: threadTitle,
+        sourceType: 'schedule',
+        sourceId: schedule.id,
+      })
+
+      // Step 3: Update run with threadId
+      run = (await updateScheduleRun(run.id, { threadId: thread.id })) || run
+
+      // Step 4: Create user message from schedule.prompt (expand template variables)
+      const expandedPrompt = expandTemplate(schedule.prompt, schedule)
+      await createMessage({
+        threadId: thread.id,
+        role: 'user',
+        content: expandedPrompt,
+      })
+
+      // Step 5: Filter tools based on allowedTools
+      const filteredTools = this.filterTools(schedule.allowedTools)
+
+      // Step 6: Run agent conversation with clientId='schedule:{id}'
+      const messages = listMessages(thread.id).map((msg) => ({
+        role: msg.role,
+        content: msg.content,
+      })) as CoreMessage[]
+
+      await this.runAgentConversation(
+        this.agentConfig,
+        messages,
+        {
+          threadId: thread.id,
+          clientId: `schedule:${schedule.id}`,
+        },
+        this.streamManager,
+        filteredTools
+      )
+
+      // Step 7: Mark run as 'completed'
+      const durationMs = Date.now() - startTime
+      run =
+        (await updateScheduleRun(run.id, {
+          status: 'completed',
+          completedAt: new Date(),
+          durationMs,
+        })) || run
+
+      // Step 8: For one-time schedules: disable after execution
+      if (schedule.type === 'once') {
+        await updateSchedule(schedule.id, { enabled: false })
+      }
+
+      // Step 9: For recurring schedules: calculate nextRunAt
+      if (schedule.type === 'recurring') {
+        const nextRunAt = getNextRunTime(schedule.cron, new Date(), schedule.timezone)
+        await updateSchedule(schedule.id, {
+          nextRunAt,
+          lastRunAt: new Date(),
+        })
+      }
+
+      return run
+    } catch (error) {
+      // Mark run as 'failed'
+      const durationMs = Date.now() - startTime
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error'
+      const errorStack = error instanceof Error ? error.stack : undefined
+      const errorType = error instanceof Error ? error.constructor.name : 'Error'
+
+      run =
+        (await updateScheduleRun(run.id, {
+          status: 'failed',
+          completedAt: new Date(),
+          durationMs,
+          errorMessage,
+          errorStack,
+          errorType,
+        })) || run
+
+      // Schedule retry if enabled and attempts remaining
+      if (schedule.retryEnabled && attemptNumber < schedule.maxRetries) {
+        await this.scheduleRetry(run, schedule)
+      }
+
+      // For recurring schedules, still update nextRunAt so they continue running
+      if (schedule.type === 'recurring') {
+        const nextRunAt = getNextRunTime(schedule.cron, new Date(), schedule.timezone)
+        await updateSchedule(schedule.id, {
+          nextRunAt,
+          lastRunAt: new Date(),
+        })
+      }
+
+      throw error
+    }
+  }
+
+  /**
+   * Filter tools based on allowedTools list
+   *
+   * If allowedTools is empty, return all tools.
+   * Otherwise, return only tools that match the allowed patterns.
+   *
+   * Patterns can be:
+   * - Exact match: "worker-id__tool-name"
+   * - Worker prefix: "worker-id__*" (all tools from worker)
+   * - Tool suffix: "*__tool-name" (tool with name across all workers)
+   */
+  private filterTools(allowedTools: string[]): Record<string, Tool> {
+    // If no restrictions, return all tools
+    if (!allowedTools || allowedTools.length === 0) {
+      return this.workerTools
+    }
+
+    const filtered: Record<string, Tool> = {}
+
+    for (const [toolName, tool] of Object.entries(this.workerTools)) {
+      for (const pattern of allowedTools) {
+        if (this.matchesPattern(toolName, pattern)) {
+          filtered[toolName] = tool
+          break
+        }
+      }
+    }
+
+    return filtered
+  }
+
+  /**
+   * Check if a tool name matches a pattern
+   */
+  private matchesPattern(toolName: string, pattern: string): boolean {
+    if (pattern === '*') {
+      return true
+    }
+
+    if (pattern.endsWith('*')) {
+      // Prefix match: "worker-id__*"
+      const prefix = pattern.slice(0, -1)
+      return toolName.startsWith(prefix)
+    }
+
+    if (pattern.startsWith('*')) {
+      // Suffix match: "*__tool-name"
+      const suffix = pattern.slice(1)
+      return toolName.endsWith(suffix)
+    }
+
+    // Exact match
+    return toolName === pattern
+  }
+
+  /**
+   * Schedule a retry with exponential backoff
+   *
+   * Uses schedule's retry configuration:
+   * - retryDelayMs: base delay
+   * - retryBackoffMultiplier: multiplier for each attempt
+   *
+   * Retry delay = retryDelayMs * (retryBackoffMultiplier ^ (attemptNumber - 1))
+   */
+  private async scheduleRetry(run: ScheduleRun, schedule: Schedule): Promise<void> {
+    const nextAttempt = run.attemptNumber + 1
+    const delay = this.calculateRetryDelay(run.attemptNumber, schedule)
+
+    console.log(
+      `[scheduler] Scheduling retry for run ${run.id} (attempt ${nextAttempt}/${schedule.maxRetries}) in ${delay}ms`
+    )
+
+    // Schedule retry by updating schedule's nextRunAt
+    // Note: This is a simple implementation. For production, consider using a proper job queue
+    const retryAt = new Date(Date.now() + delay)
+
+    // We'll execute the retry in the background after the delay
+    setTimeout(async () => {
+      try {
+        await this.executeSchedule(schedule, {
+          triggeredBy: 'retry',
+          attemptNumber: nextAttempt,
+          retryOfRunId: run.id,
+          scheduledTime: retryAt,
+        })
+      } catch (error) {
+        console.error(`[scheduler] Retry failed for run ${run.id} (attempt ${nextAttempt}):`, error)
+      }
+    }, delay)
+  }
+
+  /**
+   * Calculate retry delay with exponential backoff
+   *
+   * Formula: retryDelayMs * (retryBackoffMultiplier ^ (attemptNumber - 1))
+   */
+  private calculateRetryDelay(attemptNumber: number, schedule: Schedule): number {
+    const baseDelay = schedule.retryDelayMs
+    const multiplier = schedule.retryBackoffMultiplier
+    const exponent = attemptNumber - 1
+
+    return Math.floor(baseDelay * Math.pow(multiplier, exponent))
+  }
+}
