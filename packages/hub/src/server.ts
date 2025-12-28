@@ -46,6 +46,7 @@ import {
   updateThread,
   updateThreadStatus,
 } from './db/queries'
+import { handleWorkerResult } from './mcp/executor'
 import { getClientsForThread, subscribeToThread, unsubscribeFromThread } from './registry/clients'
 import { checkWorkerTimeouts } from './registry/workers'
 import { StreamManager } from './streams'
@@ -702,6 +703,10 @@ async function handleWorkerEvent(
     }
 
     case 'tool.result': {
+      // CRITICAL: Resolve the pending promise in executeOnWorker
+      // Without this, tool calls will always timeout!
+      handleWorkerResult(event)
+
       // Update tool call with result
       const now = new Date().toISOString()
 
