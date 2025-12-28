@@ -94,7 +94,13 @@ export class WorkerRuntime {
 
     try {
       // Initialize distributed tracing
-      initTracing('remy-worker')
+      // Configure via OTEL_EXPORTER env var: 'memory' | 'console' | 'otlp'
+      const otelExporter = (process.env.OTEL_EXPORTER as 'memory' | 'console' | 'otlp') || 'memory'
+      initTracing({
+        serviceName: 'remy-worker',
+        exporter: otelExporter,
+        otlpEndpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
+      })
 
       // 1. Load configuration
       console.log('[Runtime] Loading configuration...')

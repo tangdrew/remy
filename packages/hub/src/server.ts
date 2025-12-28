@@ -93,7 +93,13 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   } = options
 
   // Initialize distributed tracing
-  initTracing('remy-hub')
+  // Configure via OTEL_EXPORTER env var: 'memory' | 'console' | 'otlp'
+  const otelExporter = (process.env.OTEL_EXPORTER as 'memory' | 'console' | 'otlp') || 'memory'
+  initTracing({
+    serviceName: 'remy-hub',
+    exporter: otelExporter,
+    otlpEndpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
+  })
 
   const serverStartTime = new Date()
   const streams = new StreamManager()
