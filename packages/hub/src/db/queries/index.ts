@@ -38,6 +38,16 @@ export {
   updateSchedule,
 } from './schedules'
 
+// Schedule run queries
+export {
+  createScheduleRun,
+  getLatestRunForSchedule,
+  getRunStatistics,
+  getScheduleRun,
+  listScheduleRunsForSchedule,
+  updateScheduleRun,
+} from './schedule-runs'
+
 // Thread queries
 export {
   createThread,
