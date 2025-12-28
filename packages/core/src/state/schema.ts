@@ -96,19 +96,48 @@ export const workerStateSchema = z.object({
 
 /**
  * Schedule state schema
- * Represents a cron-based scheduled task
+ * Represents a scheduled task (recurring or one-time)
  */
 export const scheduleStateSchema = z.object({
   id: z.string(),
   name: z.string(),
-  cron: z.string(),
+  type: z.enum(['recurring', 'once']).default('recurring'),
+  cron: z.string().nullable(), // Only for recurring schedules
+  run_at: z.string().nullable(), // Only for one-time schedules
   enabled: z.boolean(),
   prompt: z.string(),
   thread_title_template: z.string().nullable(),
   allowed_tools: z.string().nullable(), // JSON array string
+  timezone: z.string().default('UTC'),
   next_run_at: z.string().nullable(),
   last_run_at: z.string().nullable(),
+  // Retry configuration
+  retry_enabled: z.boolean().default(false),
+  max_retries: z.number().int().default(3),
+  retry_delay_ms: z.number().int().default(60000),
+  retry_backoff_multiplier: z.number().default(2.0),
   created_at: z.string(),
+})
+
+/**
+ * Schedule run state schema
+ * Represents execution history for a schedule
+ */
+export const scheduleRunStateSchema = z.object({
+  id: z.string(),
+  schedule_id: z.string(),
+  thread_id: z.string().nullable(),
+  started_at: z.string(),
+  completed_at: z.string().nullable(),
+  duration_ms: z.number().int().nullable(),
+  status: z.enum(['running', 'completed', 'failed', 'timed_out']),
+  error_type: z.string().nullable(),
+  error_message: z.string().nullable(),
+  error_stack: z.string().nullable(),
+  attempt_number: z.number().int().default(1),
+  retry_of_run_id: z.string().nullable(),
+  triggered_by: z.enum(['cron', 'manual', 'retry']).default('cron'),
+  scheduled_time: z.string(),
 })
 
 // ============================================================================
@@ -159,6 +188,11 @@ export const stateSchema = createStateSchema({
     type: 'schedule',
     primaryKey: 'id',
   },
+  scheduleRuns: {
+    schema: scheduleRunStateSchema,
+    type: 'schedule_run',
+    primaryKey: 'id',
+  },
 })
 
 // ============================================================================
@@ -174,3 +208,4 @@ export type ToolCallState = z.infer<typeof toolCallStateSchema>
 export type ApprovalState = z.infer<typeof approvalStateSchema>
 export type WorkerState = z.infer<typeof workerStateSchema>
 export type ScheduleState = z.infer<typeof scheduleStateSchema>
+export type ScheduleRunState = z.infer<typeof scheduleRunStateSchema>

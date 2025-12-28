@@ -21,9 +21,19 @@ export type {
 } from './message'
 // Schedule types
 export type {
+  CreateOneTimeScheduleInput,
+  CreateRecurringScheduleInput,
   CreateScheduleInput,
+  CreateScheduleRunInput,
+  OneTimeSchedule,
+  RecurringSchedule,
   Schedule,
+  ScheduleBase,
+  ScheduleRun,
+  ScheduleRunStatus,
+  TriggeredBy,
   UpdateScheduleInput,
+  UpdateScheduleRunInput,
 } from './schedule'
 // Thread types
 export type {

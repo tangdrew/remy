@@ -270,13 +270,20 @@ describe('scheduleStateSchema', () => {
     const validSchedule: ScheduleState = {
       id: 'sch-123',
       name: 'Daily Backup',
+      type: 'recurring',
       cron: '0 0 * * *',
+      run_at: null,
       enabled: true,
       prompt: 'Run daily backup',
       thread_title_template: 'Backup {date}',
       allowed_tools: '["bash","fs"]',
+      timezone: 'UTC',
       next_run_at: '2025-12-27T00:00:00.000Z',
       last_run_at: '2025-12-26T00:00:00.000Z',
+      retry_enabled: false,
+      max_retries: 3,
+      retry_delay_ms: 60000,
+      retry_backoff_multiplier: 2.0,
       created_at: '2025-12-25T00:00:00.000Z',
     }
 
@@ -288,13 +295,20 @@ describe('scheduleStateSchema', () => {
     const minimalSchedule: ScheduleState = {
       id: 'sch-123',
       name: 'Test Schedule',
+      type: 'recurring',
       cron: '0 0 * * *',
+      run_at: null,
       enabled: false,
       prompt: 'Do something',
       thread_title_template: null,
       allowed_tools: null,
+      timezone: 'UTC',
       next_run_at: null,
       last_run_at: null,
+      retry_enabled: false,
+      max_retries: 3,
+      retry_delay_ms: 60000,
+      retry_backoff_multiplier: 2.0,
       created_at: '2025-12-25T00:00:00.000Z',
     }
 
