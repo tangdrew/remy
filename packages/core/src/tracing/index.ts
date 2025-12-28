@@ -7,10 +7,14 @@
  * Design: Deep module
  * - Simple interface: withSpan(), propagateContext(), extractContext()
  * - Hides: OpenTelemetry setup, Effect layers, context propagation details
+ *
+ * Note: Uses a custom fetch-based OTLP exporter for Bun compatibility.
+ * The standard @opentelemetry/exporter-trace-otlp-http uses Node.js http module
+ * which has incompatibilities with Bun's event handling (see opentelemetry-js#5367).
  */
 
 import * as otelApi from '@opentelemetry/api'
-import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'
+import { type ExportResult, ExportResultCode } from '@opentelemetry/core'
 import { Resource } from '@opentelemetry/resources'
 import {
   BatchSpanProcessor,
@@ -19,9 +23,153 @@ import {
   InMemorySpanExporter,
   type ReadableSpan,
   SimpleSpanProcessor,
+  type SpanExporter,
 } from '@opentelemetry/sdk-trace-base'
 import { ATTR_SERVICE_NAME } from '@opentelemetry/semantic-conventions'
 import { Context, Effect } from 'effect'
+
+// ============================================================
+// Custom Fetch-based OTLP Exporter (Bun-compatible)
+// ============================================================
+
+/**
+ * Custom OTLP trace exporter using fetch API.
+ * Works with Bun, Node.js, and browsers.
+ *
+ * The standard @opentelemetry/exporter-trace-otlp-http uses Node.js http module
+ * which has event handling incompatibilities with Bun (see opentelemetry-js#5367).
+ */
+class FetchOTLPExporter implements SpanExporter {
+  private readonly url: string
+  private readonly timeoutMs: number
+
+  constructor(options: { url?: string; timeoutMs?: number } = {}) {
+    this.url = options.url ?? 'http://localhost:4318/v1/traces'
+    this.timeoutMs = options.timeoutMs ?? 10000
+  }
+
+  export(spans: ReadableSpan[], resultCallback: (result: ExportResult) => void): void {
+    this.sendSpans(spans)
+      .then(() => resultCallback({ code: ExportResultCode.SUCCESS }))
+      .catch((error) => {
+        console.error('[tracing] Failed to export spans:', error.message)
+        resultCallback({ code: ExportResultCode.FAILED, error })
+      })
+  }
+
+  private async sendSpans(spans: ReadableSpan[]): Promise<void> {
+    if (spans.length === 0) return
+
+    // Convert spans to OTLP JSON format
+    const payload = this.toOtlpJson(spans)
+
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), this.timeoutMs)
+
+    try {
+      const response = await fetch(this.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      })
+
+      if (!response.ok) {
+        throw new Error(`OTLP export failed: ${response.status} ${response.statusText}`)
+      }
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
+
+  private toOtlpJson(spans: ReadableSpan[]): object {
+    // Group spans by resource
+    const resourceSpans = new Map<string, ReadableSpan[]>()
+
+    for (const span of spans) {
+      const resourceKey = JSON.stringify(span.resource.attributes)
+      if (!resourceSpans.has(resourceKey)) {
+        resourceSpans.set(resourceKey, [])
+      }
+      resourceSpans.get(resourceKey)!.push(span)
+    }
+
+    return {
+      resourceSpans: Array.from(resourceSpans.entries()).map(([_, spans]) => ({
+        resource: {
+          attributes: this.toOtlpAttributes(spans[0].resource.attributes),
+        },
+        scopeSpans: [
+          {
+            scope: {
+              name: spans[0].instrumentationLibrary.name,
+              version: spans[0].instrumentationLibrary.version,
+            },
+            spans: spans.map((span) => this.spanToOtlp(span)),
+          },
+        ],
+      })),
+    }
+  }
+
+  private spanToOtlp(span: ReadableSpan): object {
+    const ctx = span.spanContext()
+    return {
+      traceId: ctx.traceId,
+      spanId: ctx.spanId,
+      parentSpanId: span.parentSpanId,
+      name: span.name,
+      kind: span.kind + 1, // OTLP uses 1-indexed kind
+      startTimeUnixNano: this.hrTimeToNanos(span.startTime),
+      endTimeUnixNano: this.hrTimeToNanos(span.endTime),
+      attributes: this.toOtlpAttributes(span.attributes),
+      status: {
+        code: span.status.code,
+        message: span.status.message,
+      },
+      events: span.events.map((event) => ({
+        name: event.name,
+        timeUnixNano: this.hrTimeToNanos(event.time),
+        attributes: this.toOtlpAttributes(event.attributes ?? {}),
+      })),
+    }
+  }
+
+  private toOtlpAttributes(attrs: Record<string, unknown>): object[] {
+    return Object.entries(attrs).map(([key, value]) => ({
+      key,
+      value: this.toOtlpValue(value),
+    }))
+  }
+
+  private toOtlpValue(value: unknown): object {
+    if (typeof value === 'string') return { stringValue: value }
+    if (typeof value === 'number') {
+      return Number.isInteger(value) ? { intValue: value } : { doubleValue: value }
+    }
+    if (typeof value === 'boolean') return { boolValue: value }
+    if (Array.isArray(value)) {
+      return { arrayValue: { values: value.map((v) => this.toOtlpValue(v)) } }
+    }
+    return { stringValue: String(value) }
+  }
+
+  private hrTimeToNanos(hrTime: [number, number]): string {
+    // hrTime is [seconds, nanoseconds]
+    const nanos = BigInt(hrTime[0]) * BigInt(1e9) + BigInt(hrTime[1])
+    return nanos.toString()
+  }
+
+  async shutdown(): Promise<void> {
+    // No cleanup needed for fetch-based exporter
+  }
+
+  async forceFlush(): Promise<void> {
+    // No buffering in this implementation
+  }
+}
 
 // ============================================================
 // Trace Context Propagation (W3C Trace Context)
@@ -160,11 +308,18 @@ export function initTracing(config: TracingConfig | string): void {
       break
 
     case 'otlp': {
-      const otlpExporter = new OTLPTraceExporter({
+      // Use custom fetch-based exporter for Bun compatibility
+      const otlpExporter = new FetchOTLPExporter({
         url: otlpEndpoint ?? 'http://localhost:4318/v1/traces',
+        timeoutMs: 10000,
       })
-      // Use BatchSpanProcessor for better performance with OTLP
-      provider.addSpanProcessor(new BatchSpanProcessor(otlpExporter))
+      // Use BatchSpanProcessor with shorter delay for faster export
+      provider.addSpanProcessor(
+        new BatchSpanProcessor(otlpExporter, {
+          maxExportBatchSize: 100,
+          scheduledDelayMillis: 500, // Export every 500ms
+        })
+      )
       break
     }
 
@@ -202,7 +357,7 @@ export async function shutdownTracing(): Promise<void> {
   if (provider) {
     await provider.shutdown()
     provider = null
-    exporter = null
+    memoryExporter = null
   }
 }
 
