@@ -10,9 +10,12 @@
  */
 
 import * as otelApi from '@opentelemetry/api'
+import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'
 import { Resource } from '@opentelemetry/resources'
 import {
+  BatchSpanProcessor,
   BasicTracerProvider,
+  ConsoleSpanExporter,
   InMemorySpanExporter,
   type ReadableSpan,
   SimpleSpanProcessor,
@@ -102,14 +105,47 @@ export function injectTraceContext(ctx: TraceContext): Record<string, string> {
 // ============================================================
 
 let provider: BasicTracerProvider | null = null
-let exporter: InMemorySpanExporter | null = null
+let memoryExporter: InMemorySpanExporter | null = null
+
+/** Tracing configuration options */
+export interface TracingConfig {
+  /** Service name for traces */
+  serviceName: string
+  /**
+   * Exporter type:
+   * - 'memory': In-memory only (for testing)
+   * - 'console': Print to console
+   * - 'otlp': Export to OTLP endpoint (Grafana, Jaeger, etc.)
+   */
+  exporter?: 'memory' | 'console' | 'otlp'
+  /** OTLP endpoint URL (default: http://localhost:4318/v1/traces) */
+  otlpEndpoint?: string
+}
 
 /**
  * Initialize the OpenTelemetry tracer provider
  * Call this once at application startup
+ *
+ * @example
+ * ```ts
+ * // Basic initialization (in-memory only)
+ * initTracing({ serviceName: 'remy-hub' })
+ *
+ * // With OTLP export to Grafana stack
+ * initTracing({
+ *   serviceName: 'remy-hub',
+ *   exporter: 'otlp',
+ *   otlpEndpoint: 'http://localhost:4318/v1/traces'
+ * })
+ * ```
  */
-export function initTracing(serviceName: string): void {
+export function initTracing(config: TracingConfig | string): void {
   if (provider) return // Already initialized
+
+  // Support legacy string-only API
+  const opts: TracingConfig = typeof config === 'string' ? { serviceName: config } : config
+
+  const { serviceName, exporter = 'memory', otlpEndpoint } = opts
 
   provider = new BasicTracerProvider({
     resource: new Resource({
@@ -117,24 +153,46 @@ export function initTracing(serviceName: string): void {
     }),
   })
 
-  // Use InMemorySpanExporter for now (can be replaced with OTLP exporter)
-  exporter = new InMemorySpanExporter()
-  provider.addSpanProcessor(new SimpleSpanProcessor(exporter))
+  // Configure exporter based on config
+  switch (exporter) {
+    case 'console':
+      provider.addSpanProcessor(new SimpleSpanProcessor(new ConsoleSpanExporter()))
+      break
+
+    case 'otlp': {
+      const otlpExporter = new OTLPTraceExporter({
+        url: otlpEndpoint ?? 'http://localhost:4318/v1/traces',
+      })
+      // Use BatchSpanProcessor for better performance with OTLP
+      provider.addSpanProcessor(new BatchSpanProcessor(otlpExporter))
+      break
+    }
+
+    case 'memory':
+    default:
+      memoryExporter = new InMemorySpanExporter()
+      provider.addSpanProcessor(new SimpleSpanProcessor(memoryExporter))
+      break
+  }
+
   provider.register()
+  console.log(`[tracing] Initialized with ${exporter} exporter for ${serviceName}`)
 }
 
 /**
  * Get finished spans (for testing/debugging)
+ * Only works with 'memory' exporter
  */
 export function getFinishedSpans(): ReadableSpan[] {
-  return exporter?.getFinishedSpans() ?? []
+  return memoryExporter?.getFinishedSpans() ?? []
 }
 
 /**
  * Clear finished spans (for testing)
+ * Only works with 'memory' exporter
  */
 export function clearSpans(): void {
-  exporter?.reset()
+  memoryExporter?.reset()
 }
 
 /**
