@@ -1,30 +1,37 @@
 /**
  * Remy Tracing Module
  *
- * Provides distributed tracing infrastructure using Effect's built-in
- * observability with OpenTelemetry backend.
+ * Provides distributed tracing using Effect's built-in observability
+ * with OpenTelemetry backend.
  *
- * Key concepts:
- * - Use Effect.withSpan() to create traced operations
- * - Use Effect.log() inside spans - logs become span events
- * - Use Effect.annotateCurrentSpan() to add metadata
- * - Spans automatically nest based on Effect composition
- *
- * @example
+ * Usage:
  * ```ts
  * import { Effect } from 'effect'
+ * import { createTracingLayer } from '@remy/core/tracing'
+ *
+ * const TracingLive = createTracingLayer({
+ *   serviceName: 'my-service',
+ *   exporter: 'otlp'
+ * })
  *
  * const myOperation = Effect.gen(function* () {
- *   yield* Effect.log("Starting operation")
- *   yield* Effect.annotateCurrentSpan("userId", "123")
- *   // ... do work
- *   yield* Effect.log("Operation complete")
+ *   yield* Effect.log("Starting")
+ *   yield* Effect.annotateCurrentSpan("key", "value")
+ *   return result
  * }).pipe(Effect.withSpan("myOperation"))
+ *
+ * Effect.runPromise(myOperation.pipe(Effect.provide(TracingLive)))
  * ```
  */
 
 import { NodeSdk } from '@effect/opentelemetry'
+import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http'
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'
+import {
+  BatchLogRecordProcessor,
+  ConsoleLogRecordExporter,
+  SimpleLogRecordProcessor,
+} from '@opentelemetry/sdk-logs'
 import {
   BatchSpanProcessor,
   ConsoleSpanExporter,
@@ -36,7 +43,6 @@ import { Effect, Layer } from 'effect'
 // Trace Context Propagation (W3C Trace Context)
 // ============================================================
 
-/** Headers used for trace context propagation */
 export const TRACE_PARENT_HEADER = 'traceparent'
 export const TRACE_STATE_HEADER = 'tracestate'
 
@@ -50,7 +56,6 @@ export interface TraceContext {
 
 /**
  * Parse W3C traceparent header
- * Format: version-traceId-spanId-traceFlags (e.g., "00-abc123...-def456...-01")
  */
 export function parseTraceParent(header: string): TraceContext | null {
   const parts = header.split('-')
@@ -110,50 +115,34 @@ export function injectTraceContext(ctx: TraceContext): Record<string, string> {
 }
 
 /**
- * Create a new trace context (for starting a new trace)
+ * Create a new trace context
  */
 export function createTraceContext(): TraceContext {
   return {
     traceId: crypto.randomUUID().replace(/-/g, ''),
     spanId: crypto.randomUUID().replace(/-/g, '').slice(0, 16),
-    traceFlags: 1, // Sampled
+    traceFlags: 1,
   }
 }
 
 // ============================================================
-// Tracing Layer Configuration
+// Tracing Layer
 // ============================================================
 
-/** Tracing configuration options */
+/** Tracing configuration */
 export interface TracingConfig {
-  /** Service name for traces */
   serviceName: string
-  /**
-   * Exporter type:
-   * - 'console': Print to console (for debugging)
-   * - 'otlp': Export to OTLP endpoint (Grafana, Jaeger, etc.)
-   * - 'none': Disable tracing
-   */
+  /** 'console' | 'otlp' | 'none' */
   exporter?: 'console' | 'otlp' | 'none'
-  /** OTLP endpoint URL (default: http://localhost:4318/v1/traces) */
+  /** OTLP endpoint (default: http://localhost:4318/v1/traces) */
   otlpEndpoint?: string
 }
 
 /**
  * Create the tracing layer for Effect
  *
- * This layer should be provided to your Effect runtime to enable
- * distributed tracing with OpenTelemetry.
- *
- * @example
- * ```ts
- * const program = myEffect.pipe(
- *   Effect.provide(createTracingLayer({
- *     serviceName: 'my-service',
- *     exporter: 'otlp'
- *   }))
- * )
- * ```
+ * Configures both trace and log exporters for full observability.
+ * Logs are sent to Loki via OTLP, traces to Tempo.
  */
 export function createTracingLayer(config: TracingConfig): Layer.Layer<never> {
   const { serviceName, exporter = 'none', otlpEndpoint } = config
@@ -163,6 +152,7 @@ export function createTracingLayer(config: TracingConfig): Layer.Layer<never> {
   }
 
   return NodeSdk.layer(() => {
+    // Trace processor
     const spanProcessor =
       exporter === 'console'
         ? new SimpleSpanProcessor(new ConsoleSpanExporter())
@@ -172,20 +162,32 @@ export function createTracingLayer(config: TracingConfig): Layer.Layer<never> {
             })
           )
 
+    // Log processor - Effect.log() calls become OTLP log records
+    const logRecordProcessor =
+      exporter === 'console'
+        ? new SimpleLogRecordProcessor(new ConsoleLogRecordExporter())
+        : new BatchLogRecordProcessor(
+            new OTLPLogExporter({
+              url:
+                otlpEndpoint?.replace('/v1/traces', '/v1/logs') ?? 'http://localhost:4318/v1/logs',
+            })
+          )
+
     return {
       resource: { serviceName },
       spanProcessor,
+      logRecordProcessor,
     }
   })
 }
 
 /**
- * Get tracing layer from environment variables
+ * Create tracing layer from environment variables
  *
- * Environment variables:
- * - OTEL_EXPORTER: 'console' | 'otlp' | 'none' (default: 'none')
- * - OTEL_EXPORTER_OTLP_ENDPOINT: OTLP endpoint URL
- * - OTEL_SERVICE_NAME: Service name (falls back to provided default)
+ * Env vars:
+ * - OTEL_EXPORTER: 'console' | 'otlp' | 'none'
+ * - OTEL_EXPORTER_OTLP_ENDPOINT: endpoint URL
+ * - OTEL_SERVICE_NAME: service name override
  */
 export function createTracingLayerFromEnv(defaultServiceName: string): Layer.Layer<never> {
   const exporter = (process.env.OTEL_EXPORTER as 'console' | 'otlp' | 'none') || 'none'
@@ -196,146 +198,7 @@ export function createTracingLayerFromEnv(defaultServiceName: string): Layer.Lay
 }
 
 // ============================================================
-// Effect Tracing Helpers
+// Re-exports
 // ============================================================
 
-/**
- * Create a traced effect from an async function
- *
- * This is a convenience wrapper for Promise-based code that you want to trace.
- * For new code, prefer using Effect.gen with Effect.withSpan directly.
- *
- * @example
- * ```ts
- * const fetchUser = traced("fetchUser", { userId }, async () => {
- *   return await db.users.findById(userId)
- * })
- * ```
- */
-export function traced<A>(
-  spanName: string,
-  attributes: Record<string, string | number | boolean>,
-  fn: () => Promise<A>
-): Effect.Effect<A, Error> {
-  return Effect.tryPromise({
-    try: fn,
-    catch: (error) => (error instanceof Error ? error : new Error(String(error))),
-  }).pipe(
-    Effect.tap(() => Effect.annotateCurrentSpan(attributes)),
-    Effect.withSpan(spanName)
-  )
-}
-
-/**
- * Annotate the current span with multiple attributes at once
- */
-export function annotateSpan(
-  attributes: Record<string, string | number | boolean>
-): Effect.Effect<void> {
-  return Effect.annotateCurrentSpan(attributes)
-}
-
-// ============================================================
-// Legacy Compatibility Layer
-// ============================================================
-
-// Global tracing layer for legacy runWithSpan API
-let globalTracingLayer: Layer.Layer<never> | null = null
-
-/**
- * Initialize tracing (legacy API for backwards compatibility)
- *
- * @deprecated Use createTracingLayer and provide it to your Effect runtime instead
- */
-export function initTracing(config: TracingConfig | string): void {
-  const opts: TracingConfig = typeof config === 'string' ? { serviceName: config } : config
-  globalTracingLayer = createTracingLayer({
-    ...opts,
-    // Map old 'memory' to 'none' (we don't support in-memory anymore)
-    exporter: opts.exporter === 'memory' ? 'none' : opts.exporter,
-  } as TracingConfig)
-  console.log(
-    `[tracing] Initialized with ${opts.exporter ?? 'none'} exporter for ${opts.serviceName}`
-  )
-}
-
-/**
- * Promise-based span wrapper (legacy API for backwards compatibility)
- *
- * @deprecated Use Effect.withSpan() with Effect.gen() instead
- */
-export interface SpanHandle {
-  addAttribute(key: string, value: string | number | boolean): void
-  addEvent(name: string, attributes?: Record<string, string | number | boolean>): void
-  getTraceContext(): TraceContext
-}
-
-export interface SpanOptions {
-  name: string
-  component?: string
-  attributes?: Record<string, string | number | boolean>
-  parentContext?: TraceContext
-}
-
-/**
- * Run a Promise-based function with tracing (legacy API)
- *
- * @deprecated Use Effect.gen() with Effect.withSpan() instead
- */
-export async function runWithSpan<T>(
-  options: SpanOptions,
-  fn: (handle: SpanHandle) => Promise<T>
-): Promise<T> {
-  const { name, component = 'remy', attributes = {} } = options
-  const spanName = component ? `${component}.${name}` : name
-
-  // Create a simple handle that just tracks attributes
-  const collectedAttributes: Record<string, string | number | boolean> = { ...attributes }
-  const handle: SpanHandle = {
-    addAttribute(key, value) {
-      collectedAttributes[key] = value
-    },
-    addEvent(_name, _attrs) {
-      // Events are not supported in legacy mode
-    },
-    getTraceContext() {
-      // Return a dummy trace context in legacy mode
-      return {
-        traceId: crypto.randomUUID().replace(/-/g, ''),
-        spanId: crypto.randomUUID().replace(/-/g, '').slice(0, 16),
-        traceFlags: 1,
-      }
-    },
-  }
-
-  // Run the function within an Effect span
-  const effect = Effect.tryPromise({
-    try: () => fn(handle),
-    catch: (e) => e,
-  }).pipe(
-    Effect.tap(() => Effect.annotateCurrentSpan(collectedAttributes)),
-    Effect.withSpan(spanName),
-    Effect.catchAll((e) => Effect.fail(e))
-  )
-
-  // Run with the global tracing layer if available
-  if (globalTracingLayer) {
-    return Effect.runPromise(effect.pipe(Effect.provide(globalTracingLayer))) as Promise<T>
-  }
-  return Effect.runPromise(effect) as Promise<T>
-}
-
-// ============================================================
-// Re-exports for convenience
-// ============================================================
-
-// Re-export Effect's tracing utilities so users don't need to import from both places
-export {
-  Effect,
-  Layer,
-  // These are the key tracing functions from Effect:
-  // - Effect.withSpan(name) - wrap an effect in a span
-  // - Effect.annotateCurrentSpan(key, value) - add metadata to current span
-  // - Effect.log(...messages) - log messages (become span events)
-  // - Effect.logDebug/logInfo/logWarning/logError - log at specific levels
-}
+export { Effect, Layer }

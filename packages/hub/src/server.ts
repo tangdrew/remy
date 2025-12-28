@@ -13,17 +13,13 @@
  * - Hides: routing, SSE details, connection management, error handling
  */
 
-import type { CoreMessage } from 'ai'
-import type { ClientCommand, WorkerEvent } from '@remy/core/protocol'
 import type { Message } from '@remy/core'
+import type { ClientCommand, WorkerEvent } from '@remy/core/protocol'
 import { stateSchema, type ToolCallState, type WorkerState } from '@remy/core/state/schema'
-import {
-  createTracingLayerFromEnv,
-  extractTraceContext,
-  type TraceContext,
-} from '@remy/core/tracing'
+import { createTracingLayerFromEnv } from '@remy/core/tracing'
+import type { CoreMessage } from 'ai'
 import { eq } from 'drizzle-orm'
-import { Effect, Runtime } from 'effect'
+import { Effect } from 'effect'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { createHubAgent, runAgentConversation } from './agent'
@@ -35,6 +31,7 @@ import { outbox, toolCalls, workers } from './db/drizzle-schema'
 
 /** Stream name for state events */
 const STATE_STREAM = 'state:default'
+
 import {
   cancelThreadToolCalls,
   createMessage,
@@ -95,7 +92,6 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   // Initialize distributed tracing with Effect
   // Configure via OTEL_EXPORTER env var: 'console' | 'otlp' | 'none'
   const TracingLive = createTracingLayerFromEnv('remy-hub')
-  const runtime = Runtime.defaultRuntime.pipe(Runtime.updateContext((ctx) => ctx))
 
   // Helper to run traced effects
   const runEffect = <A, E>(effect: Effect.Effect<A, E>) =>
@@ -276,7 +272,8 @@ export async function createServer(options: ServerOptions): Promise<Server> {
             agentConfig,
             workerTools,
             clientId,
-            command
+            command,
+            runEffect
           )
         )
       }).pipe(Effect.withSpan(`hub.client.command.${command.type}`))
@@ -793,7 +790,8 @@ async function handleClientCommand(
   agentConfig: ReturnType<typeof createHubAgent> | null,
   workerTools: Awaited<ReturnType<typeof createWorkerTools>>,
   clientId: string,
-  command: ClientCommand
+  command: ClientCommand,
+  runEffect: <A, E>(effect: Effect.Effect<A, E>) => Promise<A>
 ): Promise<void> {
   console.log(`[DEBUG] handleClientCommand called - type: ${command.type}, clientId: ${clientId}`)
 
@@ -848,13 +846,32 @@ async function handleClientCommand(
           console.log(`[DEBUG] Loaded ${coreMessages.length} messages from conversation history`)
 
           // Run asynchronously without blocking the command response
-          runAgentConversation(
-            agentConfig,
-            coreMessages,
-            { threadId, clientId },
-            streams,
-            workerTools
-          ).catch((error) => {
+          // Wrap in Effect for distributed tracing
+          const conversationEffect = Effect.gen(function* () {
+            yield* Effect.annotateCurrentSpan('threadId', threadId)
+            yield* Effect.annotateCurrentSpan('clientId', clientId)
+            yield* Effect.annotateCurrentSpan('messageCount', coreMessages.length)
+            yield* Effect.annotateCurrentSpan('toolCount', Object.keys(workerTools).length)
+
+            const result = yield* Effect.tryPromise({
+              try: () =>
+                runAgentConversation(
+                  agentConfig,
+                  coreMessages,
+                  { threadId, clientId },
+                  streams,
+                  workerTools
+                ),
+              catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+            })
+
+            yield* Effect.annotateCurrentSpan('responseLength', result.text.length)
+            yield* Effect.annotateCurrentSpan('finishReason', result.finishReason ?? 'unknown')
+
+            return result
+          }).pipe(Effect.withSpan('agent.conversation'))
+
+          runEffect(conversationEffect).catch((error) => {
             console.error('[ERROR] AI SDK agent failed:', error)
             // Publish error event to client
             streams.publish('client', clientId, {
