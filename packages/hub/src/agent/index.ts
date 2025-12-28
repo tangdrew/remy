@@ -1,5 +1,5 @@
+import type { TraceContext } from '@remy/core/tracing'
 import type { CoreMessage, LanguageModel, Tool } from 'ai'
-import { runWithSpan, type TraceContext } from '@remy/core/tracing'
 import { stepCountIs, streamText } from 'ai'
 
 import { createMessage } from '../db/queries/messages.js'
@@ -15,7 +15,7 @@ export interface HubAgentConfig {
 export interface ConversationContext {
   threadId: string
   clientId: string
-  /** Parent trace context for distributed tracing */
+  /** Parent trace context for distributed tracing (reserved for future use) */
   parentTraceContext?: TraceContext
 }
 
@@ -50,178 +50,155 @@ export async function runAgentConversation(
   context: ConversationContext,
   streamManager: StreamManager,
   workerTools: Record<string, Tool>
-) {
-  const { threadId, clientId, parentTraceContext } = context
+): Promise<{ text: string; finishReason: string | undefined; usage: unknown }> {
+  const { threadId, clientId } = context
 
-  // Wrap entire conversation in a traced span
-  return runWithSpan(
-    {
-      name: 'agent.conversation',
-      component: 'hub',
-      attributes: {
-        threadId,
-        clientId,
-        messageCount: messages.length,
-        toolCount: Object.keys(workerTools).length,
-      },
-      parentContext: parentTraceContext,
-    },
-    async (spanHandle) => {
-      // Track step index across multiple steps
-      let stepIndex = 0
+  // Track step index across multiple steps
+  let stepIndex = 0
 
-      // Notify streaming start
-      streamManager.publish('client', clientId, {
-        type: 'assistant.streaming.start',
-        threadId,
-      })
+  // Notify streaming start
+  streamManager.publish('client', clientId, {
+    type: 'assistant.streaming.start',
+    threadId,
+  })
 
-      // Emit step.start for the first step
-      streamManager.publish('client', clientId, {
-        type: 'step.start',
-        threadId,
-        stepIndex: 0,
-      })
+  // Emit step.start for the first step
+  streamManager.publish('client', clientId, {
+    type: 'step.start',
+    threadId,
+    stepIndex: 0,
+  })
 
-      try {
-        // Use AI SDK 6's streamText with tool loop and full conversation history
-        const result = streamText({
-          model: agentConfig.model,
-          system: agentConfig.systemPrompt,
-          messages, // Use messages array for multi-turn conversation support
-          tools: workerTools,
-          stopWhen: stepCountIs(agentConfig.maxSteps),
-          onStepFinish: ({ toolCalls, toolResults, finishReason }) => {
-            // Notify about tool calls
-            if (toolCalls && toolCalls.length > 0) {
-              for (const toolCall of toolCalls) {
-                streamManager.publish('client', clientId, {
-                  type: 'tool.calling',
-                  callId: toolCall.toolCallId,
-                  tool: toolCall.toolName,
-                })
-              }
-            }
-
-            // Notify about tool results
-            if (toolResults && toolResults.length > 0) {
-              for (const toolResult of toolResults) {
-                streamManager.publish('client', clientId, {
-                  type: 'tool.result',
-                  callId: toolResult.toolCallId,
-                  result: toolResult.output,
-                })
-              }
-            }
-
-            // Emit step.finish for the current step
+  try {
+    // Use AI SDK 6's streamText with tool loop and full conversation history
+    const result = streamText({
+      model: agentConfig.model,
+      system: agentConfig.systemPrompt,
+      messages, // Use messages array for multi-turn conversation support
+      tools: workerTools,
+      stopWhen: stepCountIs(agentConfig.maxSteps),
+      onStepFinish: ({ toolCalls, toolResults, finishReason }) => {
+        // Notify about tool calls
+        if (toolCalls && toolCalls.length > 0) {
+          for (const toolCall of toolCalls) {
             streamManager.publish('client', clientId, {
-              type: 'step.finish',
-              threadId,
-              stepIndex,
-              finishReason: finishReason || 'unknown',
+              type: 'tool.calling',
+              callId: toolCall.toolCallId,
+              tool: toolCall.toolName,
+              arguments: toolCall.args,
             })
+          }
+        }
 
-            // Increment step index for next step (if any)
-            stepIndex++
+        // Notify about tool results
+        if (toolResults && toolResults.length > 0) {
+          for (const toolResult of toolResults) {
+            streamManager.publish('client', clientId, {
+              type: 'tool.result',
+              callId: toolResult.toolCallId,
+              result: toolResult.output,
+            })
+          }
+        }
 
-            // If there will be another step (finishReason indicates continuation),
-            // emit step.start for the next step
-            if (finishReason === 'tool-calls' || finishReason === 'length') {
-              streamManager.publish('client', clientId, {
-                type: 'step.start',
-                threadId,
-                stepIndex,
-              })
-            }
-          },
+        // Emit step.finish for the current step
+        streamManager.publish('client', clientId, {
+          type: 'step.finish',
+          threadId,
+          stepIndex,
+          finishReason: finishReason || 'unknown',
         })
 
-        // Track reasoning state for proper event emission
-        let currentReasoningId: string | null = null
+        // Increment step index for next step (if any)
+        stepIndex++
 
-        // Stream text deltas to client
-        // Note: AI SDK 6 may provide reasoning content via fullStream
-        // For now, we use textStream for backwards compatibility
-        // TODO: Migrate to fullStream to support reasoning events when AI SDK exposes them
-        for await (const chunk of result.textStream) {
+        // If there will be another step (finishReason indicates continuation),
+        // emit step.start for the next step
+        if (finishReason === 'tool-calls' || finishReason === 'length') {
           streamManager.publish('client', clientId, {
-            type: 'assistant.streaming.delta',
+            type: 'step.start',
             threadId,
-            delta: chunk,
+            stepIndex,
           })
         }
+      },
+    })
 
-        // If reasoning was present, emit reasoning.end
-        // This is a placeholder for when AI SDK 6 exposes reasoning content
-        if (currentReasoningId) {
-          streamManager.publish('client', clientId, {
-            type: 'reasoning.end',
-            threadId,
-            reasoningId: currentReasoningId,
-          })
-        }
+    // Track reasoning state for proper event emission
+    const currentReasoningId: string | null = null
 
-        // Wait for full completion to get final data
-        const finalText = await result.text
-        const finalResult = {
-          text: finalText,
-          finishReason: await result.finishReason,
-          usage: await result.usage,
-        }
-
-        // Save assistant message to database
-        const assistantMessage = await createMessage({
-          threadId,
-          role: 'assistant',
-          content: finalText,
-        })
-
-        // Send the complete message to client (for persistence in client's database)
-        streamManager.publish('client', clientId, {
-          type: 'message',
-          message: assistantMessage,
-        })
-
-        // Notify streaming end
-        streamManager.publish('client', clientId, {
-          type: 'assistant.streaming.end',
-          threadId,
-        })
-
-        // Notify thread completed
-        streamManager.publish('client', clientId, {
-          type: 'thread.completed',
-          threadId,
-        })
-
-        // Add final metrics to span
-        spanHandle.addAttribute('finalText.length', finalResult.text.length)
-        spanHandle.addAttribute('finishReason', finalResult.finishReason ?? 'unknown')
-        if (finalResult.usage) {
-          spanHandle.addAttribute('usage.promptTokens', finalResult.usage.promptTokens)
-          spanHandle.addAttribute('usage.completionTokens', finalResult.usage.completionTokens)
-        }
-
-        return {
-          text: finalResult.text,
-          finishReason: finalResult.finishReason,
-          usage: finalResult.usage,
-        }
-      } catch (error) {
-        // Notify streaming end
-        streamManager.publish('client', clientId, {
-          type: 'assistant.streaming.end',
-          threadId,
-        })
-        // Also send an error event separately
-        streamManager.publish('client', clientId, {
-          type: 'error',
-          message: error instanceof Error ? error.message : 'Unknown error',
-          threadId,
-        })
-        throw error
-      }
+    // Stream text deltas to client
+    // Note: AI SDK 6 may provide reasoning content via fullStream
+    // For now, we use textStream for backwards compatibility
+    // TODO: Migrate to fullStream to support reasoning events when AI SDK exposes them
+    for await (const chunk of result.textStream) {
+      streamManager.publish('client', clientId, {
+        type: 'assistant.streaming.delta',
+        threadId,
+        delta: chunk,
+      })
     }
-  )
+
+    // If reasoning was present, emit reasoning.end
+    // This is a placeholder for when AI SDK 6 exposes reasoning content
+    if (currentReasoningId) {
+      streamManager.publish('client', clientId, {
+        type: 'reasoning.end',
+        threadId,
+        reasoningId: currentReasoningId,
+      })
+    }
+
+    // Wait for full completion to get final data
+    const finalText = await result.text
+    const finalResult = {
+      text: finalText,
+      finishReason: await result.finishReason,
+      usage: await result.usage,
+    }
+
+    // Save assistant message to database
+    const assistantMessage = await createMessage({
+      threadId,
+      role: 'assistant',
+      content: finalText,
+    })
+
+    // Send the complete message to client (for persistence in client's database)
+    streamManager.publish('client', clientId, {
+      type: 'message',
+      message: assistantMessage,
+    })
+
+    // Notify streaming end
+    streamManager.publish('client', clientId, {
+      type: 'assistant.streaming.end',
+      threadId,
+    })
+
+    // Notify thread completed
+    streamManager.publish('client', clientId, {
+      type: 'thread.completed',
+      threadId,
+    })
+
+    return {
+      text: finalResult.text,
+      finishReason: finalResult.finishReason,
+      usage: finalResult.usage,
+    }
+  } catch (error) {
+    // Notify streaming end
+    streamManager.publish('client', clientId, {
+      type: 'assistant.streaming.end',
+      threadId,
+    })
+    // Also send an error event separately
+    streamManager.publish('client', clientId, {
+      type: 'error',
+      message: error instanceof Error ? error.message : 'Unknown error',
+      threadId,
+    })
+    throw error
+  }
 }

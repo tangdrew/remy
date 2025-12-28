@@ -6,14 +6,13 @@
  * - Creating AI SDK tool definitions from worker tools
  * - Routing tool execution to workers via StreamManager
  * - Automatic approval based on destructiveHint annotation
- * - Trace context propagation for distributed tracing
  */
 
 import type { ToolDefinition } from '@remy/core/types/tool'
-import { createTraceContext, runWithSpan } from '@remy/core/tracing'
 import type { Tool } from 'ai'
 import { tool } from 'ai'
 import { z } from 'zod'
+
 import type { ApprovalManager } from '../approval/manager.js'
 import type { HubDatabase } from '../db/drizzle-client.js'
 import { executeOnWorker } from '../mcp/executor.js'
@@ -122,45 +121,25 @@ export async function createWorkerTools(
         inputSchema: jsonSchemaToZod(workerTool.inputSchema),
         needsApproval,
         execute: async (args) => {
-          // Wrap tool execution in a traced span for distributed tracing
-          return runWithSpan(
-            {
-              name: `tool.route.${workerTool.name}`,
-              component: 'hub',
-              attributes: {
-                tool: workerTool.name,
-                workerId: worker.id,
-              },
-            },
-            async (spanHandle) => {
-              try {
-                // Get trace context for propagation to worker
-                const traceContext = spanHandle.getTraceContext()
+          try {
+            const result = await executeOnWorker(
+              streamManager,
+              worker.id,
+              workerTool.name,
+              args,
+              30000 // timeout
+            )
 
-                const result = await executeOnWorker(
-                  streamManager,
-                  worker.id,
-                  workerTool.name,
-                  args,
-                  30000, // timeout
-                  traceContext
-                )
-
-                if (result.error) {
-                  spanHandle.addAttribute('error', result.error.message)
-                  return { error: result.error.message }
-                }
-
-                spanHandle.addEvent('tool.result.received')
-                return result.result
-              } catch (error) {
-                spanHandle.addAttribute('error', error instanceof Error ? error.message : 'unknown')
-                return {
-                  error: error instanceof Error ? error.message : 'Tool execution failed',
-                }
-              }
+            if (result.error) {
+              return { error: result.error.message }
             }
-          )
+
+            return result.result
+          } catch (error) {
+            return {
+              error: error instanceof Error ? error.message : 'Tool execution failed',
+            }
+          }
         },
       })
     }

@@ -15,13 +15,9 @@ import os from 'node:os'
 import type { ToolPlugin } from '@remy/core'
 import type { WorkerCommand, WorkerEvent } from '@remy/core/protocol'
 import { isToolCallCommand, isToolCancelCommand } from '@remy/core/protocol'
-import {
-  extractTraceContext,
-  initTracing,
-  injectTraceContext,
-  runWithSpan,
-  type TraceContext,
-} from '@remy/core/tracing'
+import { createTracingLayerFromEnv, type TraceContext } from '@remy/core/tracing'
+import { Effect } from 'effect'
+
 import { loadConfig, type WorkerConfig } from './config'
 import { loadPlugins } from './plugins/loader'
 import { PluginRegistry } from './plugins/registry'
@@ -69,8 +65,14 @@ export class WorkerRuntime {
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null
   private activeToolCalls = new Map<string, ActiveToolCall>()
   private shutdownHandlers: (() => void)[] = []
+  private tracingLayer = createTracingLayerFromEnv('remy-worker')
 
   constructor(private options?: WorkerRuntimeOptions) {}
+
+  /** Run an Effect with tracing */
+  private runEffect<A, E>(effect: Effect.Effect<A, E>): Promise<A> {
+    return Effect.runPromise(effect.pipe(Effect.provide(this.tracingLayer)))
+  }
 
   /**
    * Start the worker runtime
@@ -93,15 +95,6 @@ export class WorkerRuntime {
     this.state = 'starting'
 
     try {
-      // Initialize distributed tracing
-      // Configure via OTEL_EXPORTER env var: 'memory' | 'console' | 'otlp'
-      const otelExporter = (process.env.OTEL_EXPORTER as 'memory' | 'console' | 'otlp') || 'memory'
-      initTracing({
-        serviceName: 'remy-worker',
-        exporter: otelExporter,
-        otlpEndpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
-      })
-
       // 1. Load configuration
       console.log('[Runtime] Loading configuration...')
 
@@ -331,7 +324,7 @@ export class WorkerRuntime {
     } else if (isToolCancelCommand(command)) {
       this.handleToolCancel(command)
     } else {
-      console.warn('[Runtime] Unknown command type:', (command as any).type)
+      console.warn('[Runtime] Unknown command type:', (command as { type?: string }).type)
     }
   }
 
@@ -392,75 +385,72 @@ export class WorkerRuntime {
     tool: string,
     args: unknown,
     signal: AbortSignal,
-    parentTraceContext?: TraceContext
+    _parentTraceContext?: TraceContext
   ): Promise<void> {
     if (!this.registry || !this.connection) {
       throw new Error('Cannot execute tool: not fully initialized')
     }
 
-    // Wrap tool execution in traced span for distributed tracing
-    await runWithSpan(
-      {
-        name: `tool.execute.${tool}`,
-        component: 'worker',
-        attributes: {
-          callId,
-          tool,
-          workerId: this.config?.workerId ?? 'unknown',
-        },
-        parentContext: parentTraceContext,
-      },
-      async (spanHandle) => {
-        try {
-          console.log(`[Runtime] Executing tool call ${callId}: ${tool}`)
+    // Wrap tool execution in Effect for distributed tracing
+    const effect = Effect.gen(
+      function* (this: WorkerRuntime) {
+        yield* Effect.annotateCurrentSpan('callId', callId)
+        yield* Effect.annotateCurrentSpan('tool', tool)
+        yield* Effect.annotateCurrentSpan('workerId', this.config?.workerId ?? 'unknown')
+        yield* Effect.log(`Executing tool call ${callId}: ${tool}`)
 
-          // Check if already cancelled
-          if (signal.aborted) {
-            throw new Error('Tool call cancelled before execution')
-          }
-
-          // Execute tool via registry
-          const result = await this.registry!.execute(tool, args)
-
-          // Check if cancelled during execution
-          if (signal.aborted) {
-            throw new Error('Tool call cancelled during execution')
-          }
-
-          // Add result info to span
-          spanHandle.addAttribute('success', true)
-          spanHandle.addEvent('tool.completed')
-
-          // Send success result with trace context for response correlation
-          const traceContext = spanHandle.getTraceContext()
-          const event: WorkerEvent = {
-            type: 'tool.result',
-            callId,
-            result,
-          }
-
-          // Inject trace headers into the send
-          await this.connection!.send(event, injectTraceContext(traceContext))
-          console.log(`[Runtime] Tool call ${callId} completed successfully`)
-        } catch (error) {
-          spanHandle.addAttribute('success', false)
-          spanHandle.addAttribute('error', error instanceof Error ? error.message : String(error))
-
-          // Send error result
-          const event: WorkerEvent = {
-            type: 'tool.result',
-            callId,
-            error: {
-              message: error instanceof Error ? error.message : String(error),
-              code: 'EXECUTION_ERROR',
-            },
-          }
-
-          await this.connection!.send(event)
-          console.error(`[Runtime] Tool call ${callId} failed:`, error)
+        // Check if already cancelled
+        if (signal.aborted) {
+          yield* Effect.fail(new Error('Tool call cancelled before execution'))
         }
+
+        // Execute tool via registry
+        const registry = this.registry
+        if (!registry) {
+          return yield* Effect.fail(new Error('Registry not initialized'))
+        }
+        const result = yield* Effect.tryPromise({
+          try: () => registry.execute(tool, args),
+          catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+        })
+
+        // Check if cancelled during execution
+        if (signal.aborted) {
+          yield* Effect.fail(new Error('Tool call cancelled during execution'))
+        }
+
+        yield* Effect.annotateCurrentSpan('success', true)
+        yield* Effect.log(`Tool call ${callId} completed successfully`)
+
+        return result
+      }.bind(this)
+    ).pipe(Effect.withSpan(`tool.execute.${tool}`))
+
+    try {
+      const result = await this.runEffect(effect)
+
+      // Send success result
+      const event: WorkerEvent = {
+        type: 'tool.result',
+        callId,
+        result,
       }
-    )
+
+      await this.connection.send(event)
+    } catch (error) {
+      // Send error result
+      const event: WorkerEvent = {
+        type: 'tool.result',
+        callId,
+        error: {
+          message: error instanceof Error ? error.message : String(error),
+          code: 'EXECUTION_ERROR',
+        },
+      }
+
+      await this.connection.send(event)
+      console.error(`[Runtime] Tool call ${callId} failed:`, error)
+    }
   }
 
   /**
