@@ -18,13 +18,12 @@ import type { ClientCommand, WorkerEvent } from '@remy/core/protocol'
 import type { Message } from '@remy/core'
 import { stateSchema, type ToolCallState, type WorkerState } from '@remy/core/state/schema'
 import {
+  createTracingLayerFromEnv,
   extractTraceContext,
-  initTracing,
-  injectTraceContext,
-  runWithSpan,
   type TraceContext,
 } from '@remy/core/tracing'
 import { eq } from 'drizzle-orm'
+import { Effect, Runtime } from 'effect'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { createHubAgent, runAgentConversation } from './agent'
@@ -93,14 +92,14 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     modelConfig = getDefaultModelConfig(),
   } = options
 
-  // Initialize distributed tracing
-  // Configure via OTEL_EXPORTER env var: 'memory' | 'console' | 'otlp'
-  const otelExporter = (process.env.OTEL_EXPORTER as 'memory' | 'console' | 'otlp') || 'memory'
-  initTracing({
-    serviceName: 'remy-hub',
-    exporter: otelExporter,
-    otlpEndpoint: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
-  })
+  // Initialize distributed tracing with Effect
+  // Configure via OTEL_EXPORTER env var: 'console' | 'otlp' | 'none'
+  const TracingLive = createTracingLayerFromEnv('remy-hub')
+  const runtime = Runtime.defaultRuntime.pipe(Runtime.updateContext((ctx) => ctx))
+
+  // Helper to run traced effects
+  const runEffect = <A, E>(effect: Effect.Effect<A, E>) =>
+    Effect.runPromise(effect.pipe(Effect.provide(TracingLive)))
 
   const serverStartTime = new Date()
   const streams = new StreamManager()
@@ -233,30 +232,19 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       return c.text('Missing worker ID', 400)
     }
 
-    // Extract trace context from request headers for distributed tracing
-    const headers: Record<string, string | undefined> = {}
-    c.req.raw.headers.forEach((value, key) => {
-      headers[key.toLowerCase()] = value
-    })
-    const parentContext = extractTraceContext(headers)
-
     try {
       const event = (await c.req.json()) as WorkerEvent
-      log(`Worker event: ${workerId} -> ${event.type}`)
 
-      // Handle worker events with tracing
-      await runWithSpan(
-        {
-          name: `worker.event.${event.type}`,
-          component: 'hub',
-          attributes: { workerId, eventType: event.type },
-          parentContext: parentContext ?? undefined,
-        },
-        async () => {
-          await handleWorkerEvent(db, streams, workerId, event, refreshTools)
-        }
-      )
+      // Handle worker events with Effect tracing
+      const effect = Effect.gen(function* () {
+        yield* Effect.log(`Worker event: ${workerId} -> ${event.type}`)
+        yield* Effect.annotateCurrentSpan({ workerId, eventType: event.type })
+        yield* Effect.tryPromise(() =>
+          handleWorkerEvent(db, streams, workerId, event, refreshTools)
+        )
+      }).pipe(Effect.withSpan(`hub.worker.event.${event.type}`))
 
+      await runEffect(effect)
       return c.json({ success: true })
     } catch (error) {
       console.error(`Error handling worker event:`, error)
@@ -275,17 +263,13 @@ export async function createServer(options: ServerOptions): Promise<Server> {
 
     try {
       const command = (await c.req.json()) as ClientCommand
-      log(`Client command: ${clientId} -> ${command.type}`)
 
-      // Handle client commands with tracing
-      await runWithSpan(
-        {
-          name: `client.command.${command.type}`,
-          component: 'hub',
-          attributes: { clientId, commandType: command.type },
-        },
-        async () => {
-          await handleClientCommand(
+      // Handle client commands with Effect tracing
+      const effect = Effect.gen(function* () {
+        yield* Effect.log(`Client command: ${clientId} -> ${command.type}`)
+        yield* Effect.annotateCurrentSpan({ clientId, commandType: command.type })
+        yield* Effect.tryPromise(() =>
+          handleClientCommand(
             db,
             streams,
             approvalManager,
@@ -294,9 +278,10 @@ export async function createServer(options: ServerOptions): Promise<Server> {
             clientId,
             command
           )
-        }
-      )
+        )
+      }).pipe(Effect.withSpan(`hub.client.command.${command.type}`))
 
+      await runEffect(effect)
       return c.json({ success: true })
     } catch (error) {
       // Always log errors to console for debugging
@@ -304,7 +289,6 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       if (error instanceof Error && error.stack) {
         console.error(`[ERROR] Stack trace:`, error.stack)
       }
-      log(`Error handling client command: ${error}`)
       return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
     }
   })
@@ -791,10 +775,12 @@ async function handleWorkerEvent(
  * This maps our Message type (user/assistant/system roles) to CoreMessage.
  */
 function messagesToCoreMessages(messages: Message[]): CoreMessage[] {
-  return messages.map((msg) => ({
-    role: msg.role as 'user' | 'assistant' | 'system',
-    content: msg.content,
-  }))
+  return messages
+    .filter((msg) => msg.content.trim() !== '') // Filter out empty messages
+    .map((msg) => ({
+      role: msg.role as 'user' | 'assistant' | 'system',
+      content: msg.content,
+    }))
 }
 
 /**
