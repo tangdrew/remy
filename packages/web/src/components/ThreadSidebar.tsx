@@ -157,7 +157,7 @@ export function ThreadSidebar({
 			</div>
 
 			{/* Thread list */}
-			<ScrollArea className="flex-1 mt-2">
+			<ScrollArea className="flex-1 mt-2 min-h-0">
 				<div className="px-2 pb-2">
 					{!hasThreads ? (
 						<div className="flex flex-col items-center justify-center py-12 px-4 space-y-3 text-center">
