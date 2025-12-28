@@ -9,15 +9,21 @@ Remy includes distributed tracing support using OpenTelemetry. This guide explai
 Run the Grafana OTEL-LGTM Docker image. Note: This uses port 3000 for Grafana, so we'll map it to 3001 to avoid conflicts with the hub:
 
 ```bash
+bun run observability:start
+```
+
+Or manually:
+
+```bash
 docker run -d --name remy-observability \
-  -p 3001:3000 \
+  -p 4320:3000 \
   -p 4317:4317 \
   -p 4318:4318 \
   docker.io/grafana/otel-lgtm
 ```
 
 This starts:
-- **Grafana** on http://localhost:3001 (visualization)
+- **Grafana** on http://localhost:4320 (visualization)
 - **Tempo** for trace storage
 - **OTLP endpoint** on ports 4317 (gRPC) and 4318 (HTTP)
 
@@ -37,7 +43,7 @@ bun run packages/cli/src/commands/dev.ts
 
 ### 3. View Traces in Grafana
 
-1. Open http://localhost:3001 in your browser
+1. Open http://localhost:4320 in your browser
 2. Go to **Explore** (compass icon in left sidebar)
 3. Select **Tempo** as the data source
 4. Choose **Search** query type to see all traces
@@ -96,11 +102,11 @@ docker rm remy-observability
 
 ### Port conflicts?
 
-The default Grafana port (3000) conflicts with the hub. We map Grafana to 3001 instead. If you need different ports:
+The default Grafana port (3000) conflicts with the hub. We map Grafana to 4320 instead (next to the OTLP ports 4317/4318). If you need different ports:
 
 ```bash
 docker run -d --name remy-observability \
-  -p 3002:3000 \  # Grafana on 3002
+  -p 4321:3000 \  # Grafana on 4321
   -p 4317:4317 \
   -p 4318:4318 \
   docker.io/grafana/otel-lgtm

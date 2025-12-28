@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "bun packages/cli/src/index.ts dev",
     "dev:verbose": "bun packages/cli/src/index.ts dev -v",
+    "dev:traced": "OTEL_EXPORTER=otlp bun packages/cli/src/index.ts dev -v",
     "client": "bun packages/client/src/index.tsx",
     "test:local": "bun test-local.ts",
     "check": "biome check .",
@@ -18,7 +19,10 @@
     "typecheck": "tsc --noEmit && cd packages/client && bunx tsc --noEmit",
     "test": "bun test",
     "build": "bun run --filter '*' build",
-    "validate": "bun run check && bun run typecheck"
+    "validate": "bun run check && bun run typecheck",
+    "observability:start": "docker run -d --name remy-observability -p 4320:3000 -p 4317:4317 -p 4318:4318 docker.io/grafana/otel-lgtm && echo 'Grafana available at http://localhost:4320'",
+    "observability:stop": "docker stop remy-observability && docker rm remy-observability",
+    "observability:logs": "docker logs -f remy-observability"
   },
   "devDependencies": {
     "@biomejs/biome": "2.3.10",
