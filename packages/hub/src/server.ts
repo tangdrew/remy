@@ -45,7 +45,12 @@ import {
 import { handleWorkerResult } from './mcp/executor'
 import { getClientsForThread, subscribeToThread, unsubscribeFromThread } from './registry/clients'
 import { checkWorkerTimeouts } from './registry/workers'
-import { Scheduler, ScheduleExecutor } from './scheduler'
+import {
+  Scheduler,
+  ScheduleExecutor,
+  syncSchedulesToDatabase,
+  getDefaultSchedulesDir,
+} from './scheduler'
 import { StreamManager } from './streams'
 
 export interface ServerOptions {
@@ -713,6 +718,28 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   })
 
   log(`Server started on http://${hostname}:${port}`)
+
+  // Sync schedule files from .remy/schedules/ to database
+  const schedulesDir = getDefaultSchedulesDir()
+  try {
+    const syncResult = await syncSchedulesToDatabase(db, {
+      schedulesDir,
+      disableOrphans: false, // Don't disable orphans by default
+      verbose,
+    })
+
+    if (syncResult.created > 0 || syncResult.updated > 0) {
+      console.log(
+        `[server] Synced schedules from ${schedulesDir}: ` +
+          `${syncResult.created} created, ${syncResult.updated} updated`
+      )
+    } else if (verbose) {
+      console.log(`[server] No schedule changes from ${schedulesDir}`)
+    }
+  } catch (error) {
+    // Don't fail startup if sync fails - just log warning
+    console.warn(`[server] Failed to sync schedules from ${schedulesDir}:`, error)
+  }
 
   // Start scheduler for cron-based workflows
   scheduler.start()

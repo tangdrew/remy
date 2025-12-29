@@ -336,3 +336,14 @@ export {
   type ScheduleExecutorOptions,
   type ExecuteScheduleOptions,
 } from './executor.js'
+
+// Re-export schedule loader and sync
+export {
+  loadScheduleFiles,
+  parseScheduleFile,
+  getDefaultSchedulesDir,
+  ensureSchedulesDir,
+  type ScheduleFile,
+} from './loader.js'
+
+export { syncSchedulesToDatabase, type SyncOptions, type SyncResult } from './sync.js'
