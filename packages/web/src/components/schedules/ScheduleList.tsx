@@ -10,6 +10,7 @@
 import type { CreateScheduleInput, Schedule } from "@remy/core";
 import { Plus } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -70,7 +71,16 @@ export function ScheduleList() {
 	};
 
 	const handleRunNow = async (schedule: Schedule) => {
-		await runScheduleNow(schedule.id);
+		const success = await runScheduleNow(schedule.id);
+		if (success) {
+			toast.success(`Schedule "${schedule.name}" triggered`, {
+				description: "The schedule is now running.",
+			});
+		} else {
+			toast.error(`Failed to trigger "${schedule.name}"`, {
+				description: "Check the console for details.",
+			});
+		}
 	};
 
 	// Loading state

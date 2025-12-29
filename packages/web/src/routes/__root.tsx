@@ -6,6 +6,7 @@ import {
 	Scripts,
 } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
+import { Toaster } from "sonner";
 
 // Import CSS with ?url for proper handling in head()
 import appCss from "../styles.css?url";
@@ -46,6 +47,9 @@ function RootComponent() {
 		<div className="h-screen w-screen overflow-hidden">
 			{/* Route content */}
 			<Outlet />
+
+			{/* Toast notifications */}
+			<Toaster theme="dark" position="bottom-right" richColors />
 
 			{/* DevTools */}
 			<TanStackRouterDevtools position="bottom-right" />
