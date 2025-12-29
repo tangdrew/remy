@@ -27,9 +27,11 @@ export function ScheduleList() {
 		schedules,
 		loading,
 		error,
+		runningSchedules,
 		createNewSchedule,
 		updateScheduleById,
 		deleteScheduleById,
+		runScheduleNow,
 	} = useSchedules();
 
 	const [showCreateDialog, setShowCreateDialog] = useState(false);
@@ -65,6 +67,10 @@ export function ScheduleList() {
 
 	const handleToggleEnabled = async (id: string, enabled: boolean) => {
 		await updateScheduleById(id, { enabled });
+	};
+
+	const handleRunNow = async (schedule: Schedule) => {
+		await runScheduleNow(schedule.id);
 	};
 
 	// Loading state
@@ -148,6 +154,8 @@ export function ScheduleList() {
 						onToggleEnabled={handleToggleEnabled}
 						onEdit={setEditingSchedule}
 						onDelete={setDeletingSchedule}
+						onRunNow={handleRunNow}
+						isRunning={runningSchedules.has(schedule.id)}
 					/>
 				))}
 			</div>

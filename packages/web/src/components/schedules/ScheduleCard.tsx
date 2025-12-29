@@ -11,7 +11,7 @@
  */
 
 import type { Schedule } from "@remy/core";
-import { Calendar, Clock, Edit, Trash2 } from "lucide-react";
+import { Calendar, Clock, Edit, Play, Trash2 } from "lucide-react";
 import { useId } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,8 @@ interface ScheduleCardProps {
 	onToggleEnabled: (id: string, enabled: boolean) => void;
 	onEdit: (schedule: Schedule) => void;
 	onDelete: (schedule: Schedule) => void;
+	onRunNow: (schedule: Schedule) => void;
+	isRunning?: boolean;
 }
 
 export function ScheduleCard({
@@ -38,6 +40,8 @@ export function ScheduleCard({
 	onToggleEnabled,
 	onEdit,
 	onDelete,
+	onRunNow,
+	isRunning = false,
 }: ScheduleCardProps) {
 	const enabledId = useId();
 
@@ -63,6 +67,15 @@ export function ScheduleCard({
 					</div>
 					<CardAction>
 						<div className="flex gap-1">
+							<Button
+								variant="ghost"
+								size="sm"
+								onClick={() => onRunNow(schedule)}
+								disabled={isRunning}
+								title="Run now"
+							>
+								<Play className={`h-4 w-4 ${isRunning ? "animate-pulse" : ""}`} />
+							</Button>
 							<Button
 								variant="ghost"
 								size="sm"

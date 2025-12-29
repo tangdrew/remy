@@ -40,3 +40,6 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # Development database
 .data
+
+# User-specific schedules and config (not part of framework)
+.remy

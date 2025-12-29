@@ -596,7 +596,7 @@ export async function fetchScheduleRuns(scheduleId: string): Promise<import("@re
  * Trigger a schedule to run immediately
  */
 export async function triggerSchedule(id: string): Promise<void> {
-	const response = await fetch(`${config.hubUrl}/schedules/${id}/trigger`, {
+	const response = await fetch(`${config.hubUrl}/schedules/${id}/run`, {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",

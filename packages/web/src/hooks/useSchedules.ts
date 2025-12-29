@@ -14,6 +14,7 @@ import {
 	createSchedule,
 	deleteSchedule,
 	fetchSchedules,
+	triggerSchedule,
 	updateSchedule,
 } from "../lib/hub-client";
 
@@ -21,6 +22,7 @@ interface UseSchedulesResult {
 	schedules: Schedule[];
 	loading: boolean;
 	error: string | null;
+	runningSchedules: Set<string>;
 	refetch: () => Promise<void>;
 	createNewSchedule: (data: CreateScheduleInput) => Promise<Schedule | null>;
 	updateScheduleById: (
@@ -28,6 +30,7 @@ interface UseSchedulesResult {
 		data: UpdateScheduleInput,
 	) => Promise<Schedule | null>;
 	deleteScheduleById: (id: string) => Promise<boolean>;
+	runScheduleNow: (id: string) => Promise<boolean>;
 }
 
 /**
@@ -40,6 +43,9 @@ export function useSchedules(): UseSchedulesResult {
 	const [schedules, setSchedules] = useState<Schedule[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
+	const [runningSchedules, setRunningSchedules] = useState<Set<string>>(
+		new Set(),
+	);
 
 	const loadSchedules = useCallback(async () => {
 		try {
@@ -139,13 +145,41 @@ export function useSchedules(): UseSchedulesResult {
 		[schedules],
 	);
 
+	// Run a schedule immediately
+	const runScheduleNow = useCallback(async (id: string): Promise<boolean> => {
+		try {
+			setRunningSchedules((current) => new Set(current).add(id));
+
+			await triggerSchedule(id);
+
+			// Refetch to get updated lastRunAt
+			await loadSchedules();
+
+			return true;
+		} catch (err) {
+			setError(
+				err instanceof Error ? err.message : "Failed to trigger schedule",
+			);
+			console.error("Error triggering schedule:", err);
+			return false;
+		} finally {
+			setRunningSchedules((current) => {
+				const next = new Set(current);
+				next.delete(id);
+				return next;
+			});
+		}
+	}, [loadSchedules]);
+
 	return {
 		schedules,
 		loading,
 		error,
+		runningSchedules,
 		refetch: loadSchedules,
 		createNewSchedule,
 		updateScheduleById,
 		deleteScheduleById,
+		runScheduleNow,
 	};
 }
