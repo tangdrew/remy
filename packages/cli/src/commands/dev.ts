@@ -21,6 +21,8 @@ import { setApprovalsDatabase } from '@remy/hub/approval/queries'
 import { createDrizzleDatabase } from '@remy/hub/db'
 import { runMigrations } from '@remy/hub/db/drizzle-migrate'
 import { setMessagesDatabase } from '@remy/hub/db/queries/messages'
+import { setScheduleRunsDatabase } from '@remy/hub/db/queries/schedule-runs'
+import { setSchedulesDatabase } from '@remy/hub/db/queries/schedules'
 import { setThreadsDatabase } from '@remy/hub/db/queries/threads'
 import { setToolCallsDatabase } from '@remy/hub/db/queries/tool-calls'
 import { setWorkersDatabase } from '@remy/hub/registry/workers'
@@ -153,6 +155,8 @@ async function startDev(options: DevOptions): Promise<void> {
     setToolCallsDatabase(drizzleDb)
     setApprovalsDatabase(drizzleDb)
     setWorkersDatabase(drizzleDb)
+    setSchedulesDatabase(drizzleDb)
+    setScheduleRunsDatabase(drizzleDb)
     console.log('✅ All database modules initialized')
 
     // 4. Start Outbox Publisher (publishes events from Drizzle to Durable Streams)

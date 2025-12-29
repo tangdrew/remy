@@ -58,7 +58,7 @@ export function ScheduleCard({
 							</Badge>
 						</CardTitle>
 						<CardDescription className="font-mono text-xs mt-1">
-							{schedule.cron}
+							{schedule.type === "recurring" ? schedule.cron : new Date(schedule.runAt).toLocaleString()}
 						</CardDescription>
 					</div>
 					<CardAction>

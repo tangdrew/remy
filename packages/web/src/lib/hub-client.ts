@@ -62,6 +62,70 @@ export async function fetchThreads(): Promise<Thread[]> {
 	})) as Thread[];
 }
 
+/** Persisted tool call from the database */
+export interface PersistedToolCall {
+	id: string;
+	threadId: string;
+	tool: string;
+	arguments: unknown;
+	workerId: string | null;
+	status: "pending" | "running" | "completed" | "failed";
+	result: unknown | null;
+	error: unknown | null;
+	startedAt: Date | null;
+	completedAt: Date | null;
+	createdAt: Date;
+}
+
+/**
+ * Fetch all tool calls for a specific thread
+ */
+export async function fetchToolCalls(
+	threadId: string,
+): Promise<PersistedToolCall[]> {
+	const response = await fetch(
+		`${config.hubUrl}/threads/${threadId}/tool-calls`,
+		{
+			method: "GET",
+			headers: {
+				"Content-Type": "application/json",
+			},
+		},
+	);
+
+	if (!response.ok) {
+		throw new Error(`Failed to fetch tool calls: ${response.statusText}`);
+	}
+
+	const json = await response.json();
+
+	// Handle various response formats
+	const data = (
+		Array.isArray(json) ? json : (json.toolCalls ?? json.data ?? [])
+	) as Array<{
+		id: string;
+		threadId: string;
+		tool: string;
+		arguments: unknown;
+		workerId: string | null;
+		status: string;
+		result: unknown | null;
+		error: unknown | null;
+		startedAt: string | null;
+		completedAt: string | null;
+		createdAt: string;
+	}>;
+
+	// Convert date strings to Date objects
+	return data.map((tc) => ({
+		...tc,
+		status: tc.status as PersistedToolCall["status"],
+		startedAt: tc.startedAt ? new Date(tc.startedAt) : null,
+		completedAt: tc.completedAt ? new Date(tc.completedAt) : null,
+		createdAt: new Date(tc.createdAt),
+	}));
+}
+
 /**
  * Fetch all messages for a specific thread
  */
@@ -351,28 +415,11 @@ export async function fetchSchedules(): Promise<Schedule[]> {
 	const json = await response.json();
 
 	// Handle various response formats: [...], { data: [...] }, { schedules: [...] }
-	const data = (
-		Array.isArray(json) ? json : (json.schedules ?? json.data ?? [])
-	) as Array<{
-		id: string;
-		name: string;
-		cron: string;
-		enabled: boolean;
-		prompt: string;
-		threadTitleTemplate: string | null;
-		allowedTools: string[];
-		nextRunAt: string | null;
-		lastRunAt: string | null;
-		createdAt: string;
-	}>;
+	// biome-ignore lint/suspicious/noExplicitAny: API response parsing
+	const data = Array.isArray(json) ? json : ((json as any).schedules ?? (json as any).data ?? []);
 
-	// Convert date strings to Date objects
-	return data.map((schedule) => ({
-		...schedule,
-		nextRunAt: schedule.nextRunAt ? new Date(schedule.nextRunAt) : null,
-		lastRunAt: schedule.lastRunAt ? new Date(schedule.lastRunAt) : null,
-		createdAt: new Date(schedule.createdAt),
-	})) as Schedule[];
+	// Convert each schedule using shared parser
+	return data.map((item: unknown) => parseScheduleResponse(item));
 }
 
 /**
@@ -395,27 +442,48 @@ export async function createSchedule(
 
 	const json = await response.json();
 
-	// Handle response format
-	const schedule = (json.schedule ?? json.data ?? json) as {
-		id: string;
-		name: string;
-		cron: string;
-		enabled: boolean;
-		prompt: string;
-		threadTitleTemplate: string | null;
-		allowedTools: string[];
-		nextRunAt: string | null;
-		lastRunAt: string | null;
-		createdAt: string;
+	return parseScheduleResponse(json);
+}
+
+/**
+ * Parse schedule response from API into proper Schedule type
+ */
+function parseScheduleResponse(json: unknown): Schedule {
+	// Handle response format - server returns discriminated union
+	// biome-ignore lint/suspicious/noExplicitAny: API response parsing
+	const raw = (json as any).schedule ?? (json as any).data ?? json;
+
+	// Convert date strings to Date objects and handle discriminated union
+	const base = {
+		id: raw.id,
+		name: raw.name,
+		enabled: raw.enabled,
+		prompt: raw.prompt,
+		threadTitleTemplate: raw.threadTitleTemplate ?? null,
+		allowedTools: raw.allowedTools ?? [],
+		timezone: raw.timezone ?? "UTC",
+		nextRunAt: raw.nextRunAt ? new Date(raw.nextRunAt) : null,
+		lastRunAt: raw.lastRunAt ? new Date(raw.lastRunAt) : null,
+		createdAt: new Date(raw.createdAt),
+		retryEnabled: raw.retryEnabled ?? false,
+		maxRetries: raw.maxRetries ?? 3,
+		retryDelayMs: raw.retryDelayMs ?? 60000,
+		retryBackoffMultiplier: raw.retryBackoffMultiplier ?? 2.0,
 	};
 
-	// Convert date strings to Date objects
+	if (raw.type === "once") {
+		return {
+			...base,
+			type: "once" as const,
+			runAt: new Date(raw.runAt),
+		};
+	}
+
 	return {
-		...schedule,
-		nextRunAt: schedule.nextRunAt ? new Date(schedule.nextRunAt) : null,
-		lastRunAt: schedule.lastRunAt ? new Date(schedule.lastRunAt) : null,
-		createdAt: new Date(schedule.createdAt),
-	} as Schedule;
+		...base,
+		type: "recurring" as const,
+		cron: raw.cron,
+	};
 }
 
 /**
@@ -439,27 +507,7 @@ export async function updateSchedule(
 
 	const json = await response.json();
 
-	// Handle response format
-	const schedule = (json.schedule ?? json.data ?? json) as {
-		id: string;
-		name: string;
-		cron: string;
-		enabled: boolean;
-		prompt: string;
-		threadTitleTemplate: string | null;
-		allowedTools: string[];
-		nextRunAt: string | null;
-		lastRunAt: string | null;
-		createdAt: string;
-	};
-
-	// Convert date strings to Date objects
-	return {
-		...schedule,
-		nextRunAt: schedule.nextRunAt ? new Date(schedule.nextRunAt) : null,
-		lastRunAt: schedule.lastRunAt ? new Date(schedule.lastRunAt) : null,
-		createdAt: new Date(schedule.createdAt),
-	} as Schedule;
+	return parseScheduleResponse(json);
 }
 
 /**
@@ -475,6 +523,88 @@ export async function deleteSchedule(id: string): Promise<void> {
 
 	if (!response.ok) {
 		throw new Error(`Failed to delete schedule: ${response.statusText}`);
+	}
+}
+
+/**
+ * Fetch a single schedule by ID
+ */
+export async function fetchSchedule(id: string): Promise<Schedule> {
+	const response = await fetch(`${config.hubUrl}/schedules/${id}`, {
+		method: "GET",
+		headers: {
+			"Content-Type": "application/json",
+		},
+	});
+
+	if (!response.ok) {
+		throw new Error(`Failed to fetch schedule: ${response.statusText}`);
+	}
+
+	const json = await response.json();
+
+	return parseScheduleResponse(json);
+}
+
+/**
+ * Fetch execution history (runs) for a schedule
+ */
+export async function fetchScheduleRuns(scheduleId: string): Promise<import("@remy/core").ScheduleRun[]> {
+	const response = await fetch(`${config.hubUrl}/schedules/${scheduleId}/runs`, {
+		method: "GET",
+		headers: {
+			"Content-Type": "application/json",
+		},
+	});
+
+	if (!response.ok) {
+		throw new Error(`Failed to fetch schedule runs: ${response.statusText}`);
+	}
+
+	const json = await response.json();
+
+	// Handle various response formats
+	const data = (
+		Array.isArray(json) ? json : (json.runs ?? json.data ?? [])
+	) as Array<{
+		id: string;
+		scheduleId: string;
+		threadId: string | null;
+		startedAt: string;
+		completedAt: string | null;
+		durationMs: number | null;
+		status: string;
+		errorType: string | null;
+		errorMessage: string | null;
+		errorStack: string | null;
+		attemptNumber: number;
+		retryOfRunId: string | null;
+		triggeredBy: string;
+		scheduledTime: string;
+	}>;
+
+	// Convert date strings to Date objects
+	return data.map((run) => ({
+		...run,
+		startedAt: new Date(run.startedAt),
+		completedAt: run.completedAt ? new Date(run.completedAt) : null,
+		scheduledTime: new Date(run.scheduledTime),
+	})) as import("@remy/core").ScheduleRun[];
+}
+
+/**
+ * Trigger a schedule to run immediately
+ */
+export async function triggerSchedule(id: string): Promise<void> {
+	const response = await fetch(`${config.hubUrl}/schedules/${id}/trigger`, {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json",
+		},
+	});
+
+	if (!response.ok) {
+		throw new Error(`Failed to trigger schedule: ${response.statusText}`);
 	}
 }
 

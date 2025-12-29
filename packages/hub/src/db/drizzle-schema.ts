@@ -6,7 +6,7 @@
  */
 
 import { sql } from 'drizzle-orm'
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 
 // ============================================================================
 // BUSINESS TABLES
@@ -81,7 +81,40 @@ export const schedules = sqliteTable('schedules', {
   next_run_at: text('next_run_at'),
   last_run_at: text('last_run_at'),
   created_at: text('created_at').notNull(),
+  // Schedule type columns
+  type: text('type').default('recurring').notNull(),
+  run_at: text('run_at'), // For one-time schedules
+  timezone: text('timezone').default('UTC').notNull(),
+  // Retry configuration
+  retry_enabled: integer('retry_enabled', { mode: 'boolean' }).default(false).notNull(),
+  max_retries: integer('max_retries').default(3).notNull(),
+  retry_delay_ms: integer('retry_delay_ms').default(60000).notNull(),
+  retry_backoff_multiplier: real('retry_backoff_multiplier').default(2.0).notNull(),
 })
+
+export const scheduleRuns = sqliteTable(
+  'schedule_runs',
+  {
+    id: text('id').primaryKey(),
+    schedule_id: text('schedule_id').notNull(),
+    thread_id: text('thread_id'),
+    started_at: text('started_at').notNull(),
+    completed_at: text('completed_at'),
+    duration_ms: integer('duration_ms'),
+    status: text('status').notNull(), // 'running' | 'completed' | 'failed' | 'timed_out'
+    error_type: text('error_type'),
+    error_message: text('error_message'),
+    error_stack: text('error_stack'),
+    attempt_number: integer('attempt_number').default(1).notNull(),
+    retry_of_run_id: text('retry_of_run_id'),
+    triggered_by: text('triggered_by').default('cron').notNull(), // 'cron' | 'manual' | 'retry'
+    scheduled_time: text('scheduled_time').notNull(),
+  },
+  (table) => ({
+    scheduleIdIdx: index('idx_schedule_runs_schedule_id').on(table.schedule_id, table.started_at),
+    statusIdx: index('idx_schedule_runs_status').on(table.status, table.started_at),
+  })
+)
 
 export const clients = sqliteTable('clients', {
   id: text('id').primaryKey(),
@@ -155,6 +188,9 @@ export type NewWorker = typeof workers.$inferInsert
 
 export type Schedule = typeof schedules.$inferSelect
 export type NewSchedule = typeof schedules.$inferInsert
+
+export type ScheduleRun = typeof scheduleRuns.$inferSelect
+export type NewScheduleRun = typeof scheduleRuns.$inferInsert
 
 export type Client = typeof clients.$inferSelect
 export type NewClient = typeof clients.$inferInsert

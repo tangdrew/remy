@@ -118,11 +118,21 @@ export function ScheduleList() {
 		);
 	}
 
+	// Calculate summary stats
+	const enabledCount = schedules.filter((s) => s.enabled).length;
+	const totalCount = schedules.length;
+
 	return (
 		<div className="space-y-4">
 			{/* Header with Create Button */}
 			<div className="flex items-center justify-between">
-				<h2 className="text-2xl font-bold">Schedules</h2>
+				<div>
+					<h2 className="text-2xl font-bold">Schedules</h2>
+					<p className="text-sm text-muted-foreground mt-1">
+						{enabledCount} of {totalCount} schedule{totalCount !== 1 ? "s" : ""}{" "}
+						enabled
+					</p>
+				</div>
 				<Button onClick={() => setShowCreateDialog(true)}>
 					<Plus className="h-4 w-4 mr-2" />
 					Create Schedule

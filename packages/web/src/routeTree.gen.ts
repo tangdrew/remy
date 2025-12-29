@@ -15,6 +15,7 @@ import { Route as TopologyIndexRouteImport } from './routes/topology/index'
 import { Route as ThreadsIndexRouteImport } from './routes/threads/index'
 import { Route as SchedulesIndexRouteImport } from './routes/schedules/index'
 import { Route as ThreadsThreadIdRouteImport } from './routes/threads/$threadId'
+import { Route as SchedulesIdRouteImport } from './routes/schedules/$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -46,9 +47,15 @@ const ThreadsThreadIdRoute = ThreadsThreadIdRouteImport.update({
   path: '/threads/$threadId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SchedulesIdRoute = SchedulesIdRouteImport.update({
+  id: '/schedules/$id',
+  path: '/schedules/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/schedules/$id': typeof SchedulesIdRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
   '/schedules': typeof SchedulesIndexRoute
   '/threads': typeof ThreadsIndexRoute
@@ -57,6 +64,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/schedules/$id': typeof SchedulesIdRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
   '/schedules': typeof SchedulesIndexRoute
   '/threads': typeof ThreadsIndexRoute
@@ -66,6 +74,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/schedules/$id': typeof SchedulesIdRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
   '/schedules/': typeof SchedulesIndexRoute
   '/threads/': typeof ThreadsIndexRoute
@@ -76,6 +85,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/schedules/$id'
     | '/threads/$threadId'
     | '/schedules'
     | '/threads'
@@ -84,6 +94,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/schedules/$id'
     | '/threads/$threadId'
     | '/schedules'
     | '/threads'
@@ -92,6 +103,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/schedules/$id'
     | '/threads/$threadId'
     | '/schedules/'
     | '/threads/'
@@ -101,6 +113,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  SchedulesIdRoute: typeof SchedulesIdRoute
   ThreadsThreadIdRoute: typeof ThreadsThreadIdRoute
   SchedulesIndexRoute: typeof SchedulesIndexRoute
   ThreadsIndexRoute: typeof ThreadsIndexRoute
@@ -152,11 +165,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ThreadsThreadIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/schedules/$id': {
+      id: '/schedules/$id'
+      path: '/schedules/$id'
+      fullPath: '/schedules/$id'
+      preLoaderRoute: typeof SchedulesIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  SchedulesIdRoute: SchedulesIdRoute,
   ThreadsThreadIdRoute: ThreadsThreadIdRoute,
   SchedulesIndexRoute: SchedulesIndexRoute,
   ThreadsIndexRoute: ThreadsIndexRoute,

@@ -26,6 +26,7 @@ export interface ToolCallingEvent {
   type: 'tool.calling'
   callId: string
   tool: string
+  arguments?: unknown
 }
 
 /**

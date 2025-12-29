@@ -9,10 +9,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
-import { fetchMessages } from "../lib/hub-client";
+import {
+	fetchMessages,
+	fetchToolCalls,
+	type PersistedToolCall,
+} from "../lib/hub-client";
 import { Markdown } from "./Markdown";
 import { MessageBubble } from "./MessageBubble";
 import { MessageInput } from "./MessageInput";
+import { type ToolCall, ToolCallList } from "./ToolCallBlock";
 
 interface ChatViewProps {
 	threadId: string;
@@ -20,8 +25,12 @@ interface ChatViewProps {
 	streamingContent?: string;
 	/** Whether the assistant is currently streaming a response */
 	isStreaming?: boolean;
+	/** Active tool calls during streaming */
+	activeToolCalls?: ToolCall[];
 	/** Called when streaming ends - triggers message refetch */
 	onStreamingEnd?: () => void;
+	/** Called when user sends a message - clears tool calls */
+	onMessageSent?: () => void;
 }
 
 /**
@@ -62,11 +71,17 @@ function EmptyState() {
 /**
  * Streaming message component - shows the assistant's response as it streams
  */
-function StreamingMessage({ content }: { content: string }) {
+function StreamingMessage({
+	content,
+	toolCalls = [],
+}: {
+	content: string;
+	toolCalls?: ToolCall[];
+}) {
 	return (
 		<div className="group flex w-full gap-4 px-6 py-6 transition-colors">
 			{/* Avatar column */}
-			<div className="flex-shrink-0 pt-1">
+			<div className="shrink-0 pt-1">
 				<Avatar className="size-7 border border-border/50 shadow-sm bg-primary/10">
 					<AvatarFallback className="text-[10px] font-medium text-primary">
 						<Sparkles className="size-4 animate-pulse" />
@@ -84,13 +99,14 @@ function StreamingMessage({ content }: { content: string }) {
 					</span>
 				</div>
 
+				{/* Tool calls section - Below content now */}
 				<div className="text-sm leading-relaxed text-foreground/90 markdown-content">
 					{content ? (
 						<>
 							<Markdown>{content}</Markdown>
 							<span className="inline-block w-2 h-4 ml-0.5 bg-primary/60 animate-pulse" />
 						</>
-					) : (
+					) : toolCalls.length === 0 ? (
 						<span className="inline-flex items-center gap-1 text-muted-foreground">
 							<span
 								className="inline-block w-1.5 h-1.5 rounded-full bg-muted-foreground/50 animate-bounce"
@@ -105,20 +121,51 @@ function StreamingMessage({ content }: { content: string }) {
 								style={{ animationDelay: "300ms" }}
 							/>
 						</span>
-					)}
+					) : null}
 				</div>
+
+				{toolCalls.length > 0 && (
+					<ToolCallList toolCalls={toolCalls} className="mt-3" />
+				)}
 			</div>
 		</div>
 	);
+}
+
+/**
+ * Convert persisted tool call to UI tool call format
+ */
+function persistedToToolCall(tc: PersistedToolCall): ToolCall {
+	return {
+		callId: tc.id,
+		tool: tc.tool,
+		status:
+			tc.status === "completed"
+				? "success"
+				: tc.status === "failed"
+					? "error"
+					: "calling",
+		arguments: tc.arguments,
+		result: tc.result,
+		error:
+			tc.error && typeof tc.error === "object" && "message" in tc.error
+				? (tc.error as { message: string }).message
+				: tc.error
+					? String(tc.error)
+					: undefined,
+	};
 }
 
 export function ChatView({
 	threadId,
 	streamingContent,
 	isStreaming,
+	activeToolCalls = [],
 	onStreamingEnd,
+	onMessageSent,
 }: ChatViewProps) {
 	const [messages, setMessages] = useState<Message[]>([]);
+	const [persistedToolCalls, setPersistedToolCalls] = useState<ToolCall[]>([]);
 	const [isLoading, setIsLoading] = useState(false);
 	const messagesEndRef = useRef<HTMLDivElement>(null);
 	const scrollAreaRef = useRef<HTMLDivElement>(null);
@@ -130,8 +177,12 @@ export function ChatView({
 
 		setIsLoading(true);
 		try {
-			const fetchedMessages = await fetchMessages(threadId);
+			const [fetchedMessages, fetchedToolCalls] = await Promise.all([
+				fetchMessages(threadId),
+				fetchToolCalls(threadId),
+			]);
 			setMessages(fetchedMessages);
+			setPersistedToolCalls(fetchedToolCalls.map(persistedToToolCall));
 		} catch (error) {
 			console.error("[ChatView] Error loading messages:", error);
 		} finally {
@@ -206,8 +257,10 @@ export function ChatView({
 		setUserHasScrolledUp(false);
 		// Refetch immediately for the user's message
 		loadMessages();
+		// Clear tool calls from previous turn
+		onMessageSent?.();
 		// Note: Assistant's response will appear via streaming, then final message via sync
-	}, [loadMessages]);
+	}, [loadMessages, onMessageSent]);
 
 	// Determine if we should show the streaming message
 	// Hide it if the final assistant message has already arrived to prevent duplicate display
@@ -255,7 +308,22 @@ export function ChatView({
 							))}
 							{/* Show streaming message when assistant is responding, but hide if final message already arrived */}
 							{shouldShowStreaming && (
-								<StreamingMessage content={streamingContent || ""} />
+								<StreamingMessage
+									content={streamingContent || ""}
+									toolCalls={activeToolCalls}
+								/>
+							)}
+							{/* Show tool calls: use activeToolCalls during/after streaming, or persistedToolCalls on page load */}
+							{!shouldShowStreaming && (activeToolCalls.length > 0 || persistedToolCalls.length > 0) && (
+								<div className="flex w-full gap-4 px-6 py-2">
+									{/* Spacer to align with message content (avatar width) */}
+									<div className="shrink-0 size-7" />
+									<div className="flex-1 min-w-0">
+										<ToolCallList
+											toolCalls={activeToolCalls.length > 0 ? activeToolCalls : persistedToolCalls}
+										/>
+									</div>
+								</div>
 							)}
 							<div ref={messagesEndRef} className="h-4" />
 						</div>

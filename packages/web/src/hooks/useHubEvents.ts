@@ -15,6 +15,20 @@ import type { ClientEvent, Message, Thread } from "@remy/core";
 import { useEffect, useRef } from "react";
 import { getEventsUrl } from "../lib/hub-client";
 
+/** Tool call information for UI display */
+export interface ToolCallInfo {
+	callId: string;
+	tool: string;
+	arguments?: unknown;
+}
+
+/** Tool result information for UI display */
+export interface ToolResultInfo {
+	callId: string;
+	result?: unknown;
+	error?: string;
+}
+
 interface UseHubEventsOptions {
 	/** Called when a new message is received (for UI notifications, not state updates) */
 	onMessage?: (message: Message) => void;
@@ -28,6 +42,10 @@ interface UseHubEventsOptions {
 	onThreadCompleted?: (threadId: string) => void;
 	/** Called when a new thread is created (for UI notifications) */
 	onThreadCreated?: (thread: Thread) => void;
+	/** Called when a tool call is initiated */
+	onToolCalling?: (info: ToolCallInfo) => void;
+	/** Called when a tool call completes */
+	onToolResult?: (info: ToolResultInfo) => void;
 	/** Called on any error */
 	onError?: (message: string, threadId?: string) => void;
 }
@@ -131,12 +149,32 @@ export function useHubEvents(options: UseHubEventsOptions = {}) {
 						break;
 					}
 
-					// Tool events - log for debugging
-					case "tool.calling":
-					case "tool.result":
-					case "tool.progress":
-						console.log("[SSE] Tool event:", event.type);
-						break;
+				// Tool events - forward to handlers
+				case "tool.calling": {
+					const toolInfo: ToolCallInfo = {
+						callId: event.callId,
+						tool: event.tool,
+						arguments: event.arguments,
+					};
+					optionsRef.current.onToolCalling?.(toolInfo);
+					console.log("[SSE] Tool calling:", event.tool, event.callId);
+					break;
+				}
+
+				case "tool.result": {
+					const resultInfo: ToolResultInfo = {
+						callId: event.callId,
+						result: event.result,
+						error: event.error?.message,
+					};
+					optionsRef.current.onToolResult?.(resultInfo);
+					console.log("[SSE] Tool result:", event.callId, event.error ? "error" : "success");
+					break;
+				}
+
+				case "tool.progress":
+					console.log("[SSE] Tool progress:", event.type);
+					break;
 
 					// Step events - log for debugging
 					case "step.start":
