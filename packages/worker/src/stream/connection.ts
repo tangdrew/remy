@@ -206,14 +206,33 @@ export class HubConnection {
   private setupEventHandlers(): void {
     if (!this.eventSource) return
 
-    // Command messages
-    this.eventSource.addEventListener('message', ((event: MessageEvent) => {
+    // Helper to handle command parsing
+    const handleCommand = (event: MessageEvent) => {
       try {
         const command = JSON.parse(event.data as string) as WorkerCommand
+        console.log(`[HubConnection] Received command: ${command.type}`)
         this.onCommand(command)
       } catch (error) {
         this.onError(new Error(`Failed to parse command: ${error}`))
       }
+    }
+
+    // Listen for specific named events (SSE sends event: tool.call, event: tool.cancel, etc.)
+    // These are the commands the hub sends to workers
+    this.eventSource.addEventListener('tool.call', handleCommand as EventListener)
+    this.eventSource.addEventListener('tool.cancel', handleCommand as EventListener)
+
+    // Also listen for generic 'message' events (fallback for events without event: field)
+    this.eventSource.addEventListener('message', handleCommand as EventListener)
+
+    // Ignore keepalive pings (don't log them as they're just for connection health)
+    this.eventSource.addEventListener('ping', () => {
+      // Ping received - connection is healthy
+    })
+
+    // Log connection confirmation
+    this.eventSource.addEventListener('connected', ((event: MessageEvent) => {
+      console.log('[HubConnection] SSE connection confirmed:', event.data)
     }) as EventListener)
 
     // Connection errors

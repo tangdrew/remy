@@ -13,7 +13,12 @@ import {
 import { lazy, Suspense, useCallback, useState } from "react";
 import { AppLayout } from "../../components/AppLayout";
 import { Header } from "../../components/Header";
-import { useHubEvents } from "../../hooks/useHubEvents";
+import type { ToolCall } from "../../components/ToolCallBlock";
+import {
+	type ToolCallInfo,
+	type ToolResultInfo,
+	useHubEvents,
+} from "../../hooks/useHubEvents";
 
 // Lazy load components for client-only rendering
 const ThreadSidebar = lazy(() =>
@@ -39,6 +44,7 @@ function ThreadDetailRoute() {
 	const navigate = useNavigate();
 	const [streamingContent, setStreamingContent] = useState("");
 	const [isStreaming, setIsStreaming] = useState(false);
+	const [activeToolCalls, setActiveToolCalls] = useState<ToolCall[]>([]);
 
 	// Handle thread selection from sidebar
 	const handleSelectThread = useCallback(
@@ -53,12 +59,47 @@ function ThreadDetailRoute() {
 		[navigate, threadId],
 	);
 
+	// Handle tool call events
+	const handleToolCalling = useCallback((info: ToolCallInfo) => {
+		setActiveToolCalls((prev) => {
+			// Avoid duplicates
+			if (prev.some((tc) => tc.callId === info.callId)) {
+				return prev;
+			}
+			return [
+				...prev,
+				{
+					callId: info.callId,
+					tool: info.tool,
+					status: "calling" as const,
+					arguments: info.arguments,
+				},
+			];
+		});
+	}, []);
+
+	const handleToolResult = useCallback((info: ToolResultInfo) => {
+		setActiveToolCalls((prev) =>
+			prev.map((tc) =>
+				tc.callId === info.callId
+					? {
+							...tc,
+							status: info.error ? ("error" as const) : ("success" as const),
+							result: info.result,
+							error: info.error,
+						}
+					: tc,
+			),
+		);
+	}, []);
+
 	// Handle streaming events from hub
 	useHubEvents({
 		onStreamingStart: (streamThreadId) => {
 			if (streamThreadId === threadId) {
 				setStreamingContent("");
 				setIsStreaming(true);
+				// Don't clear tool calls here - they should persist until user sends a new message
 			}
 		},
 		onStreamingDelta: (streamThreadId, delta) => {
@@ -72,6 +113,8 @@ function ThreadDetailRoute() {
 				// Keep the streaming content visible until ChatView refetches
 			}
 		},
+		onToolCalling: handleToolCalling,
+		onToolResult: handleToolResult,
 	});
 
 	return (
@@ -110,9 +153,14 @@ function ThreadDetailRoute() {
 							threadId={threadId}
 							streamingContent={streamingContent}
 							isStreaming={isStreaming}
+							activeToolCalls={activeToolCalls}
 							onStreamingEnd={() => {
 								// Clear streaming content after ChatView has refetched
 								setStreamingContent("");
+							}}
+							onMessageSent={() => {
+								// Clear tool calls when user sends a new message
+								setActiveToolCalls([]);
 							}}
 						/>
 					</Suspense>

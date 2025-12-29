@@ -3,6 +3,7 @@ import type { CoreMessage, LanguageModel, Tool } from 'ai'
 import { stepCountIs, streamText } from 'ai'
 
 import { createMessage } from '../db/queries/messages.js'
+import { createToolCall, completeToolCall, failToolCall } from '../db/queries/tool-calls.js'
 import type { StreamManager } from '../streams/index.js'
 
 export interface HubAgentConfig {
@@ -77,10 +78,22 @@ export async function runAgentConversation(
       messages, // Use messages array for multi-turn conversation support
       tools: workerTools,
       stopWhen: stepCountIs(agentConfig.maxSteps),
-      onStepFinish: ({ toolCalls, toolResults, finishReason }) => {
-        // Notify about tool calls
+      onStepFinish: async ({ toolCalls, toolResults, finishReason }) => {
+        // Notify about tool calls and save to database
         if (toolCalls && toolCalls.length > 0) {
           for (const toolCall of toolCalls) {
+            // Save tool call to database
+            try {
+              await createToolCall({
+                id: toolCall.toolCallId,
+                threadId,
+                tool: toolCall.toolName,
+                arguments: toolCall.args ?? {},
+              })
+            } catch (error) {
+              console.error('[agent] Failed to save tool call:', error)
+            }
+
             streamManager.publish('client', clientId, {
               type: 'tool.calling',
               callId: toolCall.toolCallId,
@@ -90,9 +103,20 @@ export async function runAgentConversation(
           }
         }
 
-        // Notify about tool results
+        // Notify about tool results and update database
         if (toolResults && toolResults.length > 0) {
           for (const toolResult of toolResults) {
+            // Update tool call in database with result
+            try {
+              if ('error' in toolResult && toolResult.error) {
+                await failToolCall(toolResult.toolCallId, toolResult.error)
+              } else {
+                await completeToolCall(toolResult.toolCallId, toolResult.output)
+              }
+            } catch (error) {
+              console.error('[agent] Failed to update tool call:', error)
+            }
+
             streamManager.publish('client', clientId, {
               type: 'tool.result',
               callId: toolResult.toolCallId,

@@ -26,7 +26,8 @@ export interface ScheduleExecutorOptions {
   db: HubDatabase
   streamManager: StreamManager
   agentConfig: ReturnType<typeof createHubAgent>
-  workerTools: Record<string, Tool>
+  /** Function to get current worker tools (called at execution time to get fresh tools) */
+  getWorkerTools: () => Record<string, Tool>
 }
 
 export interface ExecuteScheduleOptions {
@@ -47,7 +48,7 @@ export class ScheduleExecutor {
   private db: HubDatabase
   private streamManager: StreamManager
   private agentConfig: ReturnType<typeof createHubAgent>
-  private workerTools: Record<string, Tool>
+  private getWorkerTools: () => Record<string, Tool>
   private runAgentConversation: typeof runAgentConversation
 
   constructor(
@@ -57,7 +58,7 @@ export class ScheduleExecutor {
     this.db = options.db
     this.streamManager = options.streamManager
     this.agentConfig = options.agentConfig
-    this.workerTools = options.workerTools
+    this.getWorkerTools = options.getWorkerTools
     this.runAgentConversation = runAgentConversationFn
   }
 
@@ -116,8 +117,13 @@ export class ScheduleExecutor {
         content: expandedPrompt,
       })
 
-      // Step 5: Filter tools based on allowedTools
+      // Step 5: Filter tools based on allowedTools (auto-approved for scheduled execution)
       const filteredTools = this.filterTools(schedule.allowedTools)
+      console.log(
+        `[scheduler] Executing schedule ${schedule.id} with ${Object.keys(filteredTools).length} auto-approved tools:`,
+        Object.keys(filteredTools).slice(0, 5).join(', ') +
+          (Object.keys(filteredTools).length > 5 ? '...' : '')
+      )
 
       // Step 6: Run agent conversation with clientId='schedule:{id}'
       const messages = listMessages(thread.id).map((msg) => ({
@@ -196,7 +202,10 @@ export class ScheduleExecutor {
   }
 
   /**
-   * Filter tools based on allowedTools list
+   * Filter tools based on allowedTools list and auto-approve for scheduled execution
+   *
+   * IMPORTANT: For scheduled workflows, all tools are auto-approved since there's
+   * no user present to approve. This is per the design doc Section 7.
    *
    * If allowedTools is empty, return all tools.
    * Otherwise, return only tools that match the allowed patterns.
@@ -207,23 +216,35 @@ export class ScheduleExecutor {
    * - Tool suffix: "*__tool-name" (tool with name across all workers)
    */
   private filterTools(allowedTools: string[]): Record<string, Tool> {
-    // If no restrictions, return all tools
-    if (!allowedTools || allowedTools.length === 0) {
-      return this.workerTools
-    }
+    // Get fresh tools at execution time
+    const currentTools = this.getWorkerTools()
 
-    const filtered: Record<string, Tool> = {}
+    // For scheduled workflows, wrap all tools to auto-approve
+    // (set needsApproval to false) since there's no user to approve
+    const autoApprovedTools: Record<string, Tool> = {}
 
-    for (const [toolName, tool] of Object.entries(this.workerTools)) {
-      for (const pattern of allowedTools) {
-        if (this.matchesPattern(toolName, pattern)) {
-          filtered[toolName] = tool
-          break
+    for (const [toolName, originalTool] of Object.entries(currentTools)) {
+      // Check if tool should be included based on allowedTools filter
+      if (allowedTools && allowedTools.length > 0) {
+        let matches = false
+        for (const pattern of allowedTools) {
+          if (this.matchesPattern(toolName, pattern)) {
+            matches = true
+            break
+          }
         }
+        if (!matches) continue
       }
+
+      // Create a copy of the tool with needsApproval set to false
+      // This allows scheduled workflows to run without waiting for approval
+      autoApprovedTools[toolName] = {
+        ...originalTool,
+        needsApproval: false,
+      } as Tool
     }
 
-    return filtered
+    return autoApprovedTools
   }
 
   /**

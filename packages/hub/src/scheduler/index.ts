@@ -194,13 +194,6 @@ export class Scheduler {
         await this.onScheduleTrigger(schedule)
       }
 
-      // Calculate next run time
-      const nextRunAt =
-        schedule.type === 'recurring' ? getNextRunTime(schedule.cron, now, schedule.timezone) : null
-      if (!nextRunAt) {
-        throw new Error(`Cannot calculate next run time for schedule ${schedule.id}`)
-      }
-
       // Get current schedule state for update event
       const existing = this.db.select().from(schedules).where(eq(schedules.id, schedule.id)).get()
       if (!existing) {
@@ -228,35 +221,78 @@ export class Scheduler {
         created_at: existing.created_at,
       }
 
-      // Update schedule in database
-      this.db.transaction((tx) => {
-        tx.update(schedules)
-          .set({
-            last_run_at: now.toISOString(),
-            next_run_at: nextRunAt.toISOString(),
-          })
-          .where(eq(schedules.id, schedule.id))
-          .run()
-
-        // Create State Protocol update event
-        const newScheduleState: ScheduleState = {
-          ...oldScheduleState,
-          last_run_at: now.toISOString(),
-          next_run_at: nextRunAt.toISOString(),
+      // Handle recurring vs one-time schedules differently
+      if (schedule.type === 'recurring') {
+        // Calculate next run time for recurring schedules
+        const nextRunAt = getNextRunTime(schedule.cron, now, schedule.timezone)
+        if (!nextRunAt) {
+          throw new Error(`Cannot calculate next run time for recurring schedule ${schedule.id}`)
         }
 
-        const stateEvent = stateSchema.schedules.update({
-          value: newScheduleState,
-          oldValue: oldScheduleState,
+        // Update schedule with next run time
+        this.db.transaction((tx) => {
+          tx.update(schedules)
+            .set({
+              last_run_at: now.toISOString(),
+              next_run_at: nextRunAt.toISOString(),
+            })
+            .where(eq(schedules.id, schedule.id))
+            .run()
+
+          // Create State Protocol update event
+          const newScheduleState: ScheduleState = {
+            ...oldScheduleState,
+            last_run_at: now.toISOString(),
+            next_run_at: nextRunAt.toISOString(),
+          }
+
+          const stateEvent = stateSchema.schedules.update({
+            value: newScheduleState,
+            oldValue: oldScheduleState,
+          })
+
+          tx.insert(outbox)
+            .values({
+              stream_name: STATE_STREAM,
+              event_json: JSON.stringify(stateEvent),
+            })
+            .run()
+        })
+      } else {
+        // One-time schedule: disable after execution
+        this.db.transaction((tx) => {
+          tx.update(schedules)
+            .set({
+              last_run_at: now.toISOString(),
+              next_run_at: null, // No next run
+              enabled: false, // Disable after execution
+            })
+            .where(eq(schedules.id, schedule.id))
+            .run()
+
+          // Create State Protocol update event
+          const newScheduleState: ScheduleState = {
+            ...oldScheduleState,
+            last_run_at: now.toISOString(),
+            next_run_at: null,
+            enabled: false,
+          }
+
+          const stateEvent = stateSchema.schedules.update({
+            value: newScheduleState,
+            oldValue: oldScheduleState,
+          })
+
+          tx.insert(outbox)
+            .values({
+              stream_name: STATE_STREAM,
+              event_json: JSON.stringify(stateEvent),
+            })
+            .run()
         })
 
-        tx.insert(outbox)
-          .values({
-            stream_name: STATE_STREAM,
-            event_json: JSON.stringify(stateEvent),
-          })
-          .run()
-      })
+        console.log(`One-time schedule ${schedule.id} (${schedule.name}) completed and disabled`)
+      }
     } catch (error) {
       console.error(`Failed to process schedule ${schedule.id} (${schedule.name}):`, error)
       throw error

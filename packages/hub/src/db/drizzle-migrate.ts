@@ -116,9 +116,77 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
       allowed_tools TEXT,
       next_run_at TEXT,
       last_run_at TEXT,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      type TEXT DEFAULT 'recurring' NOT NULL,
+      run_at TEXT,
+      timezone TEXT DEFAULT 'UTC' NOT NULL,
+      retry_enabled INTEGER DEFAULT 0 NOT NULL,
+      max_retries INTEGER DEFAULT 3 NOT NULL,
+      retry_delay_ms INTEGER DEFAULT 60000 NOT NULL,
+      retry_backoff_multiplier REAL DEFAULT 2.0 NOT NULL
     )
   `)
+
+  db.run(sql`
+    CREATE TABLE IF NOT EXISTS schedule_runs (
+      id TEXT PRIMARY KEY,
+      schedule_id TEXT NOT NULL,
+      thread_id TEXT,
+      started_at TEXT NOT NULL,
+      completed_at TEXT,
+      duration_ms INTEGER,
+      status TEXT NOT NULL,
+      error_type TEXT,
+      error_message TEXT,
+      error_stack TEXT,
+      attempt_number INTEGER DEFAULT 1 NOT NULL,
+      retry_of_run_id TEXT,
+      triggered_by TEXT DEFAULT 'cron' NOT NULL,
+      scheduled_time TEXT NOT NULL,
+      FOREIGN KEY (schedule_id) REFERENCES schedules(id) ON DELETE CASCADE
+    )
+  `)
+
+  db.run(sql`
+    CREATE INDEX IF NOT EXISTS idx_schedule_runs_schedule_id
+    ON schedule_runs(schedule_id, started_at)
+  `)
+
+  db.run(sql`
+    CREATE INDEX IF NOT EXISTS idx_schedule_runs_status
+    ON schedule_runs(status, started_at)
+  `)
+
+  // Add new columns to existing schedules table (for existing databases)
+  // SQLite requires individual ALTER TABLE statements for each column
+  if (verbose) {
+    console.log('[migrate] Adding new schedule columns if missing...')
+  }
+
+  // Get existing columns for schedules table
+  const tableInfo = db.all(sql.raw(`PRAGMA table_info(schedules)`)) as Array<{ name: string }>
+  const existingColumns = new Set(tableInfo.map((col) => col.name))
+
+  const addColumnIfNotExists = (table: string, column: string, definition: string) => {
+    if (existingColumns.has(column)) {
+      if (verbose) {
+        console.log(`[migrate] Column ${table}.${column} already exists`)
+      }
+      return
+    }
+    db.run(sql.raw(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`))
+    if (verbose) {
+      console.log(`[migrate] Added column ${table}.${column}`)
+    }
+  }
+
+  addColumnIfNotExists('schedules', 'type', "TEXT DEFAULT 'recurring' NOT NULL")
+  addColumnIfNotExists('schedules', 'run_at', 'TEXT')
+  addColumnIfNotExists('schedules', 'timezone', "TEXT DEFAULT 'UTC' NOT NULL")
+  addColumnIfNotExists('schedules', 'retry_enabled', 'INTEGER DEFAULT 0 NOT NULL')
+  addColumnIfNotExists('schedules', 'max_retries', 'INTEGER DEFAULT 3 NOT NULL')
+  addColumnIfNotExists('schedules', 'retry_delay_ms', 'INTEGER DEFAULT 60000 NOT NULL')
+  addColumnIfNotExists('schedules', 'retry_backoff_multiplier', 'REAL DEFAULT 2.0 NOT NULL')
 
   db.run(sql`
     CREATE TABLE IF NOT EXISTS clients (

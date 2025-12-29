@@ -146,7 +146,7 @@ export function CronExpressionHelper({
 			{/* Presets */}
 			<div>
 				<Label className="mb-2 block">Quick Presets</Label>
-				<div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
+				<div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
 					{CRON_PRESETS.map((preset) => (
 						<Button
 							key={preset.value}
@@ -154,7 +154,7 @@ export function CronExpressionHelper({
 							variant={value === preset.value ? "default" : "outline"}
 							size="sm"
 							onClick={() => handlePresetSelect(preset.value)}
-							className="justify-start text-left"
+							className="justify-start text-left h-auto py-2 whitespace-normal"
 							title={preset.description}
 						>
 							{preset.label}
@@ -197,7 +197,7 @@ export function CronExpressionHelper({
 							Build your cron expression visually
 						</CardDescription>
 					</CardHeader>
-					<CardContent className="grid gap-4 sm:grid-cols-5">
+					<CardContent className="grid gap-4 grid-cols-2 sm:grid-cols-3 md:grid-cols-5">
 						<div>
 							<Label htmlFor={minuteId} className="text-xs">
 								Minute

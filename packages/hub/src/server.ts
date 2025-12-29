@@ -45,6 +45,7 @@ import {
 import { handleWorkerResult } from './mcp/executor'
 import { getClientsForThread, subscribeToThread, unsubscribeFromThread } from './registry/clients'
 import { checkWorkerTimeouts } from './registry/workers'
+import { Scheduler, ScheduleExecutor } from './scheduler'
 import { StreamManager } from './streams'
 
 export interface ServerOptions {
@@ -136,6 +137,39 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   const agentConfig = createHubAgent({ model, streamManager: streams })
   if (verbose) {
     console.log(`[server] AI SDK agent configured`)
+  }
+
+  // Create ScheduleExecutor for running scheduled workflows
+  // Pass a getter function so executor always gets fresh tools
+  const scheduleExecutor = new ScheduleExecutor(
+    {
+      db,
+      streamManager: streams,
+      agentConfig,
+      getWorkerTools: () => workerTools,
+    },
+    runAgentConversation
+  )
+  if (verbose) {
+    console.log(`[server] Schedule executor created`)
+  }
+
+  // Create Scheduler with callback to execute schedules
+  const scheduler = new Scheduler(db, {
+    tickInterval: 60_000, // Check every minute
+    onScheduleTrigger: async (schedule) => {
+      try {
+        await scheduleExecutor.executeSchedule(schedule)
+        if (verbose) {
+          console.log(`[server] Executed schedule: ${schedule.name} (${schedule.id})`)
+        }
+      } catch (error) {
+        console.error(`[server] Failed to execute schedule ${schedule.name}:`, error)
+      }
+    },
+  })
+  if (verbose) {
+    console.log(`[server] Scheduler created`)
   }
 
   const log = (message: string, ...args: unknown[]) => {
@@ -332,6 +366,26 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     }
   })
 
+  /**
+   * GET /threads/:threadId/tool-calls
+   * Get all tool calls for a thread
+   */
+  app.get('/threads/:threadId/tool-calls', async (c) => {
+    const threadId = c.req.param('threadId')
+    if (!threadId) {
+      return c.text('Missing thread ID', 400)
+    }
+
+    try {
+      const { listToolCalls } = await import('./db/queries/tool-calls')
+      const calls = listToolCalls(threadId)
+      return c.json({ toolCalls: calls })
+    } catch (error) {
+      log(`Error fetching tool calls: ${error}`)
+      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+    }
+  })
+
   // ============================================================
   // Worker Endpoints
   // ============================================================
@@ -408,25 +462,58 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   /**
    * POST /schedules
    * Create a new schedule
+   *
+   * Supports two schedule types:
+   * - recurring: requires cron expression
+   * - once: requires runAt datetime
    */
   app.post('/schedules', async (c) => {
     try {
       const body = await c.req.json()
-      const { name, cron, enabled, prompt, threadTitleTemplate, allowedTools, nextRunAt } = body
+      const {
+        name,
+        type = 'recurring',
+        cron,
+        runAt,
+        enabled,
+        prompt,
+        threadTitleTemplate,
+        allowedTools,
+        timezone,
+        retryEnabled,
+        maxRetries,
+        retryDelayMs,
+        retryBackoffMultiplier,
+      } = body
 
-      if (!name || !cron || !prompt) {
-        return c.json({ error: 'Missing required fields: name, cron, prompt' }, 400)
+      // Validate common required fields
+      if (!name || !prompt) {
+        return c.json({ error: 'Missing required fields: name, prompt' }, 400)
+      }
+
+      // Validate type-specific required fields
+      if (type === 'recurring' && !cron) {
+        return c.json({ error: 'Missing required field for recurring schedule: cron' }, 400)
+      }
+      if (type === 'once' && !runAt) {
+        return c.json({ error: 'Missing required field for one-time schedule: runAt' }, 400)
       }
 
       const { createSchedule } = await import('./db/queries/schedules')
       const schedule = await createSchedule({
         name,
-        cron,
+        type,
+        cron: type === 'recurring' ? cron : undefined,
+        runAt: type === 'once' ? new Date(runAt) : undefined,
         enabled,
         prompt,
         threadTitleTemplate,
         allowedTools,
-        nextRunAt: nextRunAt ? new Date(nextRunAt) : undefined,
+        timezone,
+        retryEnabled,
+        maxRetries,
+        retryDelayMs,
+        retryBackoffMultiplier,
       })
 
       return c.json({ schedule }, 201)
@@ -488,6 +575,108 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     }
   })
 
+  /**
+   * GET /schedules/:id
+   * Get a single schedule by ID
+   */
+  app.get('/schedules/:id', async (c) => {
+    const scheduleId = c.req.param('id')
+    if (!scheduleId) {
+      return c.text('Missing schedule ID', 400)
+    }
+
+    try {
+      const { getSchedule } = await import('./db/queries/schedules')
+      const schedule = getSchedule(scheduleId)
+
+      if (!schedule) {
+        return c.json({ error: 'Schedule not found' }, 404)
+      }
+
+      return c.json({ schedule })
+    } catch (error) {
+      log(`Error fetching schedule: ${error}`)
+      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+    }
+  })
+
+  /**
+   * GET /schedules/:id/runs
+   * Get execution history for a schedule
+   */
+  app.get('/schedules/:id/runs', async (c) => {
+    const scheduleId = c.req.param('id')
+    if (!scheduleId) {
+      return c.text('Missing schedule ID', 400)
+    }
+
+    try {
+      const { listScheduleRunsForSchedule } = await import('./db/queries/schedule-runs')
+      const runs = listScheduleRunsForSchedule(scheduleId)
+
+      return c.json({ runs })
+    } catch (error) {
+      log(`Error fetching schedule runs: ${error}`)
+      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+    }
+  })
+
+  /**
+   * POST /schedules/:id/run
+   * Manually trigger a schedule execution
+   */
+  app.post('/schedules/:id/run', async (c) => {
+    const scheduleId = c.req.param('id')
+    if (!scheduleId) {
+      return c.text('Missing schedule ID', 400)
+    }
+
+    try {
+      const { getSchedule } = await import('./db/queries/schedules')
+      const schedule = getSchedule(scheduleId)
+
+      if (!schedule) {
+        return c.json({ error: 'Schedule not found' }, 404)
+      }
+
+      // Execute schedule asynchronously with triggeredBy='manual'
+      scheduleExecutor
+        .executeSchedule(schedule, { triggeredBy: 'manual' })
+        .then(() => {
+          log(`Manual execution completed for schedule: ${schedule.name}`)
+        })
+        .catch((error) => {
+          console.error(`Manual execution failed for schedule ${schedule.name}:`, error)
+        })
+
+      return c.json({ success: true, message: 'Schedule execution started' })
+    } catch (error) {
+      log(`Error triggering schedule: ${error}`)
+      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+    }
+  })
+
+  /**
+   * GET /schedules/:id/statistics
+   * Get run statistics for a schedule
+   */
+  app.get('/schedules/:id/statistics', async (c) => {
+    const scheduleId = c.req.param('id')
+    if (!scheduleId) {
+      return c.text('Missing schedule ID', 400)
+    }
+
+    try {
+      const { getRunStatistics } = await import('./db/queries/schedule-runs')
+      const stats = getRunStatistics(scheduleId)
+
+      return c.json({ statistics: stats })
+    } catch (error) {
+      log(`Error fetching schedule statistics: ${error}`)
+      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+    }
+  })
+
   // ============================================================
   // Topology Endpoint
   // ============================================================
@@ -525,6 +714,12 @@ export async function createServer(options: ServerOptions): Promise<Server> {
 
   log(`Server started on http://${hostname}:${port}`)
 
+  // Start scheduler for cron-based workflows
+  scheduler.start()
+  if (verbose) {
+    console.log(`[server] Scheduler started (tick interval: 60s)`)
+  }
+
   // Start periodic heartbeat timeout check (every 30 seconds)
   const heartbeatCheckInterval = setInterval(async () => {
     const timedOut = await checkWorkerTimeouts()
@@ -543,6 +738,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     approvalManager,
     async stop() {
       log('Stopping server...')
+      scheduler.stop()
       clearInterval(heartbeatCheckInterval)
       server.stop()
     },
