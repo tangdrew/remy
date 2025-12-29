@@ -27,8 +27,8 @@ timezone: America/Los_Angeles
 enabled: true
 thread_title_template: "Test: {{local_date}}"
 allowed_tools:
-  - worker-main__bash
-  - obsidian__*
+  - shell_exec
+  - obsidian_*
 retry:
   enabled: true
   max_attempts: 5
@@ -57,7 +57,7 @@ Do something useful.
     expect(schedule.timezone).toBe('America/Los_Angeles')
     expect(schedule.enabled).toBe(true)
     expect(schedule.threadTitleTemplate).toBe('Test: {{local_date}}')
-    expect(schedule.allowedTools).toEqual(['worker-main__bash', 'obsidian__*'])
+    expect(schedule.allowedTools).toEqual(['shell_exec', 'obsidian_*'])
     expect(schedule.retry.enabled).toBe(true)
     expect(schedule.retry.maxAttempts).toBe(5)
     expect(schedule.retry.delayMs).toBe(30000)

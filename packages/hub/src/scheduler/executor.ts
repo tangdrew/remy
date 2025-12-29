@@ -211,9 +211,10 @@ export class ScheduleExecutor {
    * Otherwise, return only tools that match the allowed patterns.
    *
    * Patterns can be:
-   * - Exact match: "worker-id__tool-name"
-   * - Worker prefix: "worker-id__*" (all tools from worker)
-   * - Tool suffix: "*__tool-name" (tool with name across all workers)
+   * - Exact match: "shell_exec"
+   * - Prefix match: "obsidian_*" (all obsidian tools)
+   * - Suffix match: "*_read" (all tools ending in _read)
+   * - Wildcard: "*" (all tools)
    */
   private filterTools(allowedTools: string[]): Record<string, Tool> {
     // Get fresh tools at execution time
@@ -249,6 +250,12 @@ export class ScheduleExecutor {
 
   /**
    * Check if a tool name matches a pattern
+   *
+   * Supports:
+   * - "*" matches all tools
+   * - "prefix_*" matches tools starting with "prefix_"
+   * - "*_suffix" matches tools ending with "_suffix"
+   * - "exact_name" matches exactly
    */
   private matchesPattern(toolName: string, pattern: string): boolean {
     if (pattern === '*') {
@@ -256,13 +263,13 @@ export class ScheduleExecutor {
     }
 
     if (pattern.endsWith('*')) {
-      // Prefix match: "worker-id__*"
+      // Prefix match: "obsidian_*"
       const prefix = pattern.slice(0, -1)
       return toolName.startsWith(prefix)
     }
 
     if (pattern.startsWith('*')) {
-      // Suffix match: "*__tool-name"
+      // Suffix match: "*_read"
       const suffix = pattern.slice(1)
       return toolName.endsWith(suffix)
     }

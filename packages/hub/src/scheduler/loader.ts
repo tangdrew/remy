@@ -12,8 +12,8 @@
  * timezone: America/Los_Angeles
  * enabled: true
  * allowed_tools:
- *   - worker-main__bash
- *   - obsidian__*
+ *   - shell_exec
+ *   - obsidian_*
  * retry:
  *   enabled: true
  *   max_attempts: 3
