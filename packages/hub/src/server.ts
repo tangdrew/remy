@@ -51,6 +51,7 @@ import {
   syncSchedulesToDatabase,
   getDefaultSchedulesDir,
 } from './scheduler'
+import { functionRegistry } from './scheduler/function-registry.js'
 import { StreamManager } from './streams'
 
 export interface ServerOptions {
@@ -92,7 +93,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     port = 3000,
     hostname = 'localhost',
     verbose = false,
-    modelConfig = getDefaultModelConfig(),
+    modelConfig = await getDefaultModelConfig(),
   } = options
 
   // Initialize distributed tracing with Effect
@@ -138,10 +139,17 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     }
   }
 
-  // Create AI SDK agent configuration
-  const agentConfig = createHubAgent({ model, streamManager: streams })
+  // Create AI SDK agent configuration with cost tracking support
+  const agentConfig = createHubAgent({
+    model,
+    streamManager: streams,
+    modelId: modelConfig.modelId,
+    authMode: modelConfig.authMode,
+  })
   if (verbose) {
-    console.log(`[server] AI SDK agent configured`)
+    console.log(
+      `[server] AI SDK agent configured (auth: ${modelConfig.authMode}, model: ${modelConfig.modelId})`
+    )
   }
 
   // Create ScheduleExecutor for running scheduled workflows
@@ -161,7 +169,8 @@ export async function createServer(options: ServerOptions): Promise<Server> {
 
   // Create Scheduler with callback to execute schedules
   const scheduler = new Scheduler(db, {
-    tickInterval: 60_000, // Check every minute
+    pollInterval: 5_000, // 5 seconds - good balance of precision vs overhead
+    lockTimeout: 300_000, // 5 minutes - allows for long-running tasks
     onScheduleTrigger: async (schedule) => {
       try {
         await scheduleExecutor.executeSchedule(schedule)
@@ -471,6 +480,10 @@ export async function createServer(options: ServerOptions): Promise<Server> {
    * Supports two schedule types:
    * - recurring: requires cron expression
    * - once: requires runAt datetime
+   *
+   * Supports two execution modes:
+   * - agent: executes with AI agent (requires prompt)
+   * - function: executes a registered function (requires function name)
    */
   app.post('/schedules', async (c) => {
     try {
@@ -481,9 +494,12 @@ export async function createServer(options: ServerOptions): Promise<Server> {
         cron,
         runAt,
         enabled,
+        execution = 'agent',
         prompt,
         threadTitleTemplate,
         allowedTools,
+        function: functionName,
+        config,
         timezone,
         retryEnabled,
         maxRetries,
@@ -492,8 +508,28 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       } = body
 
       // Validate common required fields
-      if (!name || !prompt) {
-        return c.json({ error: 'Missing required fields: name, prompt' }, 400)
+      if (!name) {
+        return c.json({ error: 'Missing required field: name' }, 400)
+      }
+
+      // Validate execution-specific required fields
+      if (execution === 'agent' && !prompt) {
+        return c.json({ error: 'Missing required field for agent execution: prompt' }, 400)
+      }
+      if (execution === 'function') {
+        if (!functionName) {
+          return c.json({ error: 'Missing required field for function execution: function' }, 400)
+        }
+        // Validate function exists in registry
+        if (!functionRegistry.has(functionName)) {
+          return c.json(
+            {
+              error: `Unknown function: ${functionName}`,
+              availableFunctions: functionRegistry.list().map((f) => f.name),
+            },
+            400
+          )
+        }
       }
 
       // Validate type-specific required fields
@@ -511,9 +547,12 @@ export async function createServer(options: ServerOptions): Promise<Server> {
         cron: type === 'recurring' ? cron : undefined,
         runAt: type === 'once' ? new Date(runAt) : undefined,
         enabled,
+        execution,
         prompt,
         threadTitleTemplate,
         allowedTools,
+        function: functionName,
+        config,
         timezone,
         retryEnabled,
         maxRetries,
@@ -540,6 +579,21 @@ export async function createServer(options: ServerOptions): Promise<Server> {
 
     try {
       const body = await c.req.json()
+
+      // Validate function exists if execution is being changed to 'function' or function name is being updated
+      if (body.execution === 'function' || (body.function && body.execution !== 'agent')) {
+        const functionName = body.function
+        if (functionName && !functionRegistry.has(functionName)) {
+          return c.json(
+            {
+              error: `Unknown function: ${functionName}`,
+              availableFunctions: functionRegistry.list().map((f) => f.name),
+            },
+            400
+          )
+        }
+      }
+
       const { updateSchedule } = await import('./db/queries/schedules')
 
       const updated = await updateSchedule(scheduleId, body)
@@ -682,6 +736,20 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     }
   })
 
+  /**
+   * GET /api/scheduler/functions
+   * List available scheduled functions
+   */
+  app.get('/api/scheduler/functions', (c) => {
+    const functions = functionRegistry.list().map((fn) => ({
+      name: fn.name,
+      description: fn.description,
+      configSchema: fn.configSchema,
+    }))
+
+    return c.json({ functions })
+  })
+
   // ============================================================
   // Task Endpoints
   // ============================================================
@@ -798,7 +866,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   // Start scheduler for cron-based workflows
   scheduler.start()
   if (verbose) {
-    console.log(`[server] Scheduler started (tick interval: 60s)`)
+    console.log(`[server] Scheduler started (poll interval: 5s)`)
   }
 
   // Start periodic heartbeat timeout check (every 30 seconds)

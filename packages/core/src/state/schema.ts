@@ -96,7 +96,7 @@ export const workerStateSchema = z.object({
 
 /**
  * Schedule state schema
- * Represents a scheduled task (recurring or one-time)
+ * Represents a scheduled task (recurring or one-time, agent or function)
  */
 export const scheduleStateSchema = z.object({
   id: z.string(),
@@ -105,9 +105,15 @@ export const scheduleStateSchema = z.object({
   cron: z.string().nullable(), // Only for recurring schedules
   run_at: z.string().nullable(), // Only for one-time schedules
   enabled: z.boolean(),
-  prompt: z.string(),
+  execution: z.enum(['agent', 'function']).default('agent'),
+  // Agent-specific fields
+  prompt: z.string().nullable(), // Required for agent schedules, null for function schedules
   thread_title_template: z.string().nullable(),
   allowed_tools: z.string().nullable(), // JSON array string
+  // Function-specific fields
+  function: z.string().nullable(), // Required for function schedules, null for agent schedules
+  function_config: z.string().nullable(), // JSON object string
+  // Shared fields
   timezone: z.string().default('UTC'),
   next_run_at: z.string().nullable(),
   last_run_at: z.string().nullable(),
@@ -126,7 +132,9 @@ export const scheduleStateSchema = z.object({
 export const scheduleRunStateSchema = z.object({
   id: z.string(),
   schedule_id: z.string(),
-  thread_id: z.string().nullable(),
+  execution: z.enum(['agent', 'function']).default('agent'),
+  thread_id: z.string().nullable(), // Only for agent runs
+  result: z.string().nullable(), // JSON-stringified function result, null for agent runs
   started_at: z.string(),
   completed_at: z.string().nullable(),
   duration_ms: z.number().int().nullable(),

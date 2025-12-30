@@ -12,6 +12,7 @@
     "dev": "bun run src/index.ts dev"
   },
   "devDependencies": {
+    "@clack/prompts": "0.11.0",
     "@types/bun": "latest",
     "typescript": "^5"
   },

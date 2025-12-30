@@ -120,10 +120,15 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
       type TEXT DEFAULT 'recurring' NOT NULL,
       run_at TEXT,
       timezone TEXT DEFAULT 'UTC' NOT NULL,
+      execution TEXT DEFAULT 'agent' NOT NULL,
+      function TEXT,
+      function_config TEXT,
       retry_enabled INTEGER DEFAULT 0 NOT NULL,
       max_retries INTEGER DEFAULT 3 NOT NULL,
       retry_delay_ms INTEGER DEFAULT 60000 NOT NULL,
-      retry_backoff_multiplier REAL DEFAULT 2.0 NOT NULL
+      retry_backoff_multiplier REAL DEFAULT 2.0 NOT NULL,
+      locked_by TEXT,
+      locked_at TEXT
     )
   `)
 
@@ -131,6 +136,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     CREATE TABLE IF NOT EXISTS schedule_runs (
       id TEXT PRIMARY KEY,
       schedule_id TEXT NOT NULL,
+      execution TEXT DEFAULT 'agent' NOT NULL,
       thread_id TEXT,
       started_at TEXT NOT NULL,
       completed_at TEXT,
@@ -183,10 +189,21 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
   addColumnIfNotExists('schedules', 'type', "TEXT DEFAULT 'recurring' NOT NULL")
   addColumnIfNotExists('schedules', 'run_at', 'TEXT')
   addColumnIfNotExists('schedules', 'timezone', "TEXT DEFAULT 'UTC' NOT NULL")
+  addColumnIfNotExists('schedules', 'execution', "TEXT DEFAULT 'agent' NOT NULL")
+  addColumnIfNotExists('schedules', 'function', 'TEXT')
+  addColumnIfNotExists('schedules', 'function_config', 'TEXT')
   addColumnIfNotExists('schedules', 'retry_enabled', 'INTEGER DEFAULT 0 NOT NULL')
   addColumnIfNotExists('schedules', 'max_retries', 'INTEGER DEFAULT 3 NOT NULL')
   addColumnIfNotExists('schedules', 'retry_delay_ms', 'INTEGER DEFAULT 60000 NOT NULL')
   addColumnIfNotExists('schedules', 'retry_backoff_multiplier', 'REAL DEFAULT 2.0 NOT NULL')
+  addColumnIfNotExists('schedules', 'locked_by', 'TEXT')
+  addColumnIfNotExists('schedules', 'locked_at', 'TEXT')
+
+  // Create index for efficient lock queries
+  db.run(sql`
+    CREATE INDEX IF NOT EXISTS idx_schedules_lock
+    ON schedules(enabled, next_run_at, locked_by)
+  `)
 
   db.run(sql`
     CREATE TABLE IF NOT EXISTS clients (

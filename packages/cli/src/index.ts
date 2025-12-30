@@ -11,6 +11,7 @@
  */
 
 import { Command } from 'commander'
+import { authCommand } from './commands/auth'
 import { devCommand } from './commands/dev'
 import { testCommand } from './commands/test'
 
@@ -19,6 +20,7 @@ const program = new Command()
 program.name('remy').description('Remy PACS - Personal Agent Coordination System').version('0.1.0')
 
 // Register commands
+program.addCommand(authCommand)
 program.addCommand(devCommand)
 program.addCommand(testCommand)
 
