@@ -12,7 +12,7 @@
  * execution to prevent race conditions. The executor only handles run status.
  */
 
-import type { AgentSchedule, FunctionSchedule, Schedule, ScheduleRun } from '@remy/core'
+import type { Schedule, ScheduleRun } from '@remy/core'
 import type { CoreMessage, Tool } from 'ai'
 import type { createHubAgent, runAgentConversation } from '../agent/index.js'
 import type { HubDatabase } from '../db/drizzle-client.js'
@@ -68,9 +68,9 @@ export class ScheduleExecutor {
    */
   async execute(schedule: Schedule, options: ExecuteOptions = {}): Promise<ScheduleRun> {
     if (schedule.execution === 'function') {
-      return this.executeFunctionSchedule(schedule as FunctionSchedule, options)
+      return this.executeFunctionSchedule(schedule, options)
     } else {
-      return this.executeAgentSchedule(schedule as AgentSchedule, options)
+      return this.executeAgentSchedule(schedule, options)
     }
   }
 
@@ -93,7 +93,11 @@ export class ScheduleExecutor {
    * 6. Handle retries on failure
    */
   private async executeFunctionSchedule(
-    schedule: FunctionSchedule,
+    schedule: Schedule & {
+      execution: 'function'
+      function: string
+      config?: Record<string, unknown>
+    },
     options: ExecuteOptions = {}
   ): Promise<ScheduleRun> {
     const startTime = Date.now()
@@ -179,7 +183,12 @@ export class ScheduleExecutor {
    * 9. For recurring schedules: calculate nextRunAt
    */
   private async executeAgentSchedule(
-    schedule: AgentSchedule,
+    schedule: Schedule & {
+      execution: 'agent'
+      prompt: string
+      threadTitleTemplate: string | null
+      allowedTools: string[]
+    },
     options: ExecuteOptions = {}
   ): Promise<ScheduleRun> {
     const startTime = Date.now()
