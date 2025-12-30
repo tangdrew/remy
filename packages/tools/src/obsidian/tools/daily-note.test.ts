@@ -232,9 +232,9 @@ describe('injectDigest', () => {
       const filePath = join(vaultPath, '10 - Daily Notes/2024-01-15.md')
       const fileContent = await readFile(filePath, 'utf-8')
       expect(fileContent).toContain('## Agent Digest')
-      expect(fileContent).toContain('%%BEGIN DIGEST%%')
+      expect(fileContent).toContain('<!-- digest:begin -->')
       expect(fileContent).toContain('Test digest content')
-      expect(fileContent).toContain('%%END DIGEST%%')
+      expect(fileContent).toContain('<!-- digest:end -->')
     })
 
     test('creates file from template if missing', async () => {
@@ -270,7 +270,7 @@ describe('injectDigest', () => {
       const filePath = join(vaultPath, '10 - Daily Notes/2024-01-15.md')
       const fileContent = await readFile(filePath, 'utf-8')
 
-      expect(fileContent).toMatch(/%%BEGIN DIGEST%%\nContent\n%%END DIGEST%%/)
+      expect(fileContent).toMatch(/<!-- digest:begin -->\nContent\n<!-- digest:end -->/)
     })
 
     test('removes existing digest when injecting (idempotent)', async () => {
@@ -295,8 +295,8 @@ describe('injectDigest', () => {
       expect(fileContent).not.toContain('Old digest')
 
       // Verify only one digest marker pair
-      const beginCount = (fileContent.match(/%%BEGIN DIGEST%%/g) || []).length
-      const endCount = (fileContent.match(/%%END DIGEST%%/g) || []).length
+      const beginCount = (fileContent.match(/<!-- digest:begin -->/g) || []).length
+      const endCount = (fileContent.match(/<!-- digest:end -->/g) || []).length
       expect(beginCount).toBe(1)
       expect(endCount).toBe(1)
     })
@@ -321,9 +321,9 @@ describe('injectDigest', () => {
       })
 
       const fileContent = await readFile(notePath, 'utf-8')
-      expect(fileContent).toContain('%%BEGIN DIGEST%%')
+      expect(fileContent).toContain('<!-- digest:begin -->')
       expect(fileContent).toContain('New content')
-      expect(fileContent).toContain('%%END DIGEST%%')
+      expect(fileContent).toContain('<!-- digest:end -->')
       expect(fileContent).not.toContain('Existing content')
       expect(fileContent).toContain('## Other')
     })
@@ -345,7 +345,7 @@ describe('injectDigest', () => {
 
       // Check order: existing content comes before digest
       const existingIndex = lines.findIndex((l) => l.includes('Existing content'))
-      const digestIndex = lines.findIndex((l) => l.includes('%%BEGIN DIGEST%%'))
+      const digestIndex = lines.findIndex((l) => l.includes('<!-- digest:begin -->'))
 
       expect(existingIndex).toBeGreaterThan(-1)
       expect(digestIndex).toBeGreaterThan(-1)
@@ -368,7 +368,7 @@ describe('injectDigest', () => {
       const lines = fileContent.split('\n')
 
       // Check order: digest comes before existing content
-      const digestIndex = lines.findIndex((l) => l.includes('%%BEGIN DIGEST%%'))
+      const digestIndex = lines.findIndex((l) => l.includes('<!-- digest:begin -->'))
       const existingIndex = lines.findIndex((l) => l.includes('Existing content'))
 
       expect(existingIndex).toBeGreaterThan(-1)
@@ -522,7 +522,7 @@ describe('injectDigest', () => {
       expect(fileContent).toContain('created: 2024-01-15')
       expect(fileContent).toContain('# Daily Note')
       expect(fileContent).toContain('## Agent Digest')
-      expect(fileContent).toContain('%%BEGIN DIGEST%%')
+      expect(fileContent).toContain('<!-- digest:begin -->')
       expect(fileContent).toContain('📊 Vault Summary')
 
       // Day 2: Update digest (idempotent)
@@ -539,7 +539,7 @@ describe('injectDigest', () => {
       expect(fileContent).toContain('Updated summary')
 
       // Only one digest present
-      const digestCount = (fileContent.match(/%%BEGIN DIGEST%%/g) || []).length
+      const digestCount = (fileContent.match(/<!-- digest:begin -->/g) || []).length
       expect(digestCount).toBe(1)
     })
   })

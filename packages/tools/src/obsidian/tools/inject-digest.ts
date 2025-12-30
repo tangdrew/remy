@@ -19,12 +19,16 @@ export interface InjectDigestOptions {
   content: string
   /** How to handle existing section content (default: replace) */
   mode?: 'replace' | 'append' | 'prepend'
+  /** Where to place the section if creating new (default: bottom) */
+  position?: 'top' | 'bottom'
   /** Template content for new daily note (optional) */
   createTemplate?: string
 }
 
-const DIGEST_BEGIN = '%%BEGIN DIGEST%%'
-const DIGEST_END = '%%END DIGEST%%'
+// Using HTML comments which are invisible in Obsidian's reading view
+// Unlike %% comments, HTML comments work reliably across all Obsidian themes
+const DIGEST_BEGIN = '<!-- digest:begin -->'
+const DIGEST_END = '<!-- digest:end -->'
 
 /**
  * Parse date from string or Date object
@@ -84,8 +88,10 @@ function parseFrontmatter(content: string): { frontmatter: string | null; body: 
  * @returns Content with all digests removed
  */
 function stripDigests(content: string): string {
-  const digestRegex = /%%BEGIN DIGEST%%[\s\S]*?%%END DIGEST%%\n*/g
-  return content.replace(digestRegex, '')
+  // Match both old %% style and new HTML comment style markers
+  const oldStyleRegex = /%%BEGIN DIGEST%%[\s\S]*?%%END DIGEST%%\n*/g
+  const newStyleRegex = /<!-- digest:begin -->[\s\S]*?<!-- digest:end -->\n*/g
+  return content.replace(oldStyleRegex, '').replace(newStyleRegex, '')
 }
 
 /**
@@ -199,7 +205,14 @@ export async function injectDigest(
   config: ObsidianConfig,
   options: InjectDigestOptions
 ): Promise<InjectDigestResult> {
-  const { date: dateInput, section, content, mode = 'replace', createTemplate } = options
+  const {
+    date: dateInput,
+    section,
+    content,
+    mode = 'replace',
+    position = 'bottom',
+    createTemplate,
+  } = options
 
   if (!section) {
     throw new Error('section is required')
@@ -245,13 +258,37 @@ export async function injectDigest(
 
     // Inject digest into new section
     const sectionContent = injectIntoSection('', content, mode)
+    const newSection = `## ${section}\n${sectionContent}`
 
-    // Append section to body
+    // Position the section
     const trimmedBody = body.trim()
-    if (trimmedBody) {
-      updatedBody = `${trimmedBody}\n\n## ${section}\n${sectionContent}\n`
+    if (!trimmedBody) {
+      updatedBody = `${newSection}\n`
+    } else if (position === 'top') {
+      // Insert after any title (# heading) at the start
+      const lines = trimmedBody.split('\n')
+      let insertAfter = 0
+
+      // Skip past the title if present (first # heading)
+      if (lines[0]?.startsWith('# ')) {
+        insertAfter = 1
+        // Also skip any blank lines after title
+        while (insertAfter < lines.length && lines[insertAfter].trim() === '') {
+          insertAfter++
+        }
+      }
+
+      const before = lines.slice(0, insertAfter).join('\n')
+      const after = lines.slice(insertAfter).join('\n')
+
+      if (before) {
+        updatedBody = `${before}\n\n${newSection}\n\n${after}\n`
+      } else {
+        updatedBody = `${newSection}\n\n${after}\n`
+      }
     } else {
-      updatedBody = `## ${section}\n${sectionContent}\n`
+      // Bottom position (default)
+      updatedBody = `${trimmedBody}\n\n${newSection}\n`
     }
   } else {
     // Section exists - update it

@@ -270,8 +270,8 @@ ${backlinkResult.suggestions
 
       // Verify digest was injected
       expect(finalNoteContent).toContain('## Agent Digest')
-      expect(finalNoteContent).toContain('%%BEGIN DIGEST%%')
-      expect(finalNoteContent).toContain('%%END DIGEST%%')
+      expect(finalNoteContent).toContain('<!-- digest:begin -->')
+      expect(finalNoteContent).toContain('<!-- digest:end -->')
       expect(finalNoteContent).toContain('Completed Tasks')
       expect(finalNoteContent).toContain('New Tasks')
       expect(finalNoteContent).toContain('Suggested Backlinks')
@@ -292,7 +292,7 @@ ${backlinkResult.suggestions
 
       let content = await readFile(dailyNotePath, 'utf-8')
       expect(content).toContain('First digest content')
-      expect((content.match(/%%BEGIN DIGEST%%/g) || []).length).toBe(1)
+      expect((content.match(/<!-- digest:begin -->/g) || []).length).toBe(1)
 
       // Second digest injection (should replace, not duplicate)
       await plugin.execute('inject-digest', {
@@ -304,7 +304,7 @@ ${backlinkResult.suggestions
       content = await readFile(dailyNotePath, 'utf-8')
       expect(content).toContain('Updated digest content')
       expect(content).not.toContain('First digest content')
-      expect((content.match(/%%BEGIN DIGEST%%/g) || []).length).toBe(1)
+      expect((content.match(/<!-- digest:begin -->/g) || []).length).toBe(1)
 
       // Verify original content is preserved
       expect(content).toContain('## My Notes')
