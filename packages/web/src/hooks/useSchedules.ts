@@ -91,14 +91,7 @@ export function useSchedules(): UseSchedulesResult {
 		async (id: string, data: UpdateScheduleInput): Promise<Schedule | null> => {
 			const prevSchedules = schedules;
 			try {
-				// Optimistic update
-				setSchedules((current) =>
-					current.map((schedule) =>
-						schedule.id === id ? { ...schedule, ...data } : schedule,
-					),
-				);
-
-				// Perform actual update
+				// Perform actual update (no optimistic update to avoid type issues)
 				const updated = await updateSchedule(id, data);
 
 				// Update with server response

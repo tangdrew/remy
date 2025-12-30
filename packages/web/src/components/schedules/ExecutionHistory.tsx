@@ -79,7 +79,7 @@ export function ExecutionHistory({ runs }: ExecutionHistoryProps) {
 							Attempt
 						</th>
 						<th className="h-12 px-4 text-left align-middle font-medium text-muted-foreground">
-							Thread
+							Output
 						</th>
 					</tr>
 				</thead>
@@ -137,15 +137,36 @@ export function ExecutionHistory({ runs }: ExecutionHistoryProps) {
 								)}
 							</td>
 							<td className="p-4 align-middle">
-								{run.threadId ? (
-									<Link
-										to="/threads/$threadId"
-										params={{ threadId: run.threadId }}
-										className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
-									>
-										View thread
-										<ExternalLink className="h-3 w-3" />
-									</Link>
+								{run.execution === "agent" ? (
+									run.threadId ? (
+										<Link
+											to="/threads/$threadId"
+											params={{ threadId: run.threadId }}
+											className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+										>
+											View thread
+											<ExternalLink className="h-3 w-3" />
+										</Link>
+									) : (
+										<span className="text-sm text-muted-foreground">-</span>
+									)
+								) : run.result ? (
+									<Tooltip>
+										<TooltipTrigger asChild>
+											<div className="cursor-help">
+												<code className="text-xs bg-muted px-2 py-1 rounded">
+													{run.result.length > 50
+														? `${run.result.substring(0, 50)}...`
+														: run.result}
+												</code>
+											</div>
+										</TooltipTrigger>
+										<TooltipContent className="max-w-md">
+											<pre className="text-xs whitespace-pre-wrap max-h-60 overflow-auto">
+												{run.result}
+											</pre>
+										</TooltipContent>
+									</Tooltip>
 								) : (
 									<span className="text-sm text-muted-foreground">-</span>
 								)}

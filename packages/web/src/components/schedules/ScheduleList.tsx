@@ -106,14 +106,16 @@ export function ScheduleList() {
 		{
 			id: "1",
 			name: "Daily Digest",
+			execution: "agent",
 			prompt: "Summarize the news for me every morning with a focus on tech and science.",
+			threadTitleTemplate: null,
 			cron: "0 8 * * *",
 			type: "recurring",
 			enabled: true,
+			timezone: "UTC",
 			lastRunAt: new Date(Date.now() - 1000 * 60 * 60 * 2), // 2 hours ago
 			nextRunAt: new Date(Date.now() + 1000 * 60 * 60 * 22), // in 22 hours
 			createdAt: new Date(),
-			updatedAt: new Date(),
 			allowedTools: [],
 			maxRetries: 3,
 			retryEnabled: true,
@@ -123,14 +125,16 @@ export function ScheduleList() {
 		{
 			id: "2",
 			name: "Weekly Report with a very long title that might overflow on mobile screens",
+			execution: "agent",
 			prompt: "Generate a weekly report of my tasks and calendar events. Make sure to include all the details about what I did and what I need to do next week.",
+			threadTitleTemplate: null,
 			cron: "0 9 * * 1",
 			type: "recurring",
 			enabled: false,
+			timezone: "UTC",
 			lastRunAt: null,
 			nextRunAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 3), // in 3 days
 			createdAt: new Date(),
-			updatedAt: new Date(),
 			allowedTools: [],
 			maxRetries: 0,
 			retryEnabled: false,

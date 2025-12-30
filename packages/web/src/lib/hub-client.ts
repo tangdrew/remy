@@ -461,9 +461,6 @@ function parseScheduleResponse(json: unknown): Schedule {
 		id: raw.id,
 		name: raw.name,
 		enabled: raw.enabled,
-		prompt: raw.prompt,
-		threadTitleTemplate: raw.threadTitleTemplate ?? null,
-		allowedTools: raw.allowedTools ?? [],
 		timezone: raw.timezone ?? "UTC",
 		nextRunAt: raw.nextRunAt ? new Date(raw.nextRunAt) : null,
 		lastRunAt: raw.lastRunAt ? new Date(raw.lastRunAt) : null,
@@ -474,9 +471,25 @@ function parseScheduleResponse(json: unknown): Schedule {
 		retryBackoffMultiplier: raw.retryBackoffMultiplier ?? 2.0,
 	};
 
+	const execution = raw.execution ?? "agent";
+	const executionFields =
+		execution === "agent"
+			? {
+					execution: "agent" as const,
+					prompt: raw.prompt,
+					threadTitleTemplate: raw.threadTitleTemplate ?? null,
+					allowedTools: raw.allowedTools ?? [],
+				}
+			: {
+					execution: "function" as const,
+					function: raw.function,
+					...(raw.config && { config: raw.config }),
+				};
+
 	if (raw.type === "once") {
 		return {
 			...base,
+			...executionFields,
 			type: "once" as const,
 			runAt: new Date(raw.runAt),
 		};
@@ -484,6 +497,7 @@ function parseScheduleResponse(json: unknown): Schedule {
 
 	return {
 		...base,
+		...executionFields,
 		type: "recurring" as const,
 		cron: raw.cron,
 	};

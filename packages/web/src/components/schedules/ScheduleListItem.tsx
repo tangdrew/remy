@@ -93,9 +93,17 @@ export function ScheduleListItem({
 						>
 							{schedule.enabled ? "Active" : "Paused"}
 						</Badge>
+						<Badge
+							variant="default"
+							className="text-[10px] h-5 px-1.5 font-normal shrink-0"
+						>
+							{schedule.execution === "function" ? "Function" : "Agent"}
+						</Badge>
 					</div>
 					<p className="text-xs text-muted-foreground truncate font-mono opacity-80">
-						{schedule.prompt}
+						{schedule.execution === "function"
+							? schedule.function
+							: schedule.prompt}
 					</p>
 				</div>
 			</td>
