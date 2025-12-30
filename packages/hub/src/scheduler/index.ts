@@ -411,4 +411,4 @@ export {
   type ScheduledFunction,
 } from './function-registry.js'
 
-export { registerBuiltinFunctions } from './functions/index.js'
+export { registerBuiltinFunctions, setFunctionContext } from './functions/index.js'
