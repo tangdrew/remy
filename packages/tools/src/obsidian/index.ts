@@ -55,6 +55,7 @@ interface InjectDigestArgs {
   section: string
   content: string
   mode?: 'replace' | 'append' | 'prepend'
+  position?: 'top' | 'bottom'
   createTemplate?: string
 }
 
@@ -225,7 +226,7 @@ export class ObsidianPlugin implements ToolPlugin {
           },
           section: {
             type: 'string',
-            description: 'Section heading to write under (e.g., "Agent Digest")',
+            description: 'Section heading to write under (e.g., "Daily Digest")',
           },
           content: {
             type: 'string',
@@ -235,6 +236,12 @@ export class ObsidianPlugin implements ToolPlugin {
             type: 'string',
             enum: ['replace', 'append', 'prepend'],
             description: 'How to handle existing section content (default: replace)',
+          },
+          position: {
+            type: 'string',
+            enum: ['top', 'bottom'],
+            description:
+              'Where to place new section - top (after title) or bottom (default: bottom)',
           },
           createTemplate: {
             type: 'string',
@@ -413,6 +420,7 @@ export class ObsidianPlugin implements ToolPlugin {
       section: args.section,
       content: args.content,
       mode: args.mode,
+      position: args.position,
       createTemplate: args.createTemplate,
     })
   }
