@@ -98,11 +98,15 @@ describe('createWorkerTools', () => {
   it('creates tools from all workers with simple names', async () => {
     const tools = await createWorkerTools(mockStore, mockStreamManager)
 
-    expect(Object.keys(tools)).toHaveLength(3)
+    // Worker tools (3) + hub-native task tools (5: tasks_list, tasks_create, tasks_update, tasks_complete, tasks_cancel)
+    expect(Object.keys(tools).length).toBeGreaterThanOrEqual(3)
     // Tools use simple names without worker prefix
     expect(tools['read_file']).toBeDefined()
     expect(tools['write_file']).toBeDefined()
     expect(tools['shell_exec']).toBeDefined()
+    // Hub-native task tools should also be present
+    expect(tools['tasks_list']).toBeDefined()
+    expect(tools['tasks_complete']).toBeDefined()
   })
 
   it('uses simple tool names without worker prefix', async () => {

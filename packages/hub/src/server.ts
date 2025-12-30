@@ -42,6 +42,7 @@ import {
   updateThread,
   updateThreadStatus,
 } from './db/queries'
+import { parseTaskMentions, formatTaskContext } from './utils/parse-mentions'
 import { handleWorkerResult } from './mcp/executor'
 import { getClientsForThread, subscribeToThread, unsubscribeFromThread } from './registry/clients'
 import { checkWorkerTimeouts } from './registry/workers'
@@ -52,6 +53,7 @@ import {
   getDefaultSchedulesDir,
   registerBuiltinFunctions,
   setFunctionContext,
+  type PluginConfigs,
 } from './scheduler'
 import { functionRegistry } from './scheduler/function-registry.js'
 import { StreamManager } from './streams'
@@ -67,6 +69,8 @@ export interface ServerOptions {
   verbose?: boolean
   /** Model configuration for AI SDK agent */
   modelConfig?: ModelConfig
+  /** Plugin configurations for scheduled functions (obsidian, etc.) */
+  pluginConfigs?: PluginConfigs
 }
 
 export interface Server {
@@ -96,6 +100,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     hostname = 'localhost',
     verbose = false,
     modelConfig = await getDefaultModelConfig(),
+    pluginConfigs = {},
   } = options
 
   // Initialize distributed tracing with Effect
@@ -124,12 +129,30 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   }
 
   // Initialize scheduled functions registry
-  // Note: setFunctionContext needs to be called with obsidianConfig when available
-  // For now, we initialize without obsidian config - it can be set later if needed
-  setFunctionContext(db)
+  // Functions are registered conditionally based on available plugin configs
+  setFunctionContext(db, pluginConfigs)
   registerBuiltinFunctions()
   if (verbose) {
-    console.log(`[server] Registered ${functionRegistry.list().length} scheduled functions`)
+    const configuredPlugins = Object.keys(pluginConfigs).filter(
+      (k) => pluginConfigs[k as keyof PluginConfigs] !== undefined
+    )
+    console.log(
+      `[server] Registered ${functionRegistry.list().length} scheduled functions ` +
+        `(plugins: ${configuredPlugins.length > 0 ? configuredPlugins.join(', ') : 'none'})`
+    )
+  }
+
+  // Initialize task service for bidirectional Obsidian sync
+  // This enables write-back to Obsidian when tasks are completed via UI or agent
+  const { initTaskService } = await import('./services/task-service')
+  console.log(
+    `[server] Initializing task service with obsidian config:`,
+    pluginConfigs.obsidian ? 'present' : 'null'
+  )
+  initTaskService(pluginConfigs.obsidian ?? null, db)
+  if (pluginConfigs.obsidian) {
+    console.log(`[server] Task service initialized with Obsidian write-back support`)
+    console.log(`[server] Obsidian vault path: ${pluginConfigs.obsidian.vaultPath}`)
   }
 
   // Create worker tools from connected workers
@@ -830,6 +853,83 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     }
   })
 
+  /**
+   * PATCH /tasks/:id
+   * Update a task
+   */
+  app.patch('/tasks/:id', async (c) => {
+    const taskId = c.req.param('id')
+    if (!taskId) {
+      return c.text('Missing task ID', 400)
+    }
+
+    try {
+      const body = await c.req.json()
+      const {
+        title,
+        description,
+        status,
+        priority,
+        dueAt,
+        scheduledAt,
+        project,
+        tags,
+        threadId,
+        agentActionable,
+      } = body
+
+      // Use updateTaskWithWriteBack for Obsidian bidirectional sync
+      const { updateTaskWithWriteBack } = await import('./services/task-service')
+      const task = await updateTaskWithWriteBack(taskId, {
+        title,
+        description,
+        status,
+        priority,
+        dueAt: dueAt !== undefined ? (dueAt ? new Date(dueAt) : null) : undefined,
+        scheduledAt:
+          scheduledAt !== undefined ? (scheduledAt ? new Date(scheduledAt) : null) : undefined,
+        project,
+        tags,
+        threadId,
+        agentActionable,
+      })
+
+      if (!task) {
+        return c.json({ error: 'Task not found' }, 404)
+      }
+
+      return c.json({ task })
+    } catch (error) {
+      log(`Error updating task: ${error}`)
+      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+    }
+  })
+
+  /**
+   * DELETE /tasks/:id
+   * Delete a task
+   */
+  app.delete('/tasks/:id', async (c) => {
+    const taskId = c.req.param('id')
+    if (!taskId) {
+      return c.text('Missing task ID', 400)
+    }
+
+    try {
+      const { deleteTask } = await import('./db/queries/tasks')
+      const deleted = await deleteTask(taskId)
+
+      if (!deleted) {
+        return c.json({ error: 'Task not found' }, 404)
+      }
+
+      return c.json({ success: true })
+    } catch (error) {
+      log(`Error deleting task: ${error}`)
+      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+    }
+  })
+
   // ============================================================
   // Topology Endpoint
   // ============================================================
@@ -1213,8 +1313,23 @@ async function handleClientCommand(
 
           // Fetch full conversation history for multi-turn support
           const conversationHistory = listMessages(threadId)
-          const coreMessages = messagesToCoreMessages(conversationHistory)
+          let coreMessages = messagesToCoreMessages(conversationHistory)
           console.log(`[DEBUG] Loaded ${coreMessages.length} messages from conversation history`)
+
+          // Parse task mentions from content and inject task context if found
+          let taskContext = ''
+          if (content.includes('@task[')) {
+            const parsed = parseTaskMentions(content)
+            taskContext = formatTaskContext(parsed.tasks)
+
+            if (taskContext) {
+              console.log(
+                `[DEBUG] Parsed ${parsed.tasks.length} task mention(s), injecting context`
+              )
+              // Prepend task context as a system message
+              coreMessages = [{ role: 'system' as const, content: taskContext }, ...coreMessages]
+            }
+          }
 
           // Run asynchronously without blocking the command response
           // Wrap in Effect for distributed tracing
@@ -1223,6 +1338,9 @@ async function handleClientCommand(
             yield* Effect.annotateCurrentSpan('clientId', clientId)
             yield* Effect.annotateCurrentSpan('messageCount', coreMessages.length)
             yield* Effect.annotateCurrentSpan('toolCount', Object.keys(workerTools).length)
+            if (taskContext) {
+              yield* Effect.annotateCurrentSpan('taskMentionsInjected', true)
+            }
 
             const result = yield* Effect.tryPromise({
               try: () =>

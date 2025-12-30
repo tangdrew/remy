@@ -24,7 +24,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { createHash } from 'node:crypto'
-import * as picomatch from 'picomatch'
+import picomatch from 'picomatch'
 import type { HubDatabase } from '../../db/drizzle-client.js'
 import { createTask, updateTask, getTask } from '../../db/queries/tasks.js'
 import { MarkdownTaskParser } from '@remy/tools/obsidian/parser'
@@ -307,7 +307,7 @@ export class ObsidianTasksSyncEngine {
    * - status -> cancelled: Change `- [ ]` to `- [-]`
    * - Other changes: No write-back
    *
-   * @param taskId - ID of the task that changed (format: "filepath:linenum")
+   * @param taskId - Database ID of the task (task_xxx format)
    * @param newStatus - New status of the task
    * @returns true if write-back was performed, false if skipped
    */
@@ -323,16 +323,21 @@ export class ObsidianTasksSyncEngine {
       return false
     }
 
-    // Parse task ID to extract file path and line number
-    const parts = taskId.split(':')
-    const filePath = parts[0]
-    const lineNumStr = parts[1]
-    const lineNum = lineNumStr ? Number.parseInt(lineNumStr, 10) : NaN
-
-    if (!filePath || Number.isNaN(lineNum)) {
-      console.error(`[ObsidianTasksSync] Invalid task ID format: ${taskId}`)
+    // Look up the task to get file path and line number
+    const task = getTask(taskId)
+    if (!task) {
+      console.error(`[ObsidianTasksSync] Task not found: ${taskId}`)
       return false
     }
+
+    // Check if task is from Obsidian
+    if (task.source !== 'obsidian' || !task.obsidianFile || !task.obsidianLine) {
+      console.log(`[ObsidianTasksSync] Task ${taskId} is not from Obsidian, skipping write-back`)
+      return false
+    }
+
+    const filePath = task.obsidianFile
+    const lineNum = task.obsidianLine
 
     // Check if file exists
     if (!fs.existsSync(filePath)) {
@@ -404,6 +409,36 @@ export class ObsidianTasksSyncEngine {
       console.error(`[ObsidianTasksSync] Error writing back to ${filePath}:`, errorMessage)
       return false
     }
+  }
+
+  /**
+   * Trigger write-back when a task's status changes
+   *
+   * This is the main entry point for bidirectional sync. Call this method
+   * whenever a task's status is updated to determine if the Obsidian file
+   * should be updated.
+   *
+   * @param taskId - Database ID of the task
+   * @param oldStatus - Previous status of the task
+   * @param newStatus - New status of the task
+   * @returns true if write-back was performed, false otherwise
+   */
+  async triggerWriteBackOnStatusChange(
+    taskId: string,
+    oldStatus: string,
+    newStatus: string
+  ): Promise<boolean> {
+    // Only trigger write-back for completion status changes
+    if (newStatus !== 'done' && newStatus !== 'cancelled') {
+      return false
+    }
+
+    // Skip if status didn't actually change to a completion state
+    if (oldStatus === newStatus) {
+      return false
+    }
+
+    return this.writeBackCompletion(taskId, newStatus)
   }
 
   /**
@@ -507,7 +542,14 @@ export class ObsidianTasksSyncEngine {
    * Sync a parsed task to the database
    *
    * This compares the parsed task with the existing database record (if any)
-   * and creates or updates as needed.
+   * and creates or updates as needed. Handles bidirectional sync conflicts:
+   *
+   * Conflict Resolution (when status differs between DB and Obsidian):
+   * - If DB was updated AFTER last sync → DB wins → write back to Obsidian
+   * - If Obsidian was modified AFTER last sync → Obsidian wins → update DB
+   *
+   * Uses source_id (filepath:linenum) to find existing tasks from Obsidian,
+   * not the database id (which is a generated task_xxx identifier).
    *
    * @param parsedTask - Task parsed from markdown file
    * @returns 'created' | 'updated' | 'unchanged'
@@ -515,13 +557,13 @@ export class ObsidianTasksSyncEngine {
   private async syncTaskToDatabase(
     parsedTask: ParsedTask
   ): Promise<'created' | 'updated' | 'unchanged'> {
-    const taskId = parsedTask.id // Format: "filepath:linenum"
+    const sourceId = parsedTask.id // Format: "filepath:linenum" - used as source_id
 
     // Calculate checksum of the task content for change detection
     const checksum = this.calculateChecksum(parsedTask.source.rawText)
 
-    // Check if task exists in database
-    const existingTask = getTask(taskId)
+    // Check if task exists in database by source_id (not by id)
+    const existingTask = this.findTaskBySourceId(sourceId)
 
     if (!existingTask) {
       // Create new task
@@ -529,25 +571,153 @@ export class ObsidianTasksSyncEngine {
       return 'created'
     }
 
-    // Task exists - check if it needs updating
+    // Task exists - check for status conflicts requiring bidirectional sync
+    const obsidianStatus = this.mapParserStatusToDbStatus(parsedTask.status)
+    const dbStatus = existingTask.status
+
+    // Check for status conflict
+    if (this.isStatusConflict(dbStatus, obsidianStatus)) {
+      const resolution = await this.resolveStatusConflict(
+        existingTask,
+        parsedTask,
+        obsidianStatus,
+        checksum
+      )
+      return resolution
+    }
+
+    // No status conflict - check if content needs updating
     if (existingTask.obsidianChecksum === checksum) {
       // No changes detected
       return 'unchanged'
     }
 
-    // Update existing task
-    await this.updateTaskFromParsed(parsedTask, checksum)
+    // Update existing task using its actual database ID
+    await this.updateTaskFromParsed(existingTask.id, parsedTask, checksum)
     return 'updated'
   }
 
   /**
+   * Check if there's a status conflict between DB and Obsidian
+   *
+   * A conflict exists when one shows complete and the other shows incomplete
+   */
+  private isStatusConflict(dbStatus: Task['status'], obsidianStatus: Task['status']): boolean {
+    const dbComplete = dbStatus === 'done' || dbStatus === 'cancelled'
+    const obsidianComplete = obsidianStatus === 'done' || obsidianStatus === 'cancelled'
+
+    return dbComplete !== obsidianComplete
+  }
+
+  /**
+   * Resolve a status conflict between DB and Obsidian
+   *
+   * Uses timestamp-based resolution:
+   * - If DB.updatedAt > DB.obsidianSyncedAt → DB was updated after last sync → DB wins
+   * - Otherwise → Obsidian was modified after last sync → Obsidian wins
+   */
+  private async resolveStatusConflict(
+    existingTask: Task,
+    parsedTask: ParsedTask,
+    obsidianStatus: Task['status'],
+    checksum: string
+  ): Promise<'created' | 'updated' | 'unchanged'> {
+    const dbStatus = existingTask.status
+    const dbUpdatedAt = existingTask.updatedAt
+    const lastSyncedAt = existingTask.obsidianSyncedAt
+
+    // Determine which source wins
+    const dbWins = lastSyncedAt && dbUpdatedAt > lastSyncedAt
+
+    console.log(`[ObsidianTasksSync] Status conflict for "${existingTask.title}":`, {
+      dbStatus,
+      obsidianStatus,
+      dbUpdatedAt: dbUpdatedAt?.toISOString(),
+      lastSyncedAt: lastSyncedAt?.toISOString(),
+      resolution: dbWins ? 'DB wins' : 'Obsidian wins',
+    })
+
+    if (dbWins) {
+      // DB was updated after last sync - write back to Obsidian
+      if (dbStatus === 'done' || dbStatus === 'cancelled') {
+        const writeBackResult = await this.writeBackCompletion(existingTask.id, dbStatus)
+        if (writeBackResult) {
+          // Update the checksum and sync time after write-back
+          // We need to recalculate checksum since we modified the file
+          await updateTask(existingTask.id, {
+            obsidianSyncedAt: new Date(),
+          })
+          console.log(
+            `[ObsidianTasksSync] Wrote back ${dbStatus} status to Obsidian for: ${existingTask.title}`
+          )
+        }
+      }
+      return 'unchanged' // DB didn't change, we wrote to Obsidian
+    } else {
+      // Obsidian wins - update DB from Obsidian
+      await this.updateTaskFromParsed(existingTask.id, parsedTask, checksum)
+      return 'updated'
+    }
+  }
+
+  /**
+   * Find a task by its source_id (Obsidian filepath:linenum)
+   *
+   * Also checks the id field for backward compatibility with tasks
+   * created before the fix that used filepath:linenum as the id.
+   */
+  private findTaskBySourceId(sourceId: string): Task | null {
+    // Query the database for a task with matching source_id
+    const { tasks } = require('../../db/drizzle-schema')
+    const { eq, or } = require('drizzle-orm')
+
+    // Search by source_id first, then by id for backward compatibility
+    const row = this.db
+      .select()
+      .from(tasks)
+      .where(or(eq(tasks.source_id, sourceId), eq(tasks.id, sourceId)))
+      .get()
+
+    if (!row) {
+      return null
+    }
+
+    // Convert row to Task type (similar to rowToTask in queries/tasks.ts)
+    return {
+      id: row.id,
+      source: row.source as Task['source'],
+      sourceId: row.source_id,
+      title: row.title,
+      description: row.description,
+      status: row.status as Task['status'],
+      priority: row.priority ?? 0,
+      dueAt: row.due_at ? new Date(row.due_at) : null,
+      scheduledAt: row.scheduled_at ? new Date(row.scheduled_at) : null,
+      project: row.project,
+      tags: row.tags ? JSON.parse(row.tags) : [],
+      obsidianFile: row.obsidian_file,
+      obsidianLine: row.obsidian_line,
+      obsidianChecksum: row.obsidian_checksum,
+      obsidianSyncedAt: row.obsidian_synced_at ? new Date(row.obsidian_synced_at) : null,
+      threadId: row.thread_id,
+      agentActionable: row.agent_actionable === 1,
+      completedAt: row.completed_at ? new Date(row.completed_at) : null,
+      createdAt: new Date(row.created_at),
+      updatedAt: new Date(row.updated_at),
+    }
+  }
+
+  /**
    * Create a new task in the database from a parsed task
+   *
+   * Note: Does NOT pass an id, allowing createTask to generate a proper task_xxx ID.
+   * The Obsidian filepath:linenum is stored as sourceId for later lookup.
    */
   private async createTaskFromParsed(parsedTask: ParsedTask, checksum: string): Promise<void> {
     const input: CreateTaskInput = {
-      id: parsedTask.id,
+      // Don't pass id - let createTask generate a proper task_xxx ID
       source: 'obsidian',
-      sourceId: parsedTask.id,
+      sourceId: parsedTask.id, // filepath:linenum - used for lookup
       title: parsedTask.title,
       description: parsedTask.source.section ?? undefined,
       status: this.mapParserStatusToDbStatus(parsedTask.status),
@@ -570,8 +740,16 @@ export class ObsidianTasksSyncEngine {
 
   /**
    * Update an existing task in the database from a parsed task
+   *
+   * @param taskId - The actual database task ID (task_xxx format)
+   * @param parsedTask - The parsed task from Obsidian
+   * @param checksum - Content checksum for change detection
    */
-  private async updateTaskFromParsed(parsedTask: ParsedTask, checksum: string): Promise<void> {
+  private async updateTaskFromParsed(
+    taskId: string,
+    parsedTask: ParsedTask,
+    checksum: string
+  ): Promise<void> {
     const input: UpdateTaskInput = {
       title: parsedTask.title,
       description: parsedTask.source.section ?? undefined,
@@ -585,7 +763,7 @@ export class ObsidianTasksSyncEngine {
       obsidianSyncedAt: new Date(),
     }
 
-    await updateTask(parsedTask.id, input)
+    await updateTask(taskId, input)
     console.log(`[ObsidianTasksSync] Updated task: ${parsedTask.title}`)
   }
 
