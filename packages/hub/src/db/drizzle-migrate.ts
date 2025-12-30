@@ -199,6 +199,32 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
   addColumnIfNotExists('schedules', 'locked_by', 'TEXT')
   addColumnIfNotExists('schedules', 'locked_at', 'TEXT')
 
+  // Add new columns to existing schedule_runs table (for existing databases)
+  if (verbose) {
+    console.log('[migrate] Adding new schedule_runs columns if missing...')
+  }
+
+  const scheduleRunsInfo = db.all(sql.raw(`PRAGMA table_info(schedule_runs)`)) as Array<{
+    name: string
+  }>
+  const scheduleRunsColumns = new Set(scheduleRunsInfo.map((col) => col.name))
+
+  const addScheduleRunsColumn = (column: string, definition: string) => {
+    if (scheduleRunsColumns.has(column)) {
+      if (verbose) {
+        console.log(`[migrate] Column schedule_runs.${column} already exists`)
+      }
+      return
+    }
+    db.run(sql.raw(`ALTER TABLE schedule_runs ADD COLUMN ${column} ${definition}`))
+    if (verbose) {
+      console.log(`[migrate] Added column schedule_runs.${column}`)
+    }
+  }
+
+  addScheduleRunsColumn('execution', "TEXT DEFAULT 'agent' NOT NULL")
+  addScheduleRunsColumn('result', 'TEXT')
+
   // Create index for efficient lock queries
   db.run(sql`
     CREATE INDEX IF NOT EXISTS idx_schedules_lock
