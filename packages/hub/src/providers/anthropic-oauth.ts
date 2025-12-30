@@ -24,7 +24,6 @@ export type AnthropicAuth =
   | {
       mode: 'oauth'
       tokenProvider: AnthropicOAuthTokenProvider
-      betaHeader?: string // default: 'oauth-2025-04-20'
     }
 
 export interface CreateAnthropicOAuthOptions {
@@ -49,7 +48,18 @@ export function createAnthropicWithOAuth(options: CreateAnthropicOAuthOptions) {
   }
 
   // OAuth mode - custom fetch to inject Bearer token
-  const betaHeader = auth.betaHeader ?? 'oauth-2025-04-20'
+
+  // Required beta headers for OAuth
+  const requiredBetas = [
+    'oauth-2025-04-20',
+    'claude-code-20250219',
+    'interleaved-thinking-2025-05-14',
+    'fine-grained-tool-streaming-2025-05-14',
+  ]
+
+  // Extract any beta headers from custom headers for merging
+  const customBetas = customHeaders?.['anthropic-beta']
+  const customBetasList = customBetas ? customBetas.split(',').map((b) => b.trim()) : []
 
   // Custom fetch function to inject OAuth Bearer token
   const customFetch = async (
@@ -60,9 +70,17 @@ export function createAnthropicWithOAuth(options: CreateAnthropicOAuthOptions) {
 
     const headers = new Headers(init?.headers)
 
+    // Merge beta headers: required OAuth betas + custom betas + any incoming betas
+    const incomingBetas = headers.get('anthropic-beta')
+    const incomingBetasList = incomingBetas ? incomingBetas.split(',').map((b) => b.trim()) : []
+
+    const mergedBetas = [
+      ...new Set([...requiredBetas, ...customBetasList, ...incomingBetasList]),
+    ].join(',')
+
     // Set OAuth headers
     headers.set('Authorization', `Bearer ${token}`)
-    headers.set('anthropic-beta', betaHeader)
+    headers.set('anthropic-beta', mergedBetas)
 
     // Remove API key header (AI SDK sets this by default)
     headers.delete('x-api-key')

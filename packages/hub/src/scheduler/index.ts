@@ -181,121 +181,125 @@ export class Scheduler {
 
   /**
    * Process a single schedule
-   * - Triggers the callback
-   * - Calculates next run time
-   * - Updates database
+   * - Updates next_run_at FIRST (to prevent race conditions with concurrent ticks)
+   * - Then triggers the callback (fire-and-forget for long-running tasks)
+   *
+   * IMPORTANT: next_run_at must be updated BEFORE triggering the callback
+   * because the callback (agent execution) can take 60+ seconds, and we don't
+   * want the next scheduler tick to see this schedule as "due" again.
    */
   private async processSchedule(schedule: Schedule): Promise<void> {
     const now = new Date()
 
-    try {
-      // Trigger the callback if provided
-      if (this.onScheduleTrigger) {
-        await this.onScheduleTrigger(schedule)
+    // Get current schedule state for update event
+    const existing = this.db.select().from(schedules).where(eq(schedules.id, schedule.id)).get()
+    if (!existing) {
+      throw new Error(`Schedule ${schedule.id} not found`)
+    }
+
+    // Build old state for update event
+    const oldScheduleState: ScheduleState = {
+      id: existing.id,
+      name: existing.name,
+      type: existing.type as 'recurring' | 'once',
+      cron: existing.cron || null,
+      run_at: existing.run_at,
+      enabled: existing.enabled,
+      prompt: existing.prompt,
+      thread_title_template: existing.thread_title_template,
+      allowed_tools: existing.allowed_tools,
+      timezone: existing.timezone,
+      next_run_at: existing.next_run_at,
+      last_run_at: existing.last_run_at,
+      retry_enabled: existing.retry_enabled,
+      max_retries: existing.max_retries,
+      retry_delay_ms: existing.retry_delay_ms,
+      retry_backoff_multiplier: existing.retry_backoff_multiplier,
+      created_at: existing.created_at,
+    }
+
+    // STEP 1: Update next_run_at BEFORE triggering callback
+    // This prevents race conditions where the next tick sees this schedule as still "due"
+    if (schedule.type === 'recurring') {
+      // Calculate next run time for recurring schedules
+      const nextRunAt = getNextRunTime(schedule.cron, now, schedule.timezone)
+      if (!nextRunAt) {
+        throw new Error(`Cannot calculate next run time for recurring schedule ${schedule.id}`)
       }
 
-      // Get current schedule state for update event
-      const existing = this.db.select().from(schedules).where(eq(schedules.id, schedule.id)).get()
-      if (!existing) {
-        throw new Error(`Schedule ${schedule.id} not found`)
-      }
-
-      // Build old state for update event
-      const oldScheduleState: ScheduleState = {
-        id: existing.id,
-        name: existing.name,
-        type: existing.type as 'recurring' | 'once',
-        cron: existing.cron || null,
-        run_at: existing.run_at,
-        enabled: existing.enabled,
-        prompt: existing.prompt,
-        thread_title_template: existing.thread_title_template,
-        allowed_tools: existing.allowed_tools,
-        timezone: existing.timezone,
-        next_run_at: existing.next_run_at,
-        last_run_at: existing.last_run_at,
-        retry_enabled: existing.retry_enabled,
-        max_retries: existing.max_retries,
-        retry_delay_ms: existing.retry_delay_ms,
-        retry_backoff_multiplier: existing.retry_backoff_multiplier,
-        created_at: existing.created_at,
-      }
-
-      // Handle recurring vs one-time schedules differently
-      if (schedule.type === 'recurring') {
-        // Calculate next run time for recurring schedules
-        const nextRunAt = getNextRunTime(schedule.cron, now, schedule.timezone)
-        if (!nextRunAt) {
-          throw new Error(`Cannot calculate next run time for recurring schedule ${schedule.id}`)
-        }
-
-        // Update schedule with next run time
-        this.db.transaction((tx) => {
-          tx.update(schedules)
-            .set({
-              last_run_at: now.toISOString(),
-              next_run_at: nextRunAt.toISOString(),
-            })
-            .where(eq(schedules.id, schedule.id))
-            .run()
-
-          // Create State Protocol update event
-          const newScheduleState: ScheduleState = {
-            ...oldScheduleState,
+      // Update schedule with next run time BEFORE triggering
+      this.db.transaction((tx) => {
+        tx.update(schedules)
+          .set({
             last_run_at: now.toISOString(),
             next_run_at: nextRunAt.toISOString(),
-          }
-
-          const stateEvent = stateSchema.schedules.update({
-            value: newScheduleState,
-            oldValue: oldScheduleState,
           })
+          .where(eq(schedules.id, schedule.id))
+          .run()
 
-          tx.insert(outbox)
-            .values({
-              stream_name: STATE_STREAM,
-              event_json: JSON.stringify(stateEvent),
-            })
-            .run()
+        // Create State Protocol update event
+        const newScheduleState: ScheduleState = {
+          ...oldScheduleState,
+          last_run_at: now.toISOString(),
+          next_run_at: nextRunAt.toISOString(),
+        }
+
+        const stateEvent = stateSchema.schedules.update({
+          value: newScheduleState,
+          oldValue: oldScheduleState,
         })
-      } else {
-        // One-time schedule: disable after execution
-        this.db.transaction((tx) => {
-          tx.update(schedules)
-            .set({
-              last_run_at: now.toISOString(),
-              next_run_at: null, // No next run
-              enabled: false, // Disable after execution
-            })
-            .where(eq(schedules.id, schedule.id))
-            .run()
 
-          // Create State Protocol update event
-          const newScheduleState: ScheduleState = {
-            ...oldScheduleState,
+        tx.insert(outbox)
+          .values({
+            stream_name: STATE_STREAM,
+            event_json: JSON.stringify(stateEvent),
+          })
+          .run()
+      })
+    } else {
+      // One-time schedule: disable BEFORE execution to prevent re-triggering
+      this.db.transaction((tx) => {
+        tx.update(schedules)
+          .set({
             last_run_at: now.toISOString(),
-            next_run_at: null,
-            enabled: false,
-          }
-
-          const stateEvent = stateSchema.schedules.update({
-            value: newScheduleState,
-            oldValue: oldScheduleState,
+            next_run_at: null, // No next run
+            enabled: false, // Disable before execution
           })
+          .where(eq(schedules.id, schedule.id))
+          .run()
 
-          tx.insert(outbox)
-            .values({
-              stream_name: STATE_STREAM,
-              event_json: JSON.stringify(stateEvent),
-            })
-            .run()
+        // Create State Protocol update event
+        const newScheduleState: ScheduleState = {
+          ...oldScheduleState,
+          last_run_at: now.toISOString(),
+          next_run_at: null,
+          enabled: false,
+        }
+
+        const stateEvent = stateSchema.schedules.update({
+          value: newScheduleState,
+          oldValue: oldScheduleState,
         })
 
-        console.log(`One-time schedule ${schedule.id} (${schedule.name}) completed and disabled`)
-      }
-    } catch (error) {
-      console.error(`Failed to process schedule ${schedule.id} (${schedule.name}):`, error)
-      throw error
+        tx.insert(outbox)
+          .values({
+            stream_name: STATE_STREAM,
+            event_json: JSON.stringify(stateEvent),
+          })
+          .run()
+      })
+
+      console.log(`One-time schedule ${schedule.id} (${schedule.name}) disabled before execution`)
+    }
+
+    // STEP 2: Trigger the callback (fire-and-forget for long-running tasks)
+    // The callback runs asynchronously and won't block the scheduler
+    if (this.onScheduleTrigger) {
+      // Fire-and-forget: don't await the callback to avoid blocking the scheduler
+      // The executor handles its own error logging and status updates
+      this.onScheduleTrigger(schedule).catch((error) => {
+        console.error(`Failed to execute schedule ${schedule.id} (${schedule.name}):`, error)
+      })
     }
   }
 

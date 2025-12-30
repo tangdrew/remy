@@ -15,12 +15,43 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import * as picomatch from 'picomatch'
-import type { FileChangeEvent, ObsidianTasksPluginConfig, SyncOptions, SyncState } from './types.js'
+import type { ObsidianConfig, TaskSyncConfig } from '@remy/tools/obsidian/types'
 
 /**
- * Default configuration values
+ * Internal state tracked by the plugin
  */
-const DEFAULT_CONFIG: Partial<ObsidianTasksPluginConfig> = {
+export interface SyncState {
+  watching: boolean
+  lastSyncAt: Date | null
+  lastChangeAt: Date | null
+  debounceTimer: NodeJS.Timeout | null
+  pendingChanges: number
+  changedFiles: Set<string>
+}
+
+/**
+ * File change event from the watcher
+ */
+export interface FileChangeEvent {
+  type: 'create' | 'update' | 'delete' | 'rename'
+  path: string
+  previousPath?: string
+  timestamp: Date
+}
+
+/**
+ * Options for triggering a sync operation
+ */
+export interface SyncOptions {
+  force?: boolean
+  files?: string[]
+  reason?: string
+}
+
+/**
+ * Default task sync configuration values
+ */
+const DEFAULT_TASK_SYNC: Required<Omit<TaskSyncConfig, 'enabled'>> = {
   watchPatterns: ['**/*.md'],
   ignorePatterns: ['.obsidian/**', '.git/**', '.trash/**'],
   debounceMs: 2000,
@@ -31,27 +62,26 @@ const DEFAULT_CONFIG: Partial<ObsidianTasksPluginConfig> = {
 /**
  * Obsidian Tasks Plugin
  *
+ * Watches an Obsidian vault for file changes and triggers task synchronization.
+ * Uses configuration from the main Obsidian plugin config (ObsidianConfig.taskSync).
+ *
  * Lifecycle:
- * 1. Create instance with config
+ * 1. Create instance with ObsidianConfig (uses taskSync settings)
  * 2. Call start() to begin watching
  * 3. File changes trigger debounced syncs
  * 4. Call stop() to cleanup
  *
  * Example:
  * ```typescript
- * const plugin = new ObsidianTasksPlugin({
- *   vaultPath: '/path/to/vault',
- *   debounceMs: 2000,
- *   minIntervalMs: 10000
- * })
- *
+ * const plugin = new ObsidianTasksPlugin(obsidianConfig)
  * plugin.start()
  * // ... plugin watches files and triggers syncs ...
  * plugin.stop()
  * ```
  */
 export class ObsidianTasksPlugin {
-  private config: ObsidianTasksPluginConfig
+  private vaultPath: string
+  private taskSyncConfig: Required<Omit<TaskSyncConfig, 'enabled'>>
   private state: SyncState
   private watcher: fs.FSWatcher | null = null
   private watchMatcher: ((path: string) => boolean) | null = null
@@ -63,15 +93,24 @@ export class ObsidianTasksPlugin {
    */
   private onSyncTrigger?: (files: string[]) => Promise<void>
 
-  constructor(
-    config: ObsidianTasksPluginConfig,
-    onSyncTrigger?: (files: string[]) => Promise<void>
-  ) {
-    // Merge with defaults
-    this.config = {
-      ...DEFAULT_CONFIG,
-      ...config,
-    } as ObsidianTasksPluginConfig
+  /**
+   * Create a new ObsidianTasksPlugin
+   *
+   * @param obsidianConfig - Full Obsidian config (uses vaultPath and taskSync)
+   * @param onSyncTrigger - Callback when sync should be triggered
+   */
+  constructor(obsidianConfig: ObsidianConfig, onSyncTrigger?: (files: string[]) => Promise<void>) {
+    this.vaultPath = obsidianConfig.vaultPath
+
+    // Merge taskSync config with defaults
+    const taskSync = obsidianConfig.taskSync ?? { enabled: false }
+    this.taskSyncConfig = {
+      watchPatterns: taskSync.watchPatterns ?? DEFAULT_TASK_SYNC.watchPatterns,
+      ignorePatterns: taskSync.ignorePatterns ?? DEFAULT_TASK_SYNC.ignorePatterns,
+      debounceMs: taskSync.debounceMs ?? DEFAULT_TASK_SYNC.debounceMs,
+      minIntervalMs: taskSync.minIntervalMs ?? DEFAULT_TASK_SYNC.minIntervalMs,
+      writeBackEnabled: taskSync.writeBackEnabled ?? DEFAULT_TASK_SYNC.writeBackEnabled,
+    }
 
     this.onSyncTrigger = onSyncTrigger
 
@@ -98,20 +137,20 @@ export class ObsidianTasksPlugin {
     }
 
     // Validate vault path exists
-    if (!fs.existsSync(this.config.vaultPath)) {
-      throw new Error(`Vault path does not exist: ${this.config.vaultPath}`)
+    if (!fs.existsSync(this.vaultPath)) {
+      throw new Error(`Vault path does not exist: ${this.vaultPath}`)
     }
 
     // Compile glob patterns for efficient matching
-    this.watchMatcher = picomatch(this.config.watchPatterns)
-    this.ignoreMatcher = picomatch(this.config.ignorePatterns)
+    this.watchMatcher = picomatch(this.taskSyncConfig.watchPatterns)
+    this.ignoreMatcher = picomatch(this.taskSyncConfig.ignorePatterns)
 
     // Start recursive file watcher using Bun's native fs.watch
-    this.watcher = fs.watch(this.config.vaultPath, { recursive: true }, (eventType, filename) => {
+    this.watcher = fs.watch(this.vaultPath, { recursive: true }, (eventType, filename) => {
       if (!filename) return
 
-      const absolutePath = path.join(this.config.vaultPath, filename)
-      const relativePath = path.relative(this.config.vaultPath, absolutePath)
+      const absolutePath = path.join(this.vaultPath, filename)
+      const relativePath = path.relative(this.vaultPath, absolutePath)
 
       // Check if this file should be watched
       if (!this.shouldWatch(relativePath)) {
@@ -132,9 +171,13 @@ export class ObsidianTasksPlugin {
     })
 
     this.state.watching = true
-    console.log(`[ObsidianTasksPlugin] Started watching vault: ${this.config.vaultPath}`)
-    console.log(`[ObsidianTasksPlugin] Watch patterns: ${this.config.watchPatterns.join(', ')}`)
-    console.log(`[ObsidianTasksPlugin] Ignore patterns: ${this.config.ignorePatterns.join(', ')}`)
+    console.log(`[ObsidianTasksPlugin] Started watching vault: ${this.vaultPath}`)
+    console.log(
+      `[ObsidianTasksPlugin] Watch patterns: ${this.taskSyncConfig.watchPatterns.join(', ')}`
+    )
+    console.log(
+      `[ObsidianTasksPlugin] Ignore patterns: ${this.taskSyncConfig.ignorePatterns.join(', ')}`
+    )
   }
 
   /**
@@ -202,7 +245,7 @@ export class ObsidianTasksPlugin {
    * @param event - File change event
    */
   private handleFileChange(event: FileChangeEvent): void {
-    const relativePath = path.relative(this.config.vaultPath, event.path)
+    const relativePath = path.relative(this.vaultPath, event.path)
 
     console.log(`[ObsidianTasksPlugin] File ${event.type}: ${relativePath}`)
 
@@ -219,7 +262,7 @@ export class ObsidianTasksPlugin {
     // Schedule sync after debounce delay
     this.state.debounceTimer = setTimeout(() => {
       this.scheduleSync({ reason: 'file-changes' })
-    }, this.config.debounceMs)
+    }, this.taskSyncConfig.debounceMs)
   }
 
   /**
@@ -235,8 +278,8 @@ export class ObsidianTasksPlugin {
     // Check rate limiting (unless force=true)
     if (!options.force && this.state.lastSyncAt) {
       const timeSinceLastSync = now.getTime() - this.state.lastSyncAt.getTime()
-      if (timeSinceLastSync < this.config.minIntervalMs) {
-        const remainingMs = this.config.minIntervalMs - timeSinceLastSync
+      if (timeSinceLastSync < this.taskSyncConfig.minIntervalMs) {
+        const remainingMs = this.taskSyncConfig.minIntervalMs - timeSinceLastSync
         console.log(`[ObsidianTasksPlugin] Rate limited, rescheduling in ${remainingMs}ms`)
 
         // Reschedule after the minimum interval
@@ -307,17 +350,19 @@ export class ObsidianTasksPlugin {
   }
 
   /**
-   * Get configuration (for debugging/monitoring)
+   * Get task sync configuration (for debugging/monitoring)
    */
-  getConfig(): Readonly<ObsidianTasksPluginConfig> {
-    return { ...this.config }
+  getTaskSyncConfig(): Readonly<typeof this.taskSyncConfig> {
+    return { ...this.taskSyncConfig }
+  }
+
+  /**
+   * Get vault path
+   */
+  getVaultPath(): string {
+    return this.vaultPath
   }
 }
 
-// Re-export types for convenience
-export type {
-  FileChangeEvent,
-  ObsidianTasksPluginConfig,
-  SyncOptions,
-  SyncState,
-} from './types.js'
+// Re-export ObsidianConfig types for convenience
+export type { ObsidianConfig, TaskSyncConfig } from '@remy/tools/obsidian/types'

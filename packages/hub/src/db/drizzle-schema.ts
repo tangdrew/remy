@@ -137,6 +137,44 @@ export const sessionMappings = sqliteTable('session_mappings', {
   updated_at: text('updated_at').notNull(),
 })
 
+export const tasks = sqliteTable(
+  'tasks',
+  {
+    id: text('id').primaryKey(),
+    // Source tracking
+    source: text('source').notNull(),
+    source_id: text('source_id'),
+    // Core fields
+    title: text('title').notNull(),
+    description: text('description'),
+    status: text('status').default('inbox').notNull(),
+    // Prioritization (Eisenhower-compatible)
+    priority: integer('priority').default(0),
+    due_at: text('due_at'),
+    scheduled_at: text('scheduled_at'),
+    // Organization
+    project: text('project'),
+    tags: text('tags'), // JSON array
+    // Obsidian linkage
+    obsidian_file: text('obsidian_file'),
+    obsidian_line: integer('obsidian_line'),
+    obsidian_checksum: text('obsidian_checksum'),
+    obsidian_synced_at: text('obsidian_synced_at'),
+    // Agent integration
+    thread_id: text('thread_id'),
+    agent_actionable: integer('agent_actionable').default(0),
+    // Timestamps
+    completed_at: text('completed_at'),
+    created_at: text('created_at').notNull(),
+    updated_at: text('updated_at').notNull(),
+  },
+  (table) => ({
+    statusIdx: index('idx_tasks_status').on(table.status),
+    dueIdx: index('idx_tasks_due').on(table.due_at),
+    sourceIdx: index('idx_tasks_source').on(table.source, table.source_id),
+  })
+)
+
 // ============================================================================
 // OUTBOX TABLE (for reliable event publication)
 // ============================================================================
@@ -200,6 +238,9 @@ export type NewClientSubscription = typeof clientSubscriptions.$inferInsert
 
 export type SessionMapping = typeof sessionMappings.$inferSelect
 export type NewSessionMapping = typeof sessionMappings.$inferInsert
+
+export type Task = typeof tasks.$inferSelect
+export type NewTask = typeof tasks.$inferInsert
 
 export type OutboxEvent = typeof outbox.$inferSelect
 export type NewOutboxEvent = typeof outbox.$inferInsert

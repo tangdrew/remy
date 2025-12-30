@@ -33,7 +33,7 @@ const config = defineConfig({
   plugins: [
     // IMPORTANT: This must be FIRST to ensure headers are set before other plugins handle responses
     coopCoepPlugin(),
-    devtools(),
+    // devtools(),
     // nitro(),
     // this is the plugin that enables path aliases
     viteTsConfigPaths({

@@ -38,7 +38,7 @@ export function createModel(config: ModelConfig): LanguageModel {
 export function getDefaultModelConfig(apiKey?: string): ModelConfig {
   return {
     provider: 'anthropic',
-    modelId: 'claude-sonnet-4-20250514',
+    modelId: 'claude-haiku-4-5-20251001',
     auth: apiKey
       ? { mode: 'apiKey', apiKey }
       : { mode: 'apiKey', apiKey: process.env.ANTHROPIC_API_KEY ?? '' },

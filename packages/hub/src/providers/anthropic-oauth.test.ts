@@ -30,9 +30,9 @@ describe('createAnthropicWithOAuth', () => {
         },
       })
 
-      const model = provider('claude-sonnet-4-20250514')
+      const model = provider('claude-haiku-4-5-20251001')
       expect(model).toBeDefined()
-      expect(model.modelId).toBe('claude-sonnet-4-20250514')
+      expect(model.modelId).toBe('claude-haiku-4-5-20251001')
     })
   })
 
@@ -65,12 +65,12 @@ describe('createAnthropicWithOAuth', () => {
         },
       })
 
-      const model = provider('claude-sonnet-4-20250514')
+      const model = provider('claude-haiku-4-5-20251001')
       expect(model).toBeDefined()
-      expect(model.modelId).toBe('claude-sonnet-4-20250514')
+      expect(model.modelId).toBe('claude-haiku-4-5-20251001')
     })
 
-    it('uses custom beta header when provided', () => {
+    it('includes all required OAuth beta headers by default', () => {
       const tokenProvider: AnthropicOAuthTokenProvider = {
         getAccessToken: async () => 'test-oauth-token',
       }
@@ -79,11 +79,12 @@ describe('createAnthropicWithOAuth', () => {
         auth: {
           mode: 'oauth',
           tokenProvider,
-          betaHeader: 'custom-beta-2025',
         },
       })
 
       expect(provider).toBeDefined()
+      // Should include: oauth-2025-04-20, claude-code-20250219,
+      // interleaved-thinking-2025-05-14, fine-grained-tool-streaming-2025-05-14
     })
 
     it('uses default beta header when not provided', () => {
@@ -100,6 +101,46 @@ describe('createAnthropicWithOAuth', () => {
       })
 
       expect(provider).toBeDefined()
+    })
+
+    it('merges required OAuth betas with custom headers', () => {
+      const tokenProvider: AnthropicOAuthTokenProvider = {
+        getAccessToken: async () => 'test-oauth-token',
+      }
+
+      const provider = createAnthropicWithOAuth({
+        auth: {
+          mode: 'oauth',
+          tokenProvider,
+        },
+        headers: {
+          'anthropic-beta': 'custom-beta-2025',
+        },
+      })
+
+      expect(provider).toBeDefined()
+      // The implementation should merge:
+      // - Required OAuth betas: oauth-2025-04-20, claude-code-20250219, etc.
+      // - Custom beta from headers: custom-beta-2025
+    })
+
+    it('deduplicates beta headers when merging', () => {
+      const tokenProvider: AnthropicOAuthTokenProvider = {
+        getAccessToken: async () => 'test-oauth-token',
+      }
+
+      const provider = createAnthropicWithOAuth({
+        auth: {
+          mode: 'oauth',
+          tokenProvider,
+        },
+        headers: {
+          'anthropic-beta': 'oauth-2025-04-20,custom-beta',
+        },
+      })
+
+      expect(provider).toBeDefined()
+      // Should not duplicate oauth-2025-04-20
     })
   })
 

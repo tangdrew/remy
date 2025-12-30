@@ -9,14 +9,28 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TasksRouteImport } from './routes/tasks'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as WorkersIndexRouteImport } from './routes/workers/index'
 import { Route as TopologyIndexRouteImport } from './routes/topology/index'
 import { Route as ThreadsIndexRouteImport } from './routes/threads/index'
+import { Route as TasksIndexRouteImport } from './routes/tasks/index'
 import { Route as SchedulesIndexRouteImport } from './routes/schedules/index'
 import { Route as ThreadsThreadIdRouteImport } from './routes/threads/$threadId'
+import { Route as TasksUpcomingRouteImport } from './routes/tasks/upcoming'
+import { Route as TasksTodayRouteImport } from './routes/tasks/today'
+import { Route as TasksSomedayRouteImport } from './routes/tasks/someday'
+import { Route as TasksMatrixRouteImport } from './routes/tasks/matrix'
+import { Route as TasksLogbookRouteImport } from './routes/tasks/logbook'
+import { Route as TasksInboxRouteImport } from './routes/tasks/inbox'
+import { Route as TasksAnytimeRouteImport } from './routes/tasks/anytime'
 import { Route as SchedulesIdRouteImport } from './routes/schedules/$id'
 
+const TasksRoute = TasksRouteImport.update({
+  id: '/tasks',
+  path: '/tasks',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -37,6 +51,11 @@ const ThreadsIndexRoute = ThreadsIndexRouteImport.update({
   path: '/threads/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TasksIndexRoute = TasksIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => TasksRoute,
+} as any)
 const SchedulesIndexRoute = SchedulesIndexRouteImport.update({
   id: '/schedules/',
   path: '/schedules/',
@@ -47,6 +66,41 @@ const ThreadsThreadIdRoute = ThreadsThreadIdRouteImport.update({
   path: '/threads/$threadId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TasksUpcomingRoute = TasksUpcomingRouteImport.update({
+  id: '/upcoming',
+  path: '/upcoming',
+  getParentRoute: () => TasksRoute,
+} as any)
+const TasksTodayRoute = TasksTodayRouteImport.update({
+  id: '/today',
+  path: '/today',
+  getParentRoute: () => TasksRoute,
+} as any)
+const TasksSomedayRoute = TasksSomedayRouteImport.update({
+  id: '/someday',
+  path: '/someday',
+  getParentRoute: () => TasksRoute,
+} as any)
+const TasksMatrixRoute = TasksMatrixRouteImport.update({
+  id: '/matrix',
+  path: '/matrix',
+  getParentRoute: () => TasksRoute,
+} as any)
+const TasksLogbookRoute = TasksLogbookRouteImport.update({
+  id: '/logbook',
+  path: '/logbook',
+  getParentRoute: () => TasksRoute,
+} as any)
+const TasksInboxRoute = TasksInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
+  getParentRoute: () => TasksRoute,
+} as any)
+const TasksAnytimeRoute = TasksAnytimeRouteImport.update({
+  id: '/anytime',
+  path: '/anytime',
+  getParentRoute: () => TasksRoute,
+} as any)
 const SchedulesIdRoute = SchedulesIdRouteImport.update({
   id: '/schedules/$id',
   path: '/schedules/$id',
@@ -55,9 +109,18 @@ const SchedulesIdRoute = SchedulesIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/tasks': typeof TasksRouteWithChildren
   '/schedules/$id': typeof SchedulesIdRoute
+  '/tasks/anytime': typeof TasksAnytimeRoute
+  '/tasks/inbox': typeof TasksInboxRoute
+  '/tasks/logbook': typeof TasksLogbookRoute
+  '/tasks/matrix': typeof TasksMatrixRoute
+  '/tasks/someday': typeof TasksSomedayRoute
+  '/tasks/today': typeof TasksTodayRoute
+  '/tasks/upcoming': typeof TasksUpcomingRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
   '/schedules': typeof SchedulesIndexRoute
+  '/tasks/': typeof TasksIndexRoute
   '/threads': typeof ThreadsIndexRoute
   '/topology': typeof TopologyIndexRoute
   '/workers': typeof WorkersIndexRoute
@@ -65,8 +128,16 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/schedules/$id': typeof SchedulesIdRoute
+  '/tasks/anytime': typeof TasksAnytimeRoute
+  '/tasks/inbox': typeof TasksInboxRoute
+  '/tasks/logbook': typeof TasksLogbookRoute
+  '/tasks/matrix': typeof TasksMatrixRoute
+  '/tasks/someday': typeof TasksSomedayRoute
+  '/tasks/today': typeof TasksTodayRoute
+  '/tasks/upcoming': typeof TasksUpcomingRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
   '/schedules': typeof SchedulesIndexRoute
+  '/tasks': typeof TasksIndexRoute
   '/threads': typeof ThreadsIndexRoute
   '/topology': typeof TopologyIndexRoute
   '/workers': typeof WorkersIndexRoute
@@ -74,9 +145,18 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/tasks': typeof TasksRouteWithChildren
   '/schedules/$id': typeof SchedulesIdRoute
+  '/tasks/anytime': typeof TasksAnytimeRoute
+  '/tasks/inbox': typeof TasksInboxRoute
+  '/tasks/logbook': typeof TasksLogbookRoute
+  '/tasks/matrix': typeof TasksMatrixRoute
+  '/tasks/someday': typeof TasksSomedayRoute
+  '/tasks/today': typeof TasksTodayRoute
+  '/tasks/upcoming': typeof TasksUpcomingRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
   '/schedules/': typeof SchedulesIndexRoute
+  '/tasks/': typeof TasksIndexRoute
   '/threads/': typeof ThreadsIndexRoute
   '/topology/': typeof TopologyIndexRoute
   '/workers/': typeof WorkersIndexRoute
@@ -85,9 +165,18 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/tasks'
     | '/schedules/$id'
+    | '/tasks/anytime'
+    | '/tasks/inbox'
+    | '/tasks/logbook'
+    | '/tasks/matrix'
+    | '/tasks/someday'
+    | '/tasks/today'
+    | '/tasks/upcoming'
     | '/threads/$threadId'
     | '/schedules'
+    | '/tasks/'
     | '/threads'
     | '/topology'
     | '/workers'
@@ -95,17 +184,34 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/schedules/$id'
+    | '/tasks/anytime'
+    | '/tasks/inbox'
+    | '/tasks/logbook'
+    | '/tasks/matrix'
+    | '/tasks/someday'
+    | '/tasks/today'
+    | '/tasks/upcoming'
     | '/threads/$threadId'
     | '/schedules'
+    | '/tasks'
     | '/threads'
     | '/topology'
     | '/workers'
   id:
     | '__root__'
     | '/'
+    | '/tasks'
     | '/schedules/$id'
+    | '/tasks/anytime'
+    | '/tasks/inbox'
+    | '/tasks/logbook'
+    | '/tasks/matrix'
+    | '/tasks/someday'
+    | '/tasks/today'
+    | '/tasks/upcoming'
     | '/threads/$threadId'
     | '/schedules/'
+    | '/tasks/'
     | '/threads/'
     | '/topology/'
     | '/workers/'
@@ -113,6 +219,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  TasksRoute: typeof TasksRouteWithChildren
   SchedulesIdRoute: typeof SchedulesIdRoute
   ThreadsThreadIdRoute: typeof ThreadsThreadIdRoute
   SchedulesIndexRoute: typeof SchedulesIndexRoute
@@ -123,6 +230,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/tasks': {
+      id: '/tasks'
+      path: '/tasks'
+      fullPath: '/tasks'
+      preLoaderRoute: typeof TasksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -151,6 +265,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ThreadsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tasks/': {
+      id: '/tasks/'
+      path: '/'
+      fullPath: '/tasks/'
+      preLoaderRoute: typeof TasksIndexRouteImport
+      parentRoute: typeof TasksRoute
+    }
     '/schedules/': {
       id: '/schedules/'
       path: '/schedules'
@@ -165,6 +286,55 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ThreadsThreadIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tasks/upcoming': {
+      id: '/tasks/upcoming'
+      path: '/upcoming'
+      fullPath: '/tasks/upcoming'
+      preLoaderRoute: typeof TasksUpcomingRouteImport
+      parentRoute: typeof TasksRoute
+    }
+    '/tasks/today': {
+      id: '/tasks/today'
+      path: '/today'
+      fullPath: '/tasks/today'
+      preLoaderRoute: typeof TasksTodayRouteImport
+      parentRoute: typeof TasksRoute
+    }
+    '/tasks/someday': {
+      id: '/tasks/someday'
+      path: '/someday'
+      fullPath: '/tasks/someday'
+      preLoaderRoute: typeof TasksSomedayRouteImport
+      parentRoute: typeof TasksRoute
+    }
+    '/tasks/matrix': {
+      id: '/tasks/matrix'
+      path: '/matrix'
+      fullPath: '/tasks/matrix'
+      preLoaderRoute: typeof TasksMatrixRouteImport
+      parentRoute: typeof TasksRoute
+    }
+    '/tasks/logbook': {
+      id: '/tasks/logbook'
+      path: '/logbook'
+      fullPath: '/tasks/logbook'
+      preLoaderRoute: typeof TasksLogbookRouteImport
+      parentRoute: typeof TasksRoute
+    }
+    '/tasks/inbox': {
+      id: '/tasks/inbox'
+      path: '/inbox'
+      fullPath: '/tasks/inbox'
+      preLoaderRoute: typeof TasksInboxRouteImport
+      parentRoute: typeof TasksRoute
+    }
+    '/tasks/anytime': {
+      id: '/tasks/anytime'
+      path: '/anytime'
+      fullPath: '/tasks/anytime'
+      preLoaderRoute: typeof TasksAnytimeRouteImport
+      parentRoute: typeof TasksRoute
+    }
     '/schedules/$id': {
       id: '/schedules/$id'
       path: '/schedules/$id'
@@ -175,8 +345,33 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface TasksRouteChildren {
+  TasksAnytimeRoute: typeof TasksAnytimeRoute
+  TasksInboxRoute: typeof TasksInboxRoute
+  TasksLogbookRoute: typeof TasksLogbookRoute
+  TasksMatrixRoute: typeof TasksMatrixRoute
+  TasksSomedayRoute: typeof TasksSomedayRoute
+  TasksTodayRoute: typeof TasksTodayRoute
+  TasksUpcomingRoute: typeof TasksUpcomingRoute
+  TasksIndexRoute: typeof TasksIndexRoute
+}
+
+const TasksRouteChildren: TasksRouteChildren = {
+  TasksAnytimeRoute: TasksAnytimeRoute,
+  TasksInboxRoute: TasksInboxRoute,
+  TasksLogbookRoute: TasksLogbookRoute,
+  TasksMatrixRoute: TasksMatrixRoute,
+  TasksSomedayRoute: TasksSomedayRoute,
+  TasksTodayRoute: TasksTodayRoute,
+  TasksUpcomingRoute: TasksUpcomingRoute,
+  TasksIndexRoute: TasksIndexRoute,
+}
+
+const TasksRouteWithChildren = TasksRoute._addFileChildren(TasksRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  TasksRoute: TasksRouteWithChildren,
   SchedulesIdRoute: SchedulesIdRoute,
   ThreadsThreadIdRoute: ThreadsThreadIdRoute,
   SchedulesIndexRoute: SchedulesIndexRoute,

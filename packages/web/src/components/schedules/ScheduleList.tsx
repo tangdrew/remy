@@ -19,9 +19,9 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { useSchedules } from "@/hooks/useSchedules";
-import { ScheduleCard } from "./ScheduleCard";
 import { ScheduleDeleteConfirm } from "./ScheduleDeleteConfirm";
 import { ScheduleForm } from "./ScheduleForm";
+import { ScheduleListItem } from "./ScheduleListItem";
 
 export function ScheduleList() {
 	const {
@@ -101,8 +101,46 @@ export function ScheduleList() {
 		);
 	}
 
-	// Empty state
-	if (schedules.length === 0) {
+	// Mock data for UI testing if empty
+	const displaySchedules = schedules.length > 0 ? schedules : [
+		{
+			id: "1",
+			name: "Daily Digest",
+			prompt: "Summarize the news for me every morning with a focus on tech and science.",
+			cron: "0 8 * * *",
+			type: "recurring",
+			enabled: true,
+			lastRunAt: new Date(Date.now() - 1000 * 60 * 60 * 2), // 2 hours ago
+			nextRunAt: new Date(Date.now() + 1000 * 60 * 60 * 22), // in 22 hours
+			createdAt: new Date(),
+			updatedAt: new Date(),
+			allowedTools: [],
+			maxRetries: 3,
+			retryEnabled: true,
+			retryDelayMs: 1000,
+			retryBackoffMultiplier: 2,
+		} as Schedule,
+		{
+			id: "2",
+			name: "Weekly Report with a very long title that might overflow on mobile screens",
+			prompt: "Generate a weekly report of my tasks and calendar events. Make sure to include all the details about what I did and what I need to do next week.",
+			cron: "0 9 * * 1",
+			type: "recurring",
+			enabled: false,
+			lastRunAt: null,
+			nextRunAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 3), // in 3 days
+			createdAt: new Date(),
+			updatedAt: new Date(),
+			allowedTools: [],
+			maxRetries: 0,
+			retryEnabled: false,
+			retryDelayMs: 0,
+			retryBackoffMultiplier: 0,
+		} as Schedule,
+	];
+
+	// Empty state (disabled for UI testing)
+	if (false && schedules.length === 0) {
 		return (
 			<div className="flex flex-col items-center justify-center h-64 gap-4">
 				<div className="text-center">
@@ -135,8 +173,8 @@ export function ScheduleList() {
 	}
 
 	// Calculate summary stats
-	const enabledCount = schedules.filter((s) => s.enabled).length;
-	const totalCount = schedules.length;
+	const enabledCount = displaySchedules.filter((s) => s.enabled).length;
+	const totalCount = displaySchedules.length;
 
 	return (
 		<div className="space-y-4">
@@ -155,19 +193,39 @@ export function ScheduleList() {
 				</Button>
 			</div>
 
-			{/* Schedule Cards Grid */}
-			<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-				{schedules.map((schedule) => (
-					<ScheduleCard
-						key={schedule.id}
-						schedule={schedule}
-						onToggleEnabled={handleToggleEnabled}
-						onEdit={setEditingSchedule}
-						onDelete={setDeletingSchedule}
-						onRunNow={handleRunNow}
-						isRunning={runningSchedules.has(schedule.id)}
-					/>
-				))}
+			{/* Schedule List */}
+			<div className="border rounded-md overflow-hidden bg-background">
+				<table className="w-full text-sm">
+					<thead>
+						<tr className="border-b bg-muted/30 text-[10px] sm:text-xs font-medium text-muted-foreground uppercase tracking-wider text-left">
+							<th className="py-2 px-3 sm:px-4 w-10 font-medium">State</th>
+							<th className="py-2 px-3 sm:px-4 font-medium">Details</th>
+							<th className="hidden sm:table-cell py-2 px-3 sm:px-4 font-medium w-28 lg:w-32">
+								Schedule
+							</th>
+							<th className="hidden md:table-cell py-2 px-3 sm:px-4 font-medium w-24 lg:w-32">
+								Last Run
+							</th>
+							<th className="hidden lg:table-cell py-2 px-3 sm:px-4 font-medium w-24 lg:w-32">
+								Next Run
+							</th>
+							<th className="py-2 px-3 sm:px-4 w-10 font-medium text-right"></th>
+						</tr>
+					</thead>
+					<tbody className="divide-y">
+						{displaySchedules.map((schedule) => (
+							<ScheduleListItem
+								key={schedule.id}
+								schedule={schedule}
+								onToggleEnabled={handleToggleEnabled}
+								onEdit={setEditingSchedule}
+								onDelete={setDeletingSchedule}
+								onRunNow={handleRunNow}
+								isRunning={runningSchedules.has(schedule.id)}
+							/>
+						))}
+					</tbody>
+				</table>
 			</div>
 
 			{/* Create Dialog */}

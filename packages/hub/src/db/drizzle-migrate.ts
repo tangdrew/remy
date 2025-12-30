@@ -215,6 +215,51 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     )
   `)
 
+  // Create tasks table
+  if (verbose) {
+    console.log('[migrate] Creating tasks table...')
+  }
+
+  db.run(sql`
+    CREATE TABLE IF NOT EXISTS tasks (
+      id TEXT PRIMARY KEY,
+      source TEXT NOT NULL,
+      source_id TEXT,
+      title TEXT NOT NULL,
+      description TEXT,
+      status TEXT DEFAULT 'inbox' NOT NULL,
+      priority INTEGER DEFAULT 0,
+      due_at TEXT,
+      scheduled_at TEXT,
+      project TEXT,
+      tags TEXT,
+      obsidian_file TEXT,
+      obsidian_line INTEGER,
+      obsidian_checksum TEXT,
+      obsidian_synced_at TEXT,
+      thread_id TEXT,
+      agent_actionable INTEGER DEFAULT 0,
+      completed_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `)
+
+  db.run(sql`
+    CREATE INDEX IF NOT EXISTS idx_tasks_status
+    ON tasks(status)
+  `)
+
+  db.run(sql`
+    CREATE INDEX IF NOT EXISTS idx_tasks_due
+    ON tasks(due_at)
+  `)
+
+  db.run(sql`
+    CREATE INDEX IF NOT EXISTS idx_tasks_source
+    ON tasks(source, source_id)
+  `)
+
   // Create outbox table
   if (verbose) {
     console.log('[migrate] Creating outbox table...')

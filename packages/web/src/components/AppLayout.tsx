@@ -4,8 +4,12 @@
  * Used as a wrapper for all main application routes
  */
 
+import { useState } from "react";
+import { ChevronLeft, ChevronRight, Menu } from "lucide-react";
 import { cn } from "../lib/utils";
 import { Navigation } from "./Navigation";
+import { Button } from "./ui/button";
+import { useMediaQuery } from "../hooks/use-media-query";
 
 interface AppLayoutProps {
 	children: React.ReactNode;
@@ -13,23 +17,90 @@ interface AppLayoutProps {
 }
 
 export function AppLayout({ children, className }: AppLayoutProps) {
+	const [collapsed, setCollapsed] = useState(false);
+	const [mobileOpen, setMobileOpen] = useState(false);
+	const isDesktop = useMediaQuery("(min-width: 768px)");
+
 	return (
 		<div className="flex h-screen w-full bg-background text-foreground overflow-hidden">
+			{/* Mobile Sidebar Overlay */}
+			{mobileOpen && (
+				<div
+					className="fixed inset-0 z-40 bg-background/80 backdrop-blur-sm md:hidden"
+					onClick={() => setMobileOpen(false)}
+					onKeyDown={(e) => {
+						if (e.key === "Escape") setMobileOpen(false);
+					}}
+					role="button"
+					tabIndex={0}
+				/>
+			)}
+
 			{/* Sidebar - Navigation */}
-			<aside className="w-[240px] border-r border-border/40 bg-card/30 shrink-0 h-full flex flex-col">
+			<aside
+				className={cn(
+					"fixed inset-y-0 left-0 z-50 h-full border-r border-border/40 bg-card/30 transition-all duration-300 ease-in-out flex flex-col",
+					mobileOpen ? "translate-x-0" : "-translate-x-full",
+					"md:relative md:translate-x-0",
+					collapsed ? "md:w-[60px]" : "md:w-[240px]",
+					"w-[240px]",
+				)}
+			>
 				{/* Branding */}
-				<div className="h-12 flex items-center px-4 border-b border-border/40">
-					<span className="font-semibold text-sm tracking-tight flex items-center gap-2">
+				<div
+					className={cn(
+						"h-12 flex items-center border-b border-border/40",
+						collapsed ? "justify-center px-2" : "justify-between px-4",
+					)}
+				>
+					<div
+						className={cn(
+							"flex items-center gap-2 font-semibold text-sm tracking-tight",
+							collapsed && "md:hidden",
+						)}
+					>
 						<div className="w-4 h-4 rounded bg-primary/20 flex items-center justify-center">
 							<div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
 						</div>
-						Remy
-					</span>
+						<span>Remy</span>
+					</div>
+
+					{/* Icon only branding for collapsed state */}
+					<div
+						className={cn(
+							"hidden",
+							collapsed && "md:flex items-center justify-center",
+						)}
+					>
+						<div className="w-4 h-4 rounded bg-primary/20 flex items-center justify-center">
+							<div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+						</div>
+					</div>
+
+					{/* Desktop Toggle Button */}
+					<Button
+						variant="ghost"
+						size="icon"
+						className={cn(
+							"hidden md:flex h-6 w-6 text-muted-foreground hover:text-foreground",
+							!collapsed && "ml-auto",
+						)}
+						onClick={() => setCollapsed(!collapsed)}
+					>
+						{collapsed ? (
+							<ChevronRight className="w-4 h-4" />
+						) : (
+							<ChevronLeft className="w-4 h-4" />
+						)}
+					</Button>
 				</div>
 
 				{/* Navigation links */}
 				<div className="flex-1 overflow-y-auto py-2">
-					<Navigation />
+					<Navigation
+						collapsed={collapsed && isDesktop}
+						onNavigate={() => setMobileOpen(false)}
+					/>
 				</div>
 			</aside>
 
@@ -40,7 +111,25 @@ export function AppLayout({ children, className }: AppLayoutProps) {
 					className,
 				)}
 			>
-				{children}
+				{/* Mobile Header */}
+				<div className="md:hidden h-14 border-b border-border/40 flex items-center px-4 shrink-0 bg-card/30">
+					<Button
+						variant="ghost"
+						size="icon"
+						onClick={() => setMobileOpen(true)}
+						className="mr-2 -ml-2"
+					>
+						<Menu className="w-5 h-5" />
+					</Button>
+					<span className="font-semibold text-sm tracking-tight flex items-center gap-2">
+						<div className="w-4 h-4 rounded bg-primary/20 flex items-center justify-center">
+							<div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+						</div>
+						Remy
+					</span>
+				</div>
+
+				<div className="flex-1 overflow-hidden relative flex flex-col">{children}</div>
 			</main>
 		</div>
 	);

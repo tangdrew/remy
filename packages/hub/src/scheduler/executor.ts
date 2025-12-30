@@ -7,20 +7,20 @@
  * - Filtering tools based on schedule.allowedTools
  * - Running agent conversations
  * - Managing retry logic with exponential backoff
- * - Disabling one-time schedules after execution
- * - Calculating next run times for recurring schedules
+ *
+ * NOTE: The Scheduler is responsible for updating next_run_at BEFORE triggering
+ * execution to prevent race conditions. The executor only handles run status.
  */
 
 import type { Schedule, ScheduleRun } from '@remy/core'
-import type { CoreMessage, LanguageModel, Tool } from 'ai'
+import type { CoreMessage, Tool } from 'ai'
 import type { createHubAgent, runAgentConversation } from '../agent/index.js'
 import type { HubDatabase } from '../db/drizzle-client.js'
 import { createMessage, listMessages } from '../db/queries/messages.js'
 import { createScheduleRun, updateScheduleRun } from '../db/queries/schedule-runs.js'
-import { updateSchedule } from '../db/queries/schedules.js'
 import { createThread } from '../db/queries/threads.js'
 import type { StreamManager } from '../streams/index.js'
-import { expandTemplate, getNextRunTime } from './cron.js'
+import { expandTemplate } from './cron.js'
 
 export interface ScheduleExecutorOptions {
   db: HubDatabase
@@ -151,19 +151,9 @@ export class ScheduleExecutor {
           durationMs,
         })) || run
 
-      // Step 8: For one-time schedules: disable after execution
-      if (schedule.type === 'once') {
-        await updateSchedule(schedule.id, { enabled: false })
-      }
-
-      // Step 9: For recurring schedules: calculate nextRunAt
-      if (schedule.type === 'recurring') {
-        const nextRunAt = getNextRunTime(schedule.cron, new Date(), schedule.timezone)
-        await updateSchedule(schedule.id, {
-          nextRunAt,
-          lastRunAt: new Date(),
-        })
-      }
+      // NOTE: next_run_at and enabled status are now updated by the Scheduler
+      // BEFORE triggering execution to prevent race conditions. The executor
+      // only handles run status updates.
 
       return run
     } catch (error) {
@@ -188,14 +178,8 @@ export class ScheduleExecutor {
         await this.scheduleRetry(run, schedule)
       }
 
-      // For recurring schedules, still update nextRunAt so they continue running
-      if (schedule.type === 'recurring') {
-        const nextRunAt = getNextRunTime(schedule.cron, new Date(), schedule.timezone)
-        await updateSchedule(schedule.id, {
-          nextRunAt,
-          lastRunAt: new Date(),
-        })
-      }
+      // NOTE: next_run_at is now updated by the Scheduler BEFORE triggering,
+      // so we don't need to update it here even on failure.
 
       throw error
     }
