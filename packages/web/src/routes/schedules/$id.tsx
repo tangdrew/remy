@@ -179,6 +179,9 @@ function ScheduleDetailRoute() {
 								<Badge variant={schedule.enabled ? "default" : "secondary"}>
 									{schedule.enabled ? "Enabled" : "Disabled"}
 								</Badge>
+								<Badge variant="outline">
+									{schedule.execution === "function" ? "Function" : "Agent"}
+								</Badge>
 							</h1>
 							<p className="text-sm text-muted-foreground font-mono mt-1">
 								{schedule.type === "recurring" ? schedule.cron : `Runs once at ${new Date(schedule.runAt).toLocaleString()}`}
@@ -256,13 +259,34 @@ function ScheduleDetailRoute() {
 							<ScheduleStatistics runs={runs} />
 						</div>
 
-						{/* Prompt */}
+						{/* Execution Details */}
 						<div>
-							<h2 className="text-lg font-semibold mb-2">Prompt</h2>
+							<h2 className="text-lg font-semibold mb-2">
+								{schedule.execution === "agent" ? "Prompt" : "Function"}
+							</h2>
 							<div className="border rounded-md p-4 bg-muted/50">
-								<pre className="text-sm whitespace-pre-wrap font-mono">
-									{schedule.prompt}
-								</pre>
+								{schedule.execution === "agent" ? (
+									<pre className="text-sm whitespace-pre-wrap font-mono">
+										{schedule.prompt}
+									</pre>
+								) : (
+									<div className="space-y-2">
+										<div>
+											<p className="text-xs text-muted-foreground">Function</p>
+											<p className="text-sm font-mono">{schedule.function}</p>
+										</div>
+										{schedule.config && (
+											<div>
+												<p className="text-xs text-muted-foreground">
+													Configuration
+												</p>
+												<pre className="text-sm whitespace-pre-wrap font-mono bg-background p-2 rounded mt-1">
+													{JSON.stringify(schedule.config, null, 2)}
+												</pre>
+											</div>
+										)}
+									</div>
+								)}
 							</div>
 						</div>
 
@@ -309,26 +333,48 @@ function ScheduleDetailRoute() {
 							</div>
 						</div>
 
-						{/* Thread Settings */}
-						<div>
-							<h2 className="text-lg font-semibold mb-4">Thread Settings</h2>
-							<div className="space-y-3 border rounded-md p-4">
-								<div>
-									<p className="text-sm font-medium">Title Template</p>
-									<p className="text-sm text-muted-foreground">
-										{schedule.threadTitleTemplate || "None"}
-									</p>
-								</div>
-								<div>
-									<p className="text-sm font-medium">Allowed Tools</p>
-									<p className="text-sm text-muted-foreground">
-										{schedule.allowedTools.length > 0
-											? schedule.allowedTools.join(", ")
-											: "All tools"}
-									</p>
+						{/* Execution-specific Settings */}
+						{schedule.execution === "agent" ? (
+							<div>
+								<h2 className="text-lg font-semibold mb-4">Thread Settings</h2>
+								<div className="space-y-3 border rounded-md p-4">
+									<div>
+										<p className="text-sm font-medium">Title Template</p>
+										<p className="text-sm text-muted-foreground">
+											{schedule.threadTitleTemplate || "None"}
+										</p>
+									</div>
+									<div>
+										<p className="text-sm font-medium">Allowed Tools</p>
+										<p className="text-sm text-muted-foreground">
+											{schedule.allowedTools.length > 0
+												? schedule.allowedTools.join(", ")
+												: "All tools"}
+										</p>
+									</div>
 								</div>
 							</div>
-						</div>
+						) : (
+							<div>
+								<h2 className="text-lg font-semibold mb-4">Function Details</h2>
+								<div className="space-y-3 border rounded-md p-4">
+									<div>
+										<p className="text-sm font-medium">Function Name</p>
+										<p className="text-sm text-muted-foreground font-mono">
+											{schedule.function}
+										</p>
+									</div>
+									{schedule.config && (
+										<div>
+											<p className="text-sm font-medium">Configuration</p>
+											<pre className="text-sm text-muted-foreground font-mono bg-background p-2 rounded mt-1">
+												{JSON.stringify(schedule.config, null, 2)}
+											</pre>
+										</div>
+									)}
+								</div>
+							</div>
+						)}
 
 						{/* Retry Settings */}
 						<div>
