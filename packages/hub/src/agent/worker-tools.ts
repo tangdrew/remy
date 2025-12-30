@@ -107,6 +107,11 @@ export async function createWorkerTools(
 ): Promise<Record<string, Tool>> {
   const tools: Record<string, Tool> = {}
 
+  const workers = getOnlineWorkers()
+
+  // Clear the routing map and rebuild it (preserves hub-native tools)
+  toolToWorkerMap.clear()
+
   // Add hub-native tools first (these have direct database access)
   // Task tools need the hub's database, so they run here instead of on workers
   const taskTools = createTaskTools()
@@ -114,11 +119,6 @@ export async function createWorkerTools(
     tools[toolName] = taskTool
     toolToWorkerMap.set(toolName, 'hub-native')
   }
-
-  const workers = getOnlineWorkers()
-
-  // Clear the routing map and rebuild it
-  toolToWorkerMap.clear()
 
   for (const worker of workers) {
     const workerTools = worker.tools as ToolDefinition[]

@@ -13,13 +13,12 @@ import type { Tool } from 'ai'
 import { tool } from 'ai'
 import { z } from 'zod'
 
+import { createTask, getTask, listTasks, type TaskFilters } from '../db/queries/tasks.js'
 import {
-  createTask,
-  getTask,
-  listTasks,
-  updateTask,
-  type TaskFilters,
-} from '../db/queries/tasks.js'
+  updateTaskWithWriteBack,
+  completeTask as completeTaskService,
+  cancelTask as cancelTaskService,
+} from '../services/task-service.js'
 
 /**
  * Create hub-native task tools
@@ -172,7 +171,8 @@ export function createTaskTools(): Record<string, Tool> {
           tags: args.tags,
         }
 
-        const task = await updateTask(args.id, input)
+        // Use updateTaskWithWriteBack for Obsidian bidirectional sync
+        const task = await updateTaskWithWriteBack(args.id, input)
 
         if (!task) {
           return {
@@ -202,33 +202,13 @@ export function createTaskTools(): Record<string, Tool> {
         notes: z.string().optional().describe('Optional completion notes.'),
       }),
       execute: async (args) => {
-        // Get current task to append notes
-        const currentTask = getTask(args.id)
-        if (!currentTask) {
-          return {
-            success: false,
-            error: `Task not found: ${args.id}`,
-          }
-        }
-
-        const input: UpdateTaskInput = {
-          status: 'done',
-        }
-
-        // Append completion notes if provided
-        if (args.notes) {
-          const currentDesc = currentTask.description ?? ''
-          input.description = currentDesc
-            ? `${currentDesc}\n\n---\nCompletion notes: ${args.notes}`
-            : `Completion notes: ${args.notes}`
-        }
-
-        const task = await updateTask(args.id, input)
+        // Use completeTaskService for Obsidian bidirectional sync
+        const task = await completeTaskService(args.id, args.notes)
 
         if (!task) {
           return {
             success: false,
-            error: `Failed to complete task: ${args.id}`,
+            error: `Task not found: ${args.id}`,
           }
         }
 
@@ -241,6 +221,36 @@ export function createTaskTools(): Record<string, Tool> {
             completedAt: task.completedAt?.toISOString(),
           },
           message: `Completed task: ${task.title}`,
+        }
+      },
+    }),
+
+    tasks_cancel: tool({
+      description:
+        'Mark a task as cancelled. This will also update the checkbox in Obsidian if the task originated there.',
+      inputSchema: z.object({
+        id: z.string().describe('Task ID (required).'),
+        reason: z.string().optional().describe('Optional cancellation reason.'),
+      }),
+      execute: async (args) => {
+        // Use cancelTaskService for Obsidian bidirectional sync
+        const task = await cancelTaskService(args.id, args.reason)
+
+        if (!task) {
+          return {
+            success: false,
+            error: `Task not found: ${args.id}`,
+          }
+        }
+
+        return {
+          success: true,
+          task: {
+            id: task.id,
+            title: task.title,
+            status: task.status,
+          },
+          message: `Cancelled task: ${task.title}`,
         }
       },
     }),
