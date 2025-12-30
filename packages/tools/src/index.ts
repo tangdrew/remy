@@ -13,6 +13,7 @@ export { FsPlugin } from './fs/index.js'
 export { type ShellConfig, ShellPlugin } from './shell/index.js'
 export { type WebFetchConfig, WebFetchPlugin } from './webfetch/index.js'
 export { type ObsidianConfig, ObsidianPlugin } from './obsidian/index.js'
+export { TasksPlugin } from './tasks/index.js'
 
 /**
  * Configuration options for creating default plugins

@@ -23,6 +23,7 @@ import type { HubDatabase } from '../db/drizzle-client.js'
 import { executeOnWorker } from '../mcp/executor.js'
 import { getOnlineWorkers } from '../registry/workers.js'
 import type { StreamManager } from '../streams/index.js'
+import { createTaskTools } from './task-tools.js'
 
 /**
  * Tracks which worker provides each tool for routing
@@ -105,6 +106,15 @@ export async function createWorkerTools(
   _approvalManager?: ApprovalManager
 ): Promise<Record<string, Tool>> {
   const tools: Record<string, Tool> = {}
+
+  // Add hub-native tools first (these have direct database access)
+  // Task tools need the hub's database, so they run here instead of on workers
+  const taskTools = createTaskTools()
+  for (const [toolName, taskTool] of Object.entries(taskTools)) {
+    tools[toolName] = taskTool
+    toolToWorkerMap.set(toolName, 'hub-native')
+  }
+
   const workers = getOnlineWorkers()
 
   // Clear the routing map and rebuild it

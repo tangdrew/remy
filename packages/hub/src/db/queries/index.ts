@@ -48,6 +48,19 @@ export {
   updateScheduleRun,
 } from './schedule-runs'
 
+// Task queries
+export {
+  createTask,
+  deleteTask,
+  deriveQuadrant,
+  getTask,
+  getTodayView,
+  listTasks,
+  setTasksDatabase,
+  updateTask,
+  type TaskFilters,
+} from './tasks'
+
 // Thread queries
 export {
   createThread,

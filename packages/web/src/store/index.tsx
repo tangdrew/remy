@@ -7,7 +7,7 @@
  */
 
 import type { Message, Thread } from "@remy/core";
-import type { MessageState, ThreadState } from "@remy/core/state/schema";
+import type { MessageState, ThreadState, TaskState } from "@remy/core/state/schema";
 import {
 	useCallback,
 	useEffect,
@@ -338,6 +338,88 @@ export function useThreadMessages(threadId: string) {
 	}, []);
 
 	return { messages, isLoading, refetch, addMessage };
+}
+
+// ============================================================================
+// Tasks - Using StreamDB
+// ============================================================================
+
+// Cache for tasks snapshot
+let tasksSnapshot: TaskState[] = [];
+let tasksVersion = 0;
+
+function getTasksSnapshot(): TaskState[] {
+	return tasksSnapshot;
+}
+
+function updateTasksSnapshot() {
+	const db = getDB();
+	const collection = db.collections.tasks;
+	const items: TaskState[] = [];
+
+	for (const [, value] of collection.entries()) {
+		try {
+			items.push(value as unknown as TaskState);
+		} catch (err) {
+			console.error("[Store] Error converting task:", err, value);
+		}
+	}
+
+	tasksSnapshot = items;
+	tasksVersion++;
+	console.log(
+		"[Store] Updated tasks snapshot:",
+		items.length,
+		"tasks, version:",
+		tasksVersion,
+	);
+}
+
+/**
+ * Hook to get all tasks with automatic reactivity
+ */
+export function useTasks(): TaskState[] {
+	// Initialize subscriptions on first use
+	useEffect(() => {
+		initializeSubscriptions();
+		preloadDB();
+	}, []);
+
+	const [, forceUpdate] = useState(0);
+	const versionRef = useRef(tasksVersion);
+
+	// Subscribe to tasks collection changes
+	useEffect(() => {
+		const db = getDB();
+
+		// Initialize tasks subscription if not already done
+		const subscription = db.collections.tasks.subscribeChanges(
+			() => {
+				console.log("[Store] Tasks collection changed");
+				updateTasksSnapshot();
+				if (tasksVersion !== versionRef.current) {
+					versionRef.current = tasksVersion;
+					forceUpdate((v) => v + 1);
+				}
+			},
+			{ includeInitialState: true },
+		);
+
+		return () => subscription.unsubscribe();
+	}, []);
+
+	return tasksSnapshot;
+}
+
+/**
+ * Hook to get a single task by ID
+ */
+export function useTask(taskId: string): TaskState | undefined {
+	const tasks = useTasks();
+
+	return useMemo(() => {
+		return tasks.find((t) => t.id === taskId);
+	}, [tasks, taskId]);
 }
 
 // ============================================================================

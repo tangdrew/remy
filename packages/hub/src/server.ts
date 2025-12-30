@@ -683,6 +683,60 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   })
 
   // ============================================================
+  // Task Endpoints
+  // ============================================================
+
+  /**
+   * POST /tasks
+   * Create a new task
+   */
+  app.post('/tasks', async (c) => {
+    try {
+      const body = await c.req.json()
+      const {
+        title,
+        description,
+        status,
+        source,
+        sourceId,
+        priority,
+        dueAt,
+        scheduledAt,
+        project,
+        tags,
+        threadId,
+        agentActionable,
+      } = body
+
+      // Validate required fields
+      if (!title) {
+        return c.json({ error: 'Missing required field: title' }, 400)
+      }
+
+      const { createTask } = await import('./db/queries/tasks')
+      const task = await createTask({
+        title,
+        description,
+        status,
+        source,
+        sourceId,
+        priority,
+        dueAt: dueAt ? new Date(dueAt) : undefined,
+        scheduledAt: scheduledAt ? new Date(scheduledAt) : undefined,
+        project,
+        tags,
+        threadId,
+        agentActionable,
+      })
+
+      return c.json({ task }, 201)
+    } catch (error) {
+      log(`Error creating task: ${error}`)
+      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+    }
+  })
+
+  // ============================================================
   // Topology Endpoint
   // ============================================================
 

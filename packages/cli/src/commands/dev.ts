@@ -23,6 +23,7 @@ import { runMigrations } from '@remy/hub/db/drizzle-migrate'
 import { setMessagesDatabase } from '@remy/hub/db/queries/messages'
 import { setScheduleRunsDatabase } from '@remy/hub/db/queries/schedule-runs'
 import { setSchedulesDatabase } from '@remy/hub/db/queries/schedules'
+import { setTasksDatabase } from '@remy/hub/db/queries/tasks'
 import { setThreadsDatabase } from '@remy/hub/db/queries/threads'
 import { setToolCallsDatabase } from '@remy/hub/db/queries/tool-calls'
 import { setWorkersDatabase } from '@remy/hub/registry/workers'
@@ -142,9 +143,7 @@ async function startDev(options: DevOptions): Promise<void> {
 
     // 2. Initialize Drizzle database (for new query functions)
     console.log('🗄️  Initializing Drizzle database...')
-    const drizzleDbPath = dataDir
-      ? join(dataDir, 'hub-drizzle.db')
-      : join(process.cwd(), '.data', 'hub-drizzle.db')
+    const drizzleDbPath = dataDir ? join(dataDir, 'hub.db') : join(process.cwd(), '.data', 'hub.db')
     await runMigrations({ dbPath: drizzleDbPath, verbose: false })
     const drizzleDb = createDrizzleDatabase(drizzleDbPath)
     setThreadsDatabase(drizzleDb)
@@ -157,12 +156,15 @@ async function startDev(options: DevOptions): Promise<void> {
     setWorkersDatabase(drizzleDb)
     setSchedulesDatabase(drizzleDb)
     setScheduleRunsDatabase(drizzleDb)
+    setTasksDatabase(drizzleDb)
     console.log('✅ All database modules initialized')
 
     // 4. Start Outbox Publisher (publishes events from Drizzle to Durable Streams)
     console.log('📤 Starting outbox publisher...')
     const streamUrl = `http://localhost:${streamPort}/v1/stream/state:default`
-    outboxPublisher = new OutboxPublisher(drizzleDb, streamUrl, { pollIntervalMs: 100 })
+    outboxPublisher = new OutboxPublisher(drizzleDb, streamUrl, {
+      pollIntervalMs: 100,
+    })
     await outboxPublisher.start()
     console.log('✅ Outbox publisher started')
 

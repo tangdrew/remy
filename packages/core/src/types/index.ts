@@ -35,6 +35,14 @@ export type {
   UpdateScheduleInput,
   UpdateScheduleRunInput,
 } from './schedule'
+// Task types
+export type {
+  CreateTaskInput,
+  Task,
+  TaskSource,
+  TaskStatus,
+  UpdateTaskInput,
+} from './task'
 // Thread types
 export type {
   CreateThreadInput,

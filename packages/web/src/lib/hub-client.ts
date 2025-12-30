@@ -9,11 +9,14 @@
 import type {
 	ClientCommand,
 	CreateScheduleInput,
+	CreateTaskInput,
 	Message,
 	Schedule,
+	Task,
 	Thread,
 	TopologyData,
 	UpdateScheduleInput,
+	UpdateTaskInput,
 	UpdateWorkerInput,
 	Worker,
 } from "@remy/core";
@@ -677,4 +680,115 @@ export async function fetchTopology(): Promise<TopologyData> {
 		})),
 		timestamp: new Date(topology.timestamp),
 	} as TopologyData;
+}
+
+/**
+ * Create a new task
+ */
+export async function createTask(data: CreateTaskInput): Promise<Task> {
+	const response = await fetch(`${config.hubUrl}/tasks`, {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json",
+		},
+		body: JSON.stringify(data),
+	});
+
+	if (!response.ok) {
+		throw new Error(`Failed to create task: ${response.statusText}`);
+	}
+
+	const json = await response.json();
+
+	// Handle response format
+	const task = (json.task ?? json.data ?? json) as {
+		id: string;
+		source: string;
+		sourceId: string | null;
+		title: string;
+		description: string | null;
+		status: string;
+		priority: number;
+		dueAt: string | null;
+		scheduledAt: string | null;
+		project: string | null;
+		tags: string[];
+		obsidianFile: string | null;
+		obsidianLine: number | null;
+		obsidianChecksum: string | null;
+		obsidianSyncedAt: string | null;
+		threadId: string | null;
+		agentActionable: boolean;
+		completedAt: string | null;
+		createdAt: string;
+		updatedAt: string;
+	};
+
+	// Convert date strings to Date objects
+	return {
+		...task,
+		dueAt: task.dueAt ? new Date(task.dueAt) : null,
+		scheduledAt: task.scheduledAt ? new Date(task.scheduledAt) : null,
+		obsidianSyncedAt: task.obsidianSyncedAt ? new Date(task.obsidianSyncedAt) : null,
+		completedAt: task.completedAt ? new Date(task.completedAt) : null,
+		createdAt: new Date(task.createdAt),
+		updatedAt: new Date(task.updatedAt),
+	} as Task;
+}
+
+/**
+ * Update a task
+ */
+export async function updateTask(
+	id: string,
+	data: UpdateTaskInput,
+): Promise<Task> {
+	const response = await fetch(`${config.hubUrl}/tasks/${id}`, {
+		method: "PATCH",
+		headers: {
+			"Content-Type": "application/json",
+		},
+		body: JSON.stringify(data),
+	});
+
+	if (!response.ok) {
+		throw new Error(`Failed to update task: ${response.statusText}`);
+	}
+
+	const json = await response.json();
+
+	// Handle response format
+	const task = (json.task ?? json.data ?? json) as {
+		id: string;
+		source: string;
+		sourceId: string | null;
+		title: string;
+		description: string | null;
+		status: string;
+		priority: number;
+		dueAt: string | null;
+		scheduledAt: string | null;
+		project: string | null;
+		tags: string[];
+		obsidianFile: string | null;
+		obsidianLine: number | null;
+		obsidianChecksum: string | null;
+		obsidianSyncedAt: string | null;
+		threadId: string | null;
+		agentActionable: boolean;
+		completedAt: string | null;
+		createdAt: string;
+		updatedAt: string;
+	};
+
+	// Convert date strings to Date objects
+	return {
+		...task,
+		dueAt: task.dueAt ? new Date(task.dueAt) : null,
+		scheduledAt: task.scheduledAt ? new Date(task.scheduledAt) : null,
+		obsidianSyncedAt: task.obsidianSyncedAt ? new Date(task.obsidianSyncedAt) : null,
+		completedAt: task.completedAt ? new Date(task.completedAt) : null,
+		createdAt: new Date(task.createdAt),
+		updatedAt: new Date(task.updatedAt),
+	} as Task;
 }

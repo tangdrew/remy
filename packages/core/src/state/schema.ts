@@ -140,6 +140,33 @@ export const scheduleRunStateSchema = z.object({
   scheduled_time: z.string(),
 })
 
+/**
+ * Task state schema
+ * Represents a personal task
+ */
+export const taskStateSchema = z.object({
+  id: z.string(),
+  source: z.string(),
+  source_id: z.string().nullable(),
+  title: z.string(),
+  description: z.string().nullable(),
+  status: z.enum(['inbox', 'todo', 'in_progress', 'done', 'cancelled']),
+  priority: z.number().int().min(0).max(3),
+  due_at: z.string().nullable(),
+  scheduled_at: z.string().nullable(),
+  project: z.string().nullable(),
+  tags: z.string().nullable(), // JSON array string
+  obsidian_file: z.string().nullable(),
+  obsidian_line: z.number().int().nullable(),
+  obsidian_checksum: z.string().nullable(),
+  obsidian_synced_at: z.string().nullable(),
+  thread_id: z.string().nullable(),
+  agent_actionable: z.number().int(), // SQLite boolean (0 or 1)
+  completed_at: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+})
+
 // ============================================================================
 // State Schema (used by both hub and clients)
 // ============================================================================
@@ -193,6 +220,11 @@ export const stateSchema = createStateSchema({
     type: 'schedule_run',
     primaryKey: 'id',
   },
+  tasks: {
+    schema: taskStateSchema,
+    type: 'task',
+    primaryKey: 'id',
+  },
 })
 
 // ============================================================================
@@ -209,3 +241,4 @@ export type ApprovalState = z.infer<typeof approvalStateSchema>
 export type WorkerState = z.infer<typeof workerStateSchema>
 export type ScheduleState = z.infer<typeof scheduleStateSchema>
 export type ScheduleRunState = z.infer<typeof scheduleRunStateSchema>
+export type TaskState = z.infer<typeof taskStateSchema>

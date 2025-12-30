@@ -26,6 +26,54 @@ export interface ObsidianConfig {
 
   /** Cache directory for storing state between runs */
   cacheDir?: string // default: ".obsidian-agent-cache"
+
+  /** Task sync configuration (for background DB sync) */
+  taskSync?: TaskSyncConfig
+}
+
+/**
+ * Configuration for background task synchronization
+ *
+ * When enabled, the hub will watch for file changes in the vault
+ * and automatically sync tasks to the database.
+ */
+export interface TaskSyncConfig {
+  /** Enable background task sync (default: false) */
+  enabled: boolean
+
+  /**
+   * Glob patterns for files to watch for tasks
+   * Example: ["Daily/*.md", "Projects/**\/*.md"]
+   * Default: ["**\/*.md"]
+   */
+  watchPatterns?: string[]
+
+  /**
+   * Glob patterns for files/directories to ignore
+   * Example: ["Templates/**", ".obsidian/**"]
+   * Default: [".obsidian/**", ".git/**", ".trash/**"]
+   */
+  ignorePatterns?: string[]
+
+  /**
+   * Debounce delay in milliseconds
+   * Wait this long after last file change before triggering sync
+   * Default: 2000
+   */
+  debounceMs?: number
+
+  /**
+   * Minimum interval between syncs in milliseconds
+   * Default: 10000
+   */
+  minIntervalMs?: number
+
+  /**
+   * Enable writing task status updates back to vault files
+   * When a task is marked done/cancelled in the app, update the checkbox
+   * Default: true
+   */
+  writeBackEnabled?: boolean
 }
 
 // ============================================================================
