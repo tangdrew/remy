@@ -105,18 +105,18 @@ cron: "0 0 * * *"
     expect(schedule.retry.backoffMultiplier).toBe(2.0)
   })
 
-  test('throws error when cron missing for recurring schedule', async () => {
+  test('throws error when cron and run_at both missing', async () => {
     const content = `---
-name: Missing Cron
+name: Missing Timing
 ---
 
 # Prompt
 `
 
-    const filePath = join(tempDir, 'no-cron.md')
+    const filePath = join(tempDir, 'no-timing.md')
     await writeFile(filePath, content)
 
-    await expect(parseScheduleFile(filePath)).rejects.toThrow("recurring schedules require 'cron'")
+    await expect(parseScheduleFile(filePath)).rejects.toThrow("requires either 'cron' or 'run_at'")
   })
 
   test('throws error when prompt body is empty', async () => {
@@ -149,6 +149,126 @@ run_at: "2025-01-15T10:00:00Z"
     expect(schedule.type).toBe('once')
     expect(schedule.runAt).toBeInstanceOf(Date)
     expect(schedule.runAt?.toISOString()).toBe('2025-01-15T10:00:00.000Z')
+  })
+
+  test('defaults execution to agent for backward compatibility', async () => {
+    const content = `---
+cron: "0 0 * * *"
+---
+
+# Agent prompt
+`
+
+    const filePath = join(tempDir, 'agent-default.md')
+    await writeFile(filePath, content)
+
+    const schedule = await parseScheduleFile(filePath)
+
+    expect(schedule.execution).toBe('agent')
+    expect(schedule.function).toBeUndefined()
+  })
+
+  test('parses function schedule with required function field', async () => {
+    const content = `---
+name: Task Sync
+execution: function
+function: obsidian.syncTasks
+cron: "*/15 * * * *"
+---
+
+# Documentation only (not used as prompt)
+`
+
+    const filePath = join(tempDir, 'function-schedule.md')
+    await writeFile(filePath, content)
+
+    const schedule = await parseScheduleFile(filePath)
+
+    expect(schedule.execution).toBe('function')
+    expect(schedule.function).toBe('obsidian.syncTasks')
+    expect(schedule.config).toBeUndefined()
+  })
+
+  test('parses function schedule with config', async () => {
+    const content = `---
+name: Task Cleanup
+execution: function
+function: tasks.cleanup
+cron: "0 0 * * *"
+config:
+  olderThanDays: 30
+  statuses:
+    - done
+    - cancelled
+---
+
+# Documentation
+`
+
+    const filePath = join(tempDir, 'function-with-config.md')
+    await writeFile(filePath, content)
+
+    const schedule = await parseScheduleFile(filePath)
+
+    expect(schedule.execution).toBe('function')
+    expect(schedule.function).toBe('tasks.cleanup')
+    expect(schedule.config).toEqual({
+      olderThanDays: 30,
+      statuses: ['done', 'cancelled'],
+    })
+  })
+
+  test('throws error when function schedule missing function field', async () => {
+    const content = `---
+name: Bad Function Schedule
+execution: function
+cron: "0 0 * * *"
+---
+
+# Missing function field
+`
+
+    const filePath = join(tempDir, 'missing-function.md')
+    await writeFile(filePath, content)
+
+    await expect(parseScheduleFile(filePath)).rejects.toThrow(
+      "function schedules require 'function'"
+    )
+  })
+
+  test('allows function schedule without prompt body', async () => {
+    const content = `---
+execution: function
+function: obsidian.syncTasks
+cron: "0 0 * * *"
+---
+`
+
+    const filePath = join(tempDir, 'function-no-body.md')
+    await writeFile(filePath, content)
+
+    const schedule = await parseScheduleFile(filePath)
+
+    expect(schedule.execution).toBe('function')
+    expect(schedule.function).toBe('obsidian.syncTasks')
+    expect(schedule.prompt).toBe('') // Body is empty but that's OK for function schedules
+  })
+
+  test('throws error when both cron and run_at specified', async () => {
+    const content = `---
+cron: "0 0 * * *"
+run_at: "2025-01-15T10:00:00Z"
+---
+
+# Invalid - both timing methods
+`
+
+    const filePath = join(tempDir, 'both-timing.md')
+    await writeFile(filePath, content)
+
+    await expect(parseScheduleFile(filePath)).rejects.toThrow(
+      "cannot have both 'cron' and 'run_at'"
+    )
   })
 })
 

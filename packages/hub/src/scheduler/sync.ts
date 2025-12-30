@@ -130,6 +130,9 @@ export async function syncSchedulesToDatabase(
         id: scheduleId,
         name: file.name,
         type: file.type,
+        execution: file.execution,
+        function: file.function ?? null,
+        function_config: file.config ? JSON.stringify(file.config) : null,
         cron: file.cron || '',
         run_at: file.runAt?.toISOString() ?? null,
         enabled: file.enabled,
@@ -149,6 +152,9 @@ export async function syncSchedulesToDatabase(
         const hasChanges =
           existing.name !== scheduleData.name ||
           existing.type !== scheduleData.type ||
+          existing.execution !== scheduleData.execution ||
+          existing.function !== scheduleData.function ||
+          existing.function_config !== scheduleData.function_config ||
           existing.cron !== scheduleData.cron ||
           existing.run_at !== scheduleData.run_at ||
           existing.enabled !== scheduleData.enabled ||

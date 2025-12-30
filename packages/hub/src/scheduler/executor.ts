@@ -12,7 +12,7 @@
  * execution to prevent race conditions. The executor only handles run status.
  */
 
-import type { Schedule, ScheduleRun } from '@remy/core'
+import type { AgentSchedule, FunctionSchedule, Schedule, ScheduleRun } from '@remy/core'
 import type { CoreMessage, Tool } from 'ai'
 import type { createHubAgent, runAgentConversation } from '../agent/index.js'
 import type { HubDatabase } from '../db/drizzle-client.js'
@@ -21,6 +21,7 @@ import { createScheduleRun, updateScheduleRun } from '../db/queries/schedule-run
 import { createThread } from '../db/queries/threads.js'
 import type { StreamManager } from '../streams/index.js'
 import { expandTemplate } from './cron.js'
+import { functionRegistry } from './function-registry.js'
 
 export interface ScheduleExecutorOptions {
   db: HubDatabase
@@ -30,7 +31,7 @@ export interface ScheduleExecutorOptions {
   getWorkerTools: () => Record<string, Tool>
 }
 
-export interface ExecuteScheduleOptions {
+export interface ExecuteOptions {
   /** Manual trigger (default: 'cron') */
   triggeredBy?: 'cron' | 'manual' | 'retry'
   /** Attempt number for retries (default: 1) */
@@ -63,10 +64,111 @@ export class ScheduleExecutor {
   }
 
   /**
-   * Execute a schedule
+   * Execute a schedule - routes to appropriate execution method based on type
+   */
+  async execute(schedule: Schedule, options: ExecuteOptions = {}): Promise<ScheduleRun> {
+    if (schedule.execution === 'function') {
+      return this.executeFunctionSchedule(schedule as FunctionSchedule, options)
+    } else {
+      return this.executeAgentSchedule(schedule as AgentSchedule, options)
+    }
+  }
+
+  /**
+   * @deprecated Use execute() instead. Kept for backward compatibility.
+   */
+  async executeSchedule(schedule: Schedule, options: ExecuteOptions = {}): Promise<ScheduleRun> {
+    return this.execute(schedule, options)
+  }
+
+  /**
+   * Execute a function schedule
    *
    * Flow:
-   * 1. Create schedule_run record with status='running'
+   * 1. Create schedule_run record with status='running', execution='function'
+   * 2. Look up function in registry
+   * 3. Execute function with config
+   * 4. Store result as JSON in run.result
+   * 5. Mark run as 'completed' or 'failed'
+   * 6. Handle retries on failure
+   */
+  private async executeFunctionSchedule(
+    schedule: FunctionSchedule,
+    options: ExecuteOptions = {}
+  ): Promise<ScheduleRun> {
+    const startTime = Date.now()
+    const triggeredBy = options.triggeredBy ?? 'cron'
+    const attemptNumber = options.attemptNumber ?? 1
+    const scheduledTime = options.scheduledTime ?? new Date()
+
+    // Step 1: Create schedule_run record with status='running', execution='function'
+    let run = await createScheduleRun({
+      scheduleId: schedule.id,
+      scheduledTime,
+      triggeredBy,
+      attemptNumber,
+      retryOfRunId: options.retryOfRunId,
+      execution: 'function',
+    })
+
+    try {
+      // Step 2: Look up function in registry
+      const fn = functionRegistry.get(schedule.function)
+      if (!fn) {
+        throw new Error(`Function not found in registry: ${schedule.function}`)
+      }
+
+      console.log(`[scheduler] Executing function schedule ${schedule.id}: ${schedule.function}`)
+
+      // Step 3: Execute function with config
+      const result = await fn.handler(schedule.config)
+
+      // Step 4: Store result as JSON in run.result
+      const resultJson = JSON.stringify(result)
+      const durationMs = Date.now() - startTime
+
+      run =
+        (await updateScheduleRun(run.id, {
+          status: 'completed',
+          completedAt: new Date(),
+          durationMs,
+          result: resultJson,
+        })) || run
+
+      console.log(`[scheduler] Function schedule ${schedule.id} completed in ${durationMs}ms`)
+
+      return run
+    } catch (error) {
+      // Step 5: Mark run as 'failed'
+      const durationMs = Date.now() - startTime
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error'
+      const errorStack = error instanceof Error ? error.stack : undefined
+      const errorType = error instanceof Error ? error.constructor.name : 'Error'
+
+      run =
+        (await updateScheduleRun(run.id, {
+          status: 'failed',
+          completedAt: new Date(),
+          durationMs,
+          errorMessage,
+          errorStack,
+          errorType,
+        })) || run
+
+      // Step 6: Schedule retry if enabled and attempts remaining
+      if (schedule.retryEnabled && attemptNumber < schedule.maxRetries) {
+        await this.scheduleRetry(run, schedule)
+      }
+
+      throw error
+    }
+  }
+
+  /**
+   * Execute an agent schedule
+   *
+   * Flow:
+   * 1. Create schedule_run record with status='running', execution='agent'
    * 2. Create thread with sourceType='schedule', sourceId=schedule.id
    * 3. Update run with threadId
    * 4. Create user message from schedule.prompt (expand template variables)
@@ -76,22 +178,23 @@ export class ScheduleExecutor {
    * 8. For one-time schedules: disable after execution
    * 9. For recurring schedules: calculate nextRunAt
    */
-  async executeSchedule(
-    schedule: Schedule,
-    options: ExecuteScheduleOptions = {}
+  private async executeAgentSchedule(
+    schedule: AgentSchedule,
+    options: ExecuteOptions = {}
   ): Promise<ScheduleRun> {
     const startTime = Date.now()
     const triggeredBy = options.triggeredBy ?? 'cron'
     const attemptNumber = options.attemptNumber ?? 1
     const scheduledTime = options.scheduledTime ?? new Date()
 
-    // Step 1: Create schedule_run record with status='running'
+    // Step 1: Create schedule_run record with status='running', execution='agent'
     let run = await createScheduleRun({
       scheduleId: schedule.id,
       scheduledTime,
       triggeredBy,
       attemptNumber,
       retryOfRunId: options.retryOfRunId,
+      execution: 'agent',
     })
 
     try {
@@ -286,7 +389,7 @@ export class ScheduleExecutor {
     // We'll execute the retry in the background after the delay
     setTimeout(async () => {
       try {
-        await this.executeSchedule(schedule, {
+        await this.execute(schedule, {
           triggeredBy: 'retry',
           attemptNumber: nextAttempt,
           retryOfRunId: run.id,

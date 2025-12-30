@@ -17,7 +17,9 @@ import { outbox, scheduleRuns } from '../drizzle-schema'
 interface ScheduleRunRow {
   id: string
   schedule_id: string
+  execution: string
   thread_id: string | null
+  result: string | null
   started_at: string
   completed_at: string | null
   duration_ms: number | null
@@ -38,7 +40,9 @@ function rowToScheduleRun(row: ScheduleRunRow): ScheduleRun {
   return {
     id: row.id,
     scheduleId: row.schedule_id,
+    execution: row.execution as 'agent' | 'function',
     threadId: row.thread_id,
+    result: row.result,
     startedAt: new Date(row.started_at),
     completedAt: row.completed_at ? new Date(row.completed_at) : null,
     durationMs: row.duration_ms,
@@ -92,7 +96,9 @@ export async function createScheduleRun(input: CreateScheduleRunInput): Promise<
   const runData: ScheduleRunRow = {
     id,
     schedule_id: input.scheduleId,
+    execution: input.execution,
     thread_id: input.threadId ?? null,
+    result: null,
     started_at: now,
     completed_at: null,
     duration_ms: null,
@@ -115,7 +121,9 @@ export async function createScheduleRun(input: CreateScheduleRunInput): Promise<
     const stateData: ScheduleRunState = {
       id: runData.id,
       schedule_id: runData.schedule_id,
+      execution: runData.execution as 'agent' | 'function',
       thread_id: runData.thread_id,
+      result: runData.result,
       started_at: runData.started_at,
       completed_at: runData.completed_at,
       duration_ms: runData.duration_ms,
@@ -183,6 +191,7 @@ export async function updateScheduleRun(
     // Build update object
     const updates: Partial<ScheduleRunRow> = {}
     if (input.threadId !== undefined) updates.thread_id = input.threadId
+    if (input.result !== undefined) updates.result = input.result
     if (input.completedAt !== undefined)
       updates.completed_at = input.completedAt ? input.completedAt.toISOString() : null
     if (input.durationMs !== undefined) updates.duration_ms = input.durationMs
@@ -204,7 +213,9 @@ export async function updateScheduleRun(
     const stateValue: ScheduleRunState = {
       id: updated.id,
       schedule_id: updated.schedule_id,
+      execution: updated.execution as 'agent' | 'function',
       thread_id: updated.thread_id,
+      result: updated.result,
       started_at: updated.started_at,
       completed_at: updated.completed_at,
       duration_ms: updated.duration_ms,
@@ -220,7 +231,9 @@ export async function updateScheduleRun(
     const stateOldValue: ScheduleRunState = {
       id: current.id,
       schedule_id: current.schedule_id,
+      execution: current.execution as 'agent' | 'function',
       thread_id: current.thread_id,
+      result: current.result,
       started_at: current.started_at,
       completed_at: current.completed_at,
       duration_ms: current.duration_ms,

@@ -70,34 +70,49 @@ export const workers = sqliteTable('workers', {
   created_at: text('created_at').notNull(),
 })
 
-export const schedules = sqliteTable('schedules', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  cron: text('cron').notNull(),
-  enabled: integer('enabled', { mode: 'boolean' }).default(true).notNull(),
-  prompt: text('prompt').notNull(),
-  thread_title_template: text('thread_title_template'),
-  allowed_tools: text('allowed_tools'), // JSON array
-  next_run_at: text('next_run_at'),
-  last_run_at: text('last_run_at'),
-  created_at: text('created_at').notNull(),
-  // Schedule type columns
-  type: text('type').default('recurring').notNull(),
-  run_at: text('run_at'), // For one-time schedules
-  timezone: text('timezone').default('UTC').notNull(),
-  // Retry configuration
-  retry_enabled: integer('retry_enabled', { mode: 'boolean' }).default(false).notNull(),
-  max_retries: integer('max_retries').default(3).notNull(),
-  retry_delay_ms: integer('retry_delay_ms').default(60000).notNull(),
-  retry_backoff_multiplier: real('retry_backoff_multiplier').default(2.0).notNull(),
-})
+export const schedules = sqliteTable(
+  'schedules',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    cron: text('cron').notNull(),
+    enabled: integer('enabled', { mode: 'boolean' }).default(true).notNull(),
+    prompt: text('prompt').notNull(),
+    thread_title_template: text('thread_title_template'),
+    allowed_tools: text('allowed_tools'), // JSON array
+    next_run_at: text('next_run_at'),
+    last_run_at: text('last_run_at'),
+    created_at: text('created_at').notNull(),
+    // Schedule type columns
+    type: text('type').default('recurring').notNull(),
+    run_at: text('run_at'), // For one-time schedules
+    timezone: text('timezone').default('UTC').notNull(),
+    // Execution type columns
+    execution: text('execution').default('agent').notNull(), // 'agent' | 'function'
+    function: text('function'), // Registry key, e.g., 'obsidian.syncTasks'
+    function_config: text('function_config'), // JSON object
+    // Retry configuration
+    retry_enabled: integer('retry_enabled', { mode: 'boolean' }).default(false).notNull(),
+    max_retries: integer('max_retries').default(3).notNull(),
+    retry_delay_ms: integer('retry_delay_ms').default(60000).notNull(),
+    retry_backoff_multiplier: real('retry_backoff_multiplier').default(2.0).notNull(),
+    // Locking for distributed coordination
+    locked_by: text('locked_by'), // Instance ID that claimed this schedule
+    locked_at: text('locked_at'), // ISO timestamp when lock was acquired
+  },
+  (table) => ({
+    lockIdx: index('idx_schedules_lock').on(table.enabled, table.next_run_at, table.locked_by),
+  })
+)
 
 export const scheduleRuns = sqliteTable(
   'schedule_runs',
   {
     id: text('id').primaryKey(),
     schedule_id: text('schedule_id').notNull(),
-    thread_id: text('thread_id'),
+    execution: text('execution').default('agent').notNull(), // 'agent' | 'function'
+    thread_id: text('thread_id'), // Only for agent runs
+    result: text('result'), // JSON-stringified function result, null for agent runs
     started_at: text('started_at').notNull(),
     completed_at: text('completed_at'),
     duration_ms: integer('duration_ms'),

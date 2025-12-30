@@ -5,12 +5,15 @@ import { stepCountIs, streamText } from 'ai'
 import { createMessage } from '../db/queries/messages.js'
 import { createToolCall, completeToolCall, failToolCall } from '../db/queries/tool-calls.js'
 import type { StreamManager } from '../streams/index.js'
+import { calculateCost, formatCost, type AuthMode } from './cost.js'
 
 export interface HubAgentConfig {
   model: LanguageModel
   streamManager: StreamManager
   maxSteps?: number
   systemPrompt?: string
+  modelId?: string
+  authMode?: AuthMode
 }
 
 export interface ConversationContext {
@@ -181,6 +184,23 @@ export async function runAgentConversation(
       usage: await result.usage,
     }
 
+    // Calculate and emit cost information
+    // For OAuth users (Max subscription), cost will be zero
+    if (agentConfig.modelId && agentConfig.authMode) {
+      const cost = calculateCost(finalResult.usage, agentConfig.modelId, agentConfig.authMode)
+
+      streamManager.publish('client', clientId, {
+        type: 'usage.cost',
+        threadId,
+        usage: finalResult.usage,
+        cost: {
+          total: cost.totalCost,
+          formatted: formatCost(cost),
+          isOAuth: cost.isOAuth,
+        },
+      })
+    }
+
     // Save assistant message to database
     const assistantMessage = await createMessage({
       threadId,
@@ -226,3 +246,6 @@ export async function runAgentConversation(
     throw error
   }
 }
+
+// Export cost utilities for external use
+export { calculateCost, formatCost, getModelCost, type AuthMode, type ModelCost } from './cost.js'

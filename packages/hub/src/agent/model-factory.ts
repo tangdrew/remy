@@ -1,14 +1,18 @@
 import { createAnthropic } from '@ai-sdk/anthropic'
+import type { LanguageModel } from 'ai'
 import type { AnthropicAuth } from '../providers/anthropic-oauth'
 import { createAnthropicWithOAuth } from '../providers/anthropic-oauth'
+import { createTokenProvider } from '../providers/token-store'
+import { FileTokenStore } from '../auth/storage'
+import { OAUTH_CONFIG } from '../auth/oauth'
+import type { AuthMode } from './cost.js'
 
 export interface ModelConfig {
   provider: 'anthropic'
   modelId: string
   auth: AnthropicAuth
+  authMode: AuthMode
 }
-
-import type { LanguageModel } from 'ai'
 
 /**
  * Creates a language model based on configuration
@@ -34,13 +38,42 @@ export function createModel(config: ModelConfig): LanguageModel {
 
 /**
  * Default model configuration
+ *
+ * Detection order:
+ * 1. OAuth tokens in auth.json
+ * 2. ANTHROPIC_API_KEY environment variable
+ * 3. API key passed as parameter
  */
-export function getDefaultModelConfig(apiKey?: string): ModelConfig {
+export async function getDefaultModelConfig(apiKey?: string): Promise<ModelConfig> {
+  // Check for OAuth tokens first
+  const tokenStore = new FileTokenStore()
+  const tokens = await tokenStore.getTokens()
+
+  if (tokens) {
+    // OAuth tokens available - use OAuth mode (zero cost for Max subscription)
+    const tokenProvider = createTokenProvider(tokenStore, OAUTH_CONFIG.CLIENT_ID)
+    return {
+      provider: 'anthropic',
+      modelId: 'claude-haiku-4-5-20251001',
+      auth: {
+        mode: 'oauth',
+        tokenProvider,
+      },
+      authMode: 'oauth',
+    }
+  }
+
+  // Fall back to API key mode (standard pricing)
+  // Priority: passed parameter > env var > empty string
+  const resolvedApiKey = apiKey ?? process.env.ANTHROPIC_API_KEY ?? ''
+
   return {
     provider: 'anthropic',
     modelId: 'claude-haiku-4-5-20251001',
-    auth: apiKey
-      ? { mode: 'apiKey', apiKey }
-      : { mode: 'apiKey', apiKey: process.env.ANTHROPIC_API_KEY ?? '' },
+    auth: {
+      mode: 'apiKey',
+      apiKey: resolvedApiKey,
+    },
+    authMode: 'apiKey',
   }
 }

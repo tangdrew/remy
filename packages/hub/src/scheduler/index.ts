@@ -7,7 +7,8 @@
 
 import { stateSchema, type ScheduleState } from '@remy/core/state/schema'
 import type { Schedule } from '@remy/core/types'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNotNull, isNull, lt, lte } from 'drizzle-orm'
+import { nanoid } from 'nanoid'
 import type { HubDatabase } from '../db/drizzle-client.js'
 import { outbox, schedules } from '../db/drizzle-schema.js'
 import { expandTemplate, getNextRunTime } from './cron.js'
@@ -17,10 +18,14 @@ const STATE_STREAM = 'state:default'
 
 export interface SchedulerOptions {
   /**
-   * How often to check for due schedules (in milliseconds)
-   * Default: 60000 (1 minute)
+   * Poll interval in milliseconds (default: 5000 = 5 seconds)
    */
-  tickInterval?: number
+  pollInterval?: number
+
+  /**
+   * Lock timeout in milliseconds (default: 300000 = 5 minutes)
+   */
+  lockTimeout?: number
 
   /**
    * Callback when a schedule is triggered
@@ -89,17 +94,22 @@ function mapScheduleRow(row: {
  * - Periodically check for schedules that are due to run
  * - Trigger callbacks when schedules are due
  * - Update next_run_at timestamps after execution
+ * - Use atomic locking to prevent duplicate executions
  */
 export class Scheduler {
   private db: HubDatabase
+  public readonly instanceId: string
   private running = false
-  private tickInterval: number
+  private pollInterval: number
+  private lockTimeout: number
   private intervalId: NodeJS.Timeout | null = null
   private onScheduleTrigger?: (schedule: Schedule) => Promise<void>
 
   constructor(db: HubDatabase, options: SchedulerOptions = {}) {
     this.db = db
-    this.tickInterval = options.tickInterval || 60000 // 1 minute default
+    this.instanceId = `hub_${nanoid(8)}` // Unique per process
+    this.pollInterval = options.pollInterval ?? 5000 // 5 seconds default
+    this.lockTimeout = options.lockTimeout ?? 300000 // 5 minutes default
     this.onScheduleTrigger = options.onScheduleTrigger
   }
 
@@ -114,6 +124,10 @@ export class Scheduler {
 
     this.running = true
 
+    console.log(
+      `[scheduler] Starting with instanceId=${this.instanceId}, pollInterval=${this.pollInterval}ms`
+    )
+
     // Run first tick immediately
     this.tick().catch((error) => {
       console.error('Scheduler tick error:', error)
@@ -124,7 +138,7 @@ export class Scheduler {
       this.tick().catch((error) => {
         console.error('Scheduler tick error:', error)
       })
-    }, this.tickInterval)
+    }, this.pollInterval)
   }
 
   /**
@@ -142,164 +156,202 @@ export class Scheduler {
       clearInterval(this.intervalId)
       this.intervalId = null
     }
+
+    // Release any locks held by this instance
+    this.releaseAllLocks()
+    console.log(`[scheduler] Stopped`)
   }
 
   /**
    * Perform one scheduler tick
-   * - Finds all enabled schedules that are due to run
-   * - Triggers callback for each
-   * - Updates next_run_at for each
+   * - Cleans up stale locks
+   * - Claims and executes due schedules atomically
    */
-  async tick(): Promise<void> {
+  private async tick(): Promise<void> {
     if (!this.running) {
       return
     }
 
-    const now = new Date()
-    const nowIso = now.toISOString()
+    try {
+      // Step 1: Clean up stale locks from crashed processes
+      await this.cleanupStaleLocks()
 
-    // Find all enabled schedules
-    const allSchedules = this.db.select().from(schedules).where(eq(schedules.enabled, true)).all()
-
-    // Filter to those that are due (next_run_at is null or in the past)
-    const dueSchedules = allSchedules.filter((row) => {
-      if (!row.next_run_at) return true
-      return row.next_run_at <= nowIso
-    })
-
-    // Process each due schedule
-    for (const row of dueSchedules) {
-      try {
-        const schedule = mapScheduleRow(row)
-        await this.processSchedule(schedule)
-      } catch (error) {
-        console.error(`Error processing schedule ${row.id}:`, error)
-        // Continue with other schedules even if one fails
+      // Step 2: Try to claim and execute due schedules
+      // Process multiple schedules per tick if several are due
+      while (true) {
+        const claimed = await this.tryClaimNextDue()
+        if (claimed === null) break
+        this.executeSchedule(claimed) // Fire-and-forget
       }
+    } catch (error) {
+      console.error('[scheduler] Tick error:', error)
     }
   }
 
   /**
-   * Process a single schedule
-   * - Updates next_run_at FIRST (to prevent race conditions with concurrent ticks)
-   * - Then triggers the callback (fire-and-forget for long-running tasks)
-   *
-   * IMPORTANT: next_run_at must be updated BEFORE triggering the callback
-   * because the callback (agent execution) can take 60+ seconds, and we don't
-   * want the next scheduler tick to see this schedule as "due" again.
+   * Atomically claim the next due schedule.
+   * Returns null if no schedules are due or all are locked.
    */
-  private async processSchedule(schedule: Schedule): Promise<void> {
+  private async tryClaimNextDue(): Promise<Schedule | null> {
     const now = new Date()
+    const nowIso = now.toISOString()
 
-    // Get current schedule state for update event
-    const existing = this.db.select().from(schedules).where(eq(schedules.id, schedule.id)).get()
-    if (!existing) {
-      throw new Error(`Schedule ${schedule.id} not found`)
-    }
+    return this.db.transaction((tx) => {
+      // Find a due, unlocked schedule
+      const due = tx
+        .select()
+        .from(schedules)
+        .where(
+          and(
+            eq(schedules.enabled, true),
+            lte(schedules.next_run_at, nowIso),
+            isNull(schedules.locked_by)
+          )
+        )
+        .orderBy(schedules.next_run_at) // Oldest first
+        .limit(1)
+        .get()
 
-    // Build old state for update event
-    const oldScheduleState: ScheduleState = {
-      id: existing.id,
-      name: existing.name,
-      type: existing.type as 'recurring' | 'once',
-      cron: existing.cron || null,
-      run_at: existing.run_at,
-      enabled: existing.enabled,
-      prompt: existing.prompt,
-      thread_title_template: existing.thread_title_template,
-      allowed_tools: existing.allowed_tools,
-      timezone: existing.timezone,
-      next_run_at: existing.next_run_at,
-      last_run_at: existing.last_run_at,
-      retry_enabled: existing.retry_enabled,
-      max_retries: existing.max_retries,
-      retry_delay_ms: existing.retry_delay_ms,
-      retry_backoff_multiplier: existing.retry_backoff_multiplier,
-      created_at: existing.created_at,
-    }
+      if (!due) return null
 
-    // STEP 1: Update next_run_at BEFORE triggering callback
-    // This prevents race conditions where the next tick sees this schedule as still "due"
-    if (schedule.type === 'recurring') {
-      // Calculate next run time for recurring schedules
-      const nextRunAt = getNextRunTime(schedule.cron, now, schedule.timezone)
-      if (!nextRunAt) {
-        throw new Error(`Cannot calculate next run time for recurring schedule ${schedule.id}`)
+      // Calculate next run time before claiming
+      const schedule = mapScheduleRow(due)
+      const nextRunAt =
+        schedule.type === 'recurring' ? getNextRunTime(schedule.cron, now, schedule.timezone) : null
+
+      // Build old state for update event
+      const oldScheduleState: ScheduleState = {
+        id: due.id,
+        name: due.name,
+        type: due.type as 'recurring' | 'once',
+        cron: due.cron || null,
+        run_at: due.run_at,
+        enabled: due.enabled,
+        execution: (due.execution as 'agent' | 'function') || 'agent',
+        prompt: due.prompt,
+        thread_title_template: due.thread_title_template,
+        allowed_tools: due.allowed_tools,
+        function: due.function,
+        function_config: due.function_config,
+        timezone: due.timezone,
+        next_run_at: due.next_run_at,
+        last_run_at: due.last_run_at,
+        retry_enabled: due.retry_enabled,
+        max_retries: due.max_retries,
+        retry_delay_ms: due.retry_delay_ms,
+        retry_backoff_multiplier: due.retry_backoff_multiplier,
+        created_at: due.created_at,
       }
 
-      // Update schedule with next run time BEFORE triggering
-      this.db.transaction((tx) => {
-        tx.update(schedules)
-          .set({
-            last_run_at: now.toISOString(),
-            next_run_at: nextRunAt.toISOString(),
-          })
-          .where(eq(schedules.id, schedule.id))
-          .run()
-
-        // Create State Protocol update event
-        const newScheduleState: ScheduleState = {
-          ...oldScheduleState,
-          last_run_at: now.toISOString(),
-          next_run_at: nextRunAt.toISOString(),
-        }
-
-        const stateEvent = stateSchema.schedules.update({
-          value: newScheduleState,
-          oldValue: oldScheduleState,
+      // Atomically claim it and update next_run_at
+      tx.update(schedules)
+        .set({
+          locked_by: this.instanceId,
+          locked_at: nowIso,
+          next_run_at: nextRunAt?.toISOString() ?? null,
+          last_run_at: nowIso,
+          // Disable one-time schedules
+          enabled: schedule.type === 'recurring' ? true : false,
         })
+        .where(eq(schedules.id, due.id))
+        .run()
 
-        tx.insert(outbox)
-          .values({
-            stream_name: STATE_STREAM,
-            event_json: JSON.stringify(stateEvent),
-          })
-          .run()
-      })
-    } else {
-      // One-time schedule: disable BEFORE execution to prevent re-triggering
-      this.db.transaction((tx) => {
-        tx.update(schedules)
-          .set({
-            last_run_at: now.toISOString(),
-            next_run_at: null, // No next run
-            enabled: false, // Disable before execution
-          })
-          .where(eq(schedules.id, schedule.id))
-          .run()
+      // Create State Protocol update event
+      const newScheduleState: ScheduleState = {
+        ...oldScheduleState,
+        locked_by: this.instanceId,
+        locked_at: nowIso,
+        next_run_at: nextRunAt?.toISOString() ?? null,
+        last_run_at: nowIso,
+        enabled: schedule.type === 'recurring',
+      }
 
-        // Create State Protocol update event
-        const newScheduleState: ScheduleState = {
-          ...oldScheduleState,
-          last_run_at: now.toISOString(),
-          next_run_at: null,
-          enabled: false,
-        }
-
-        const stateEvent = stateSchema.schedules.update({
-          value: newScheduleState,
-          oldValue: oldScheduleState,
-        })
-
-        tx.insert(outbox)
-          .values({
-            stream_name: STATE_STREAM,
-            event_json: JSON.stringify(stateEvent),
-          })
-          .run()
+      const stateEvent = stateSchema.schedules.update({
+        value: newScheduleState,
+        oldValue: oldScheduleState,
       })
 
-      console.log(`One-time schedule ${schedule.id} (${schedule.name}) disabled before execution`)
+      tx.insert(outbox)
+        .values({
+          stream_name: STATE_STREAM,
+          event_json: JSON.stringify(stateEvent),
+        })
+        .run()
+
+      return schedule
+    })
+  }
+
+  /**
+   * Execute a claimed schedule (fire-and-forget).
+   * Releases the lock when complete.
+   */
+  private executeSchedule(schedule: Schedule): void {
+    if (!this.onScheduleTrigger) {
+      this.releaseLock(schedule.id)
+      return
     }
 
-    // STEP 2: Trigger the callback (fire-and-forget for long-running tasks)
-    // The callback runs asynchronously and won't block the scheduler
-    if (this.onScheduleTrigger) {
-      // Fire-and-forget: don't await the callback to avoid blocking the scheduler
-      // The executor handles its own error logging and status updates
-      this.onScheduleTrigger(schedule).catch((error) => {
-        console.error(`Failed to execute schedule ${schedule.id} (${schedule.name}):`, error)
+    // Fire-and-forget - don't await
+    this.onScheduleTrigger(schedule)
+      .catch((error) => {
+        console.error(`[scheduler] Execution failed for ${schedule.id}:`, error)
       })
+      .finally(() => {
+        this.releaseLock(schedule.id)
+      })
+  }
+
+  /**
+   * Release lock on a specific schedule
+   */
+  private releaseLock(scheduleId: string): void {
+    try {
+      this.db
+        .update(schedules)
+        .set({ locked_by: null, locked_at: null })
+        .where(
+          and(
+            eq(schedules.id, scheduleId),
+            eq(schedules.locked_by, this.instanceId) // Only release our own lock
+          )
+        )
+        .run()
+    } catch (error) {
+      console.error(`[scheduler] Failed to release lock for ${scheduleId}:`, error)
+    }
+  }
+
+  /**
+   * Release all locks held by this instance (on shutdown)
+   */
+  private releaseAllLocks(): void {
+    try {
+      this.db
+        .update(schedules)
+        .set({ locked_by: null, locked_at: null })
+        .where(eq(schedules.locked_by, this.instanceId))
+        .run()
+    } catch (error) {
+      console.error('[scheduler] Failed to release locks on shutdown:', error)
+    }
+  }
+
+  /**
+   * Clean up locks from crashed processes.
+   * Any lock older than lockTimeout is considered stale.
+   */
+  private async cleanupStaleLocks(): Promise<void> {
+    const staleThreshold = new Date(Date.now() - this.lockTimeout).toISOString()
+
+    const stale = this.db
+      .update(schedules)
+      .set({ locked_by: null, locked_at: null })
+      .where(and(isNotNull(schedules.locked_by), lt(schedules.locked_at, staleThreshold)))
+      .run()
+
+    if (stale.changes > 0) {
+      console.log(`[scheduler] Cleaned up ${stale.changes} stale lock(s)`)
     }
   }
 
@@ -338,7 +390,7 @@ export { expandTemplate, getNextRunTime } from './cron.js'
 export {
   ScheduleExecutor,
   type ScheduleExecutorOptions,
-  type ExecuteScheduleOptions,
+  type ExecuteOptions,
 } from './executor.js'
 
 // Re-export schedule loader and sync
@@ -351,3 +403,12 @@ export {
 } from './loader.js'
 
 export { syncSchedulesToDatabase, type SyncOptions, type SyncResult } from './sync.js'
+
+// Re-export function registry and built-in functions
+export {
+  FunctionRegistry,
+  functionRegistry,
+  type ScheduledFunction,
+} from './function-registry.js'
+
+export { registerBuiltinFunctions } from './functions/index.js'

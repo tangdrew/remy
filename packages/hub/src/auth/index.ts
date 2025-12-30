@@ -13,3 +13,5 @@ export {
   type PKCEPair,
   refreshTokens,
 } from './oauth'
+
+export { FileTokenStore } from './storage'

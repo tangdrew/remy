@@ -49,6 +49,15 @@ export interface ScheduleFile {
   /** Schedule type */
   type: 'recurring' | 'once'
 
+  /** Execution type */
+  execution: 'agent' | 'function'
+
+  /** Function name (for function schedules) */
+  function?: string
+
+  /** Function config (for function schedules) */
+  config?: Record<string, unknown>
+
   /** Cron expression for recurring schedules */
   cron?: string
 
@@ -61,7 +70,7 @@ export interface ScheduleFile {
   /** Whether schedule is enabled */
   enabled: boolean
 
-  /** Prompt content (markdown body) */
+  /** Prompt content (markdown body) - required for agent schedules */
   prompt: string
 
   /** Thread title template */
@@ -88,6 +97,9 @@ export interface ScheduleFile {
 interface ScheduleFrontmatter {
   name?: string
   type?: 'recurring' | 'once'
+  execution?: 'agent' | 'function'
+  function?: string
+  config?: Record<string, unknown>
   cron?: string
   run_at?: string
   timezone?: string
@@ -139,23 +151,41 @@ export async function parseScheduleFile(filePath: string): Promise<ScheduleFile>
   const key = basename(filePath, '.md')
   const name = frontmatter.name || key.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 
-  // Validate required fields based on type
-  const type = frontmatter.type || 'recurring'
-  if (type === 'recurring' && !frontmatter.cron) {
-    throw new Error(`Schedule ${key}: recurring schedules require 'cron' in frontmatter`)
-  }
-  if (type === 'once' && !frontmatter.run_at) {
-    throw new Error(`Schedule ${key}: one-time schedules require 'run_at' in frontmatter`)
+  // Determine execution type (defaults to 'agent' for backward compatibility)
+  const execution = frontmatter.execution || 'agent'
+
+  // Validate execution-specific requirements
+  if (execution === 'function') {
+    if (!frontmatter.function) {
+      throw new Error(`Schedule ${key}: function schedules require 'function' in frontmatter`)
+    }
+  } else if (execution === 'agent') {
+    if (!body.trim()) {
+      throw new Error(`Schedule ${key}: agent schedules require prompt content (markdown body)`)
+    }
   }
 
-  if (!body.trim()) {
-    throw new Error(`Schedule ${key}: prompt content (markdown body) is required`)
+  // Validate timing requirements
+  const hasCron = !!frontmatter.cron
+  const hasRunAt = !!frontmatter.run_at
+
+  if (!hasCron && !hasRunAt) {
+    throw new Error(`Schedule ${key}: requires either 'cron' or 'run_at' in frontmatter`)
   }
+  if (hasCron && hasRunAt) {
+    throw new Error(`Schedule ${key}: cannot have both 'cron' and 'run_at' in frontmatter`)
+  }
+
+  // Determine type based on timing
+  const type = frontmatter.type || (hasCron ? 'recurring' : 'once')
 
   return {
     key,
     name,
     type,
+    execution,
+    function: frontmatter.function,
+    config: frontmatter.config,
     cron: frontmatter.cron,
     runAt: frontmatter.run_at ? new Date(frontmatter.run_at) : undefined,
     timezone: frontmatter.timezone || 'UTC',
