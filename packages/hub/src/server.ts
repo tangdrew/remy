@@ -50,6 +50,8 @@ import {
   ScheduleExecutor,
   syncSchedulesToDatabase,
   getDefaultSchedulesDir,
+  registerBuiltinFunctions,
+  setFunctionContext,
 } from './scheduler'
 import { functionRegistry } from './scheduler/function-registry.js'
 import { StreamManager } from './streams'
@@ -119,6 +121,15 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   const model = createModel(modelConfig)
   if (verbose) {
     console.log(`[server] Created AI SDK model: ${modelConfig.provider}/${modelConfig.modelId}`)
+  }
+
+  // Initialize scheduled functions registry
+  // Note: setFunctionContext needs to be called with obsidianConfig when available
+  // For now, we initialize without obsidian config - it can be set later if needed
+  setFunctionContext(db)
+  registerBuiltinFunctions()
+  if (verbose) {
+    console.log(`[server] Registered ${functionRegistry.list().length} scheduled functions`)
   }
 
   // Create worker tools from connected workers
