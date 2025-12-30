@@ -224,6 +224,21 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   })
 
   // ============================================================
+  // Auth Status (GET /auth/status)
+  // ============================================================
+  app.get('/auth/status', (c) => {
+    const isOAuth = modelConfig.authMode === 'oauth'
+    return c.json({
+      provider: 'anthropic',
+      authMode: modelConfig.authMode,
+      modelId: modelConfig.modelId,
+      subscription: isOAuth
+        ? { type: 'claude-max', label: 'Claude Max' }
+        : { type: 'api-key', label: 'API Key' },
+    })
+  })
+
+  // ============================================================
   // Worker SSE Connection (GET /workers/:id/commands)
   // ============================================================
   app.get('/workers/:workerId/commands', (c) => {

@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from "react";
 import { cn } from "../lib/utils";
+import { ProviderStatus } from "./ProviderStatus";
 import {
 	Tooltip,
 	TooltipContent,
@@ -44,6 +45,12 @@ export function Header({ className, children }: HeaderProps) {
 		>
 			{/* Content */}
 			{children && <div className="flex-1">{children}</div>}
+
+			{/* Provider Status */}
+			<ProviderStatus />
+
+			{/* Separator */}
+			<div className="w-px h-4 bg-border/40 mx-2" />
 
 			{/* Connection Status - Minimal dot */}
 			<TooltipProvider delayDuration={500}>

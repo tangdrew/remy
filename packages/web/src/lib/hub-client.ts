@@ -289,6 +289,37 @@ export async function resolveApproval(
 }
 
 /**
+ * Auth status response from hub
+ */
+export interface AuthStatus {
+	provider: "anthropic";
+	authMode: "oauth" | "apiKey";
+	modelId: string;
+	subscription: {
+		type: "claude-max" | "api-key";
+		label: string;
+	};
+}
+
+/**
+ * Fetch authentication status from hub
+ */
+export async function fetchAuthStatus(): Promise<AuthStatus> {
+	const response = await fetch(`${config.hubUrl}/auth/status`, {
+		method: "GET",
+		headers: {
+			"Content-Type": "application/json",
+		},
+	});
+
+	if (!response.ok) {
+		throw new Error(`Failed to fetch auth status: ${response.statusText}`);
+	}
+
+	return response.json();
+}
+
+/**
  * Get the URL for SSE event stream
  */
 export function getEventsUrl(): string {
