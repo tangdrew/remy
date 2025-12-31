@@ -4,6 +4,16 @@
 
 export type ToolCallStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled'
 
+/**
+ * Tool access levels for approval configuration
+ */
+export type ToolAccessLevel = 'disabled' | 'approval' | 'auto'
+
+/**
+ * Tool configuration mapping tool names to access levels
+ */
+export type ToolConfig = Record<string, ToolAccessLevel>
+
 export interface ToolCall {
   id: string
   threadId: string

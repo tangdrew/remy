@@ -3,11 +3,18 @@
  *
  * Exports:
  * - ApprovalManager - main approval flow manager
+ * - Resolver functions - tool access level resolution
  * - Query functions - database operations for approvals
  * - MCP helpers - utilities for integrating approval with MCP tools
  */
 
 export { ApprovalManager } from './manager'
+export {
+  doesToolNeedApproval,
+  isToolDisabled,
+  resolveToolAccess,
+  type ToolAccessResolution,
+} from './resolver'
 export {
   createSyntheticToolCall,
   type McpApprovalResult,

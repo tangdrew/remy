@@ -4,7 +4,7 @@
  */
 
 import type { Message } from "@remy/core";
-import { MessageCircle, Sparkles, ChevronLeft } from "lucide-react";
+import { MessageCircle, Sparkles, ChevronLeft, Settings } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -21,6 +21,7 @@ import { Markdown } from "./Markdown";
 import { MessageBubble } from "./MessageBubble";
 import { MessageInput } from "./MessageInput";
 import { type ToolCall, ToolCallList } from "./ToolCallBlock";
+import { ThreadSettingsModal } from "./ThreadSettingsModal";
 
 interface ChatViewProps {
 	threadId: string;
@@ -170,6 +171,7 @@ export function ChatView({
 	const [messages, setMessages] = useState<Message[]>([]);
 	const [persistedToolCalls, setPersistedToolCalls] = useState<ToolCall[]>([]);
 	const [isLoading, setIsLoading] = useState(false);
+	const [settingsOpen, setSettingsOpen] = useState(false);
 	const messagesEndRef = useRef<HTMLDivElement>(null);
 	const scrollAreaRef = useRef<HTMLDivElement>(null);
 	const [userHasScrolledUp, setUserHasScrolledUp] = useState(false);
@@ -293,18 +295,40 @@ export function ChatView({
 	return (
 		<div className="flex flex-col h-full overflow-hidden">
 			{isMobile && (
-				<div className="flex items-center px-2 h-14 border-b border-border/40 shrink-0 bg-background/95 backdrop-blur z-20">
+				<div className="flex items-center justify-between px-2 h-14 border-b border-border/40 shrink-0 bg-background/95 backdrop-blur z-20">
+					<div className="flex items-center">
+						<Button
+							variant="ghost"
+							size="icon"
+							className="-ml-1 mr-1 text-muted-foreground"
+							asChild
+						>
+							<Link to="/threads">
+								<ChevronLeft className="w-6 h-6" />
+							</Link>
+						</Button>
+						<span className="font-semibold text-sm">Thread</span>
+					</div>
 					<Button
 						variant="ghost"
 						size="icon"
-						className="-ml-1 mr-1 text-muted-foreground"
-						asChild
+						className="text-muted-foreground"
+						onClick={() => setSettingsOpen(true)}
 					>
-						<Link to="/threads">
-							<ChevronLeft className="w-6 h-6" />
-						</Link>
+						<Settings className="w-5 h-5" />
 					</Button>
-					<span className="font-semibold text-sm">Thread</span>
+				</div>
+			)}
+			{!isMobile && (
+				<div className="flex items-center justify-end px-4 h-12 border-b border-border/40 shrink-0 bg-background/95 backdrop-blur z-20">
+					<Button
+						variant="ghost"
+						size="icon"
+						className="text-muted-foreground"
+						onClick={() => setSettingsOpen(true)}
+					>
+						<Settings className="w-5 h-5" />
+					</Button>
 				</div>
 			)}
 			<div className="flex-1 min-h-0 overflow-hidden relative">
@@ -358,6 +382,13 @@ export function ChatView({
 			<div className="flex-none bg-background/80 backdrop-blur z-10">
 				<MessageInput threadId={threadId} onMessageSent={handleMessageSent} />
 			</div>
+
+			{/* Thread Settings Modal */}
+			<ThreadSettingsModal
+				threadId={threadId}
+				open={settingsOpen}
+				onOpenChange={setSettingsOpen}
+			/>
 		</div>
 	);
 }

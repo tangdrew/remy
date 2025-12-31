@@ -12,6 +12,10 @@ export const ToolCallStatusSchema = z.enum([
   'cancelled',
 ])
 
+export const ToolAccessLevelSchema = z.enum(['disabled', 'approval', 'auto'])
+
+export const ToolConfigSchema = z.record(z.string(), ToolAccessLevelSchema)
+
 export const ToolCallSchema = z.object({
   id: z.string(),
   threadId: z.string(),

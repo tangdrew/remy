@@ -343,6 +343,55 @@ export interface ThreadCreateCommand {
 }
 
 /**
+ * Command to get a setting value
+ */
+export interface SettingsGetCommand {
+  type: 'settings.get'
+  key: string
+}
+
+/**
+ * Command to update a setting value
+ */
+export interface SettingsUpdateCommand {
+  type: 'settings.update'
+  key: string
+  value: unknown
+}
+
+/**
+ * Command to get tool defaults
+ */
+export interface SettingsGetToolDefaultsCommand {
+  type: 'settings.getToolDefaults'
+}
+
+/**
+ * Command to update tool defaults
+ */
+export interface SettingsUpdateToolDefaultsCommand {
+  type: 'settings.updateToolDefaults'
+  toolDefaults: Record<string, 'disabled' | 'approval' | 'auto'>
+}
+
+/**
+ * Command to list available tools
+ */
+export interface ToolsListCommand {
+  type: 'tools.list'
+  threadId?: string
+}
+
+/**
+ * Command to update a thread's tool configuration
+ */
+export interface ThreadUpdateToolConfigCommand {
+  type: 'thread.updateToolConfig'
+  threadId: string
+  toolConfig: Record<string, 'disabled' | 'approval' | 'auto'>
+}
+
+/**
  * All commands that can be sent from Client to Hub
  */
 export type ClientCommand =
@@ -354,6 +403,12 @@ export type ClientCommand =
   | ThreadRenameCommand
   | ThreadDeleteCommand
   | ThreadCreateCommand
+  | SettingsGetCommand
+  | SettingsUpdateCommand
+  | SettingsGetToolDefaultsCommand
+  | SettingsUpdateToolDefaultsCommand
+  | ToolsListCommand
+  | ThreadUpdateToolConfigCommand
 
 // ============================================================================
 // Type Guards
@@ -453,4 +508,28 @@ export function isStepStartEvent(event: ClientEvent): event is StepStartEvent {
 
 export function isStepFinishEvent(event: ClientEvent): event is StepFinishEvent {
   return event.type === 'step.finish'
+}
+
+export function isSettingsGetCommand(cmd: ClientCommand): cmd is SettingsGetCommand {
+  return cmd.type === 'settings.get'
+}
+
+export function isSettingsUpdateCommand(cmd: ClientCommand): cmd is SettingsUpdateCommand {
+  return cmd.type === 'settings.update'
+}
+
+export function isSettingsGetToolDefaultsCommand(
+  cmd: ClientCommand
+): cmd is SettingsGetToolDefaultsCommand {
+  return cmd.type === 'settings.getToolDefaults'
+}
+
+export function isSettingsUpdateToolDefaultsCommand(
+  cmd: ClientCommand
+): cmd is SettingsUpdateToolDefaultsCommand {
+  return cmd.type === 'settings.updateToolDefaults'
+}
+
+export function isToolsListCommand(cmd: ClientCommand): cmd is ToolsListCommand {
+  return cmd.type === 'tools.list'
 }

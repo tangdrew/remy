@@ -57,6 +57,12 @@ export {
   isWorkerHeartbeatEvent,
   isWorkerRegisterEvent,
 } from './worker'
+// Command protocol (Thread and system commands)
+export type {
+  Command,
+  ThreadUpdateToolConfigCommand,
+} from './commands'
+export { isThreadUpdateToolConfigCommand } from './commands'
 
 // ============================================================================
 // Utility Types for Message Routing
