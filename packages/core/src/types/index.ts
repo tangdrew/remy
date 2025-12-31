@@ -35,6 +35,15 @@ export type {
   UpdateScheduleInput,
   UpdateScheduleRunInput,
 } from './schedule'
+// Settings types
+export type {
+  CreateSettingInput,
+  Setting,
+  SettingKey,
+  SettingValues,
+  UpdateSettingInput,
+} from './settings'
+export { SETTING_KEYS } from './settings'
 // Task types
 export type {
   CreateTaskInput,
@@ -66,8 +75,10 @@ export type {
 export type {
   CreateToolCallInput,
   JsonSchema,
+  ToolAccessLevel,
   ToolCall,
   ToolCallStatus,
+  ToolConfig,
   ToolDefinition,
   ToolError,
   ToolPlugin,

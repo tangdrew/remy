@@ -862,3 +862,114 @@ export async function deleteTask(id: string): Promise<void> {
     throw new Error(`Failed to delete task: ${response.statusText}`);
   }
 }
+
+/**
+ * Tool with access level - returned from tools.list
+ */
+export interface ToolWithAccessLevel {
+  name: string;
+  description: string;
+  accessLevel: "disabled" | "approval" | "auto";
+  annotations?: {
+    destructiveHint?: boolean;
+    readOnlyHint?: boolean;
+  };
+}
+
+/**
+ * List all available tools with their current access levels
+ * @param threadId - Optional thread ID to get thread-specific config
+ */
+export async function listTools(
+  threadId?: string
+): Promise<ToolWithAccessLevel[]> {
+  // Use sendCommand to send tools.list command
+  const response = await fetch(
+    `${config.hubUrl}/clients/${config.clientId}/commands`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        type: "tools.list",
+        ...(threadId && { threadId }),
+      }),
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(`Failed to list tools: ${response.statusText}`);
+  }
+
+  const json = await response.json();
+  return (json.tools ?? []) as ToolWithAccessLevel[];
+}
+
+/**
+ * Update a thread's tool configuration
+ * @param threadId - Thread ID
+ * @param toolConfig - New tool configuration mapping tool names to access levels
+ */
+export async function updateThreadToolConfig(
+  threadId: string,
+  toolConfig: Record<string, "disabled" | "approval" | "auto">
+): Promise<void> {
+  return sendCommand({
+    type: "thread.updateToolConfig",
+    threadId,
+    toolConfig,
+  });
+}
+
+/**
+ * Get global tool defaults configuration
+ */
+export async function getToolDefaults(): Promise<
+  Record<string, "disabled" | "approval" | "auto">
+> {
+  const response = await fetch(
+    `${config.hubUrl}/clients/${config.clientId}/commands`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        type: "settings.getToolDefaults",
+      }),
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(`Failed to get tool defaults: ${response.statusText}`);
+  }
+
+  const json = await response.json();
+  return json.toolDefaults ?? {};
+}
+
+/**
+ * Update global tool defaults configuration
+ */
+export async function updateToolDefaults(
+  toolDefaults: Record<string, "disabled" | "approval" | "auto">
+): Promise<void> {
+  const response = await fetch(
+    `${config.hubUrl}/clients/${config.clientId}/commands`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        type: "settings.updateToolDefaults",
+        toolDefaults,
+      }),
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(`Failed to update tool defaults: ${response.statusText}`);
+  }
+}

@@ -48,6 +48,15 @@ export {
   updateScheduleRun,
 } from './schedule-runs'
 
+// Settings queries
+export {
+  getSetting,
+  getToolDefaults,
+  setSetting,
+  setSettingsDatabase,
+  setToolDefaults,
+} from './settings'
+
 // Task queries
 export {
   createTask,

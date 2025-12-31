@@ -5,7 +5,14 @@
  */
 
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Calendar, CheckSquare, MessageSquare, Network, Users } from "lucide-react";
+import {
+	Calendar,
+	CheckSquare,
+	MessageSquare,
+	Network,
+	Settings,
+	Users,
+} from "lucide-react";
 import { cn } from "../lib/utils";
 import {
 	Tooltip,
@@ -26,6 +33,7 @@ const navItems: NavItem[] = [
 	{ to: "/workers", label: "Workers", icon: Users },
 	{ to: "/schedules", label: "Schedules", icon: Calendar },
 	{ to: "/topology", label: "Topology", icon: Network },
+	{ to: "/settings", label: "Settings", icon: Settings },
 ];
 
 interface NavigationProps {
