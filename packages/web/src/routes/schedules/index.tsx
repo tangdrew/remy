@@ -10,8 +10,6 @@
  */
 
 import { createFileRoute } from "@tanstack/react-router";
-import { AppLayout } from "@/components/AppLayout";
-import { Header } from "@/components/Header";
 import { ScheduleList } from "@/components/schedules/ScheduleList";
 
 export const Route = createFileRoute("/schedules/")({
@@ -22,16 +20,11 @@ export const Route = createFileRoute("/schedules/")({
 
 function SchedulesRoute() {
 	return (
-		<AppLayout>
-			{/* Header */}
-			<Header className="bg-background/80 backdrop-blur border-b border-border/40" />
-
-			{/* Schedules Content */}
-			<div className="flex-1 overflow-auto">
-				<div className="max-w-7xl mx-auto p-8">
-					<ScheduleList />
-				</div>
+		/* Schedules Content */
+		<div className="flex-1 overflow-auto">
+			<div className="max-w-7xl mx-auto p-8">
+				<ScheduleList />
 			</div>
-		</AppLayout>
+		</div>
 	);
 }

@@ -5,12 +5,13 @@
 
 import { createFileRoute } from "@tanstack/react-router";
 import { QuadrantGrid } from "@/components/tasks/QuadrantGrid";
+import { TaskDetailModal } from "@/components/tasks/TaskDetailModal";
 import { useTasks } from "@/store";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { TaskState } from "@remy/core/state/schema";
 import { deriveQuadrant } from "@/lib/task-utils";
 import { updateTask } from "@/lib/hub-client";
-import { TaskStatus } from "@remy/core";
+import type { TaskStatus } from "@remy/core";
 
 export const Route = createFileRoute("/tasks/matrix")({
 	component: MatrixRoute,
@@ -20,6 +21,8 @@ export const Route = createFileRoute("/tasks/matrix")({
 
 function MatrixRoute() {
 	const allTasks = useTasks();
+	const [selectedTask, setSelectedTask] = useState<TaskState | null>(null);
+	const [isModalOpen, setIsModalOpen] = useState(false);
 
 	// Categorize tasks by quadrant
 	const { doTasks, scheduleTasks, delegateTasks, dropTasks } = useMemo(() => {
@@ -81,8 +84,16 @@ function MatrixRoute() {
 	}, [allTasks]);
 
 	const handleTaskClick = (task: TaskState) => {
-		// TODO: Navigate to task detail or open task modal
-		console.log("Task clicked:", task);
+		setSelectedTask(task);
+		setIsModalOpen(true);
+	};
+
+	const handleModalClose = (open: boolean) => {
+		setIsModalOpen(open);
+		if (!open) {
+			// Clear selection after animation completes
+			setTimeout(() => setSelectedTask(null), 200);
+		}
 	};
 
 	const handleTaskToggle = async (task: TaskState) => {
@@ -136,6 +147,12 @@ function MatrixRoute() {
 					)}
 				</div>
 			</div>
+
+			<TaskDetailModal
+				task={selectedTask}
+				open={isModalOpen}
+				onOpenChange={handleModalClose}
+			/>
 		</div>
 	);
 }

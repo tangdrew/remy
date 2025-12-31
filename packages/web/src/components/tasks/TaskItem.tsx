@@ -6,7 +6,6 @@ import {
 } from "@/lib/task-utils";
 import type { TaskState } from "@remy/core/state/schema";
 import { Check, Flag } from "lucide-react";
-import { useState } from "react";
 
 interface TaskItemProps {
   task: TaskState;
@@ -16,8 +15,6 @@ interface TaskItemProps {
 }
 
 export function TaskItem({ task, onClick, className, onToggle }: TaskItemProps) {
-  const [isHovered, setIsHovered] = useState(false);
-  
   const handleToggle = (e: React.MouseEvent) => {
     e.stopPropagation();
     onToggle?.(task);
@@ -34,17 +31,20 @@ export function TaskItem({ task, onClick, className, onToggle }: TaskItemProps) 
   const priorityColor = task.priority >= 3 ? "text-red-500" : 
                        task.priority === 2 ? "text-yellow-500" : "text-muted-foreground";
 
+  // Use a button when clickable for accessibility, otherwise just a div
+  const Wrapper = onClick ? "button" : "div";
+
   return (
-    <div 
+    <Wrapper 
+      type={onClick ? "button" : undefined}
       className={cn(
-        "group flex items-start gap-3 py-2 px-3 -mx-3 rounded-md transition-colors cursor-default select-none",
-        "hover:bg-accent/50",
+        "group flex items-start gap-3 py-2 px-3 -mx-3 rounded-md transition-colors select-none text-left w-full",
+        onClick && "cursor-pointer hover:bg-accent/50 focus-visible:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        !onClick && "cursor-default",
         task.status === "done" && "opacity-50",
         className
       )}
-      onClick={() => onClick?.(task)}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
+      onClick={onClick ? () => onClick(task) : undefined}
     >
       {/* Checkbox */}
       <div className="pt-0.5 shrink-0">
@@ -117,6 +117,6 @@ export function TaskItem({ task, onClick, className, onToggle }: TaskItemProps) 
           <Flag className={cn("w-3.5 h-3.5 fill-current", priorityColor)} />
         )}
       </div>
-    </div>
+    </Wrapper>
   );
 }

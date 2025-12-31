@@ -11,8 +11,6 @@ import {
 	useParams,
 } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useState } from "react";
-import { AppLayout } from "../../components/AppLayout";
-import { Header } from "../../components/Header";
 import type { ToolCall } from "../../components/ToolCallBlock";
 import {
 	type ToolCallInfo,
@@ -118,13 +116,9 @@ function ThreadDetailRoute() {
 	});
 
 	return (
-		<AppLayout>
-			{/* Header */}
-			<Header className="bg-background/80 backdrop-blur border-b border-border/40" />
-
-			{/* Main Content */}
-			<div className="flex-1 flex overflow-hidden">
-				{/* Thread Sidebar */}
+		/* Main Content */
+		<div className="flex-1 flex overflow-hidden">
+			{/* Thread Sidebar */}
 				<div className="w-80 border-r border-border/40 bg-card/30 shrink-0 h-full flex flex-col">
 					<Suspense
 						fallback={
@@ -166,6 +160,5 @@ function ThreadDetailRoute() {
 					</Suspense>
 				</div>
 			</div>
-		</AppLayout>
 	);
 }
