@@ -1,31 +1,48 @@
-import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { TasksSidebar } from "@/components/tasks/TasksSidebar";
-import {
-	SecondarySidebarProvider,
-	SecondarySidebar,
-	useSecondarySidebar,
-} from "@/components/ui/secondary-sidebar";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/tasks")({
 	component: TasksLayout,
 });
 
-function TasksSidebarContent() {
-	const { setIsOpen } = useSecondarySidebar();
-	return <TasksSidebar onNavigate={() => setIsOpen(false)} />;
-}
-
 function TasksLayout() {
-	return (
-		<SecondarySidebarProvider>
-			<div className="flex h-full">
-        <SecondarySidebar className="w-[200px] shrink-0 border-r border-border/40 bg-card/10 h-full py-4 flex flex-col gap-1">
-          <TasksSidebarContent />
-        </SecondarySidebar>
-				<div className="flex-1 overflow-auto bg-background">
+	const isMobile = !useMediaQuery("(min-width: 768px)");
+	const location = useLocation();
+
+	// Check if we are at the root /tasks/ path (allowing for trailing slash)
+	const isRoot =
+		location.pathname === "/tasks" || location.pathname === "/tasks/";
+
+	if (isMobile) {
+		// Mobile: Stack Navigation
+		// If at root, show sidebar (list of lists)
+		// If at child, show outlet (the list)
+		return (
+			<div className="flex h-full flex-col bg-background">
+				{isRoot ? (
+					<div className="flex-1 overflow-auto">
+						{/* Mobile Header for Root Tasks View */}
+						<div className="flex items-center px-4 h-14 border-b border-border/40 shrink-0">
+							<span className="font-semibold">Tasks</span>
+						</div>
+						<TasksSidebar className="w-full border-r-0 bg-transparent" />
+					</div>
+				) : (
 					<Outlet />
-				</div>
+				)}
 			</div>
-		</SecondarySidebarProvider>
+		);
+	}
+
+	// Desktop: Side-by-side
+	return (
+		<div className="flex h-full">
+			<TasksSidebar />
+			<div className="flex-1 overflow-auto bg-background">
+				<Outlet />
+			</div>
+		</div>
 	);
 }
