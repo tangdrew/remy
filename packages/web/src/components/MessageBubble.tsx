@@ -7,9 +7,53 @@ import { Bot, Sparkles, User } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { Markdown } from "./Markdown";
+import { TaskMentionChip } from "./TaskMentionChip";
+import type { ReactNode } from "react";
 
 interface MessageBubbleProps {
 	message: Message;
+}
+
+/**
+ * Parse message content and replace @task[id](title) mentions with TaskMentionChip components
+ * 
+ * @param content - Raw message content with task mention markers
+ * @returns Array of strings and JSX elements to render
+ */
+function renderContentWithMentions(content: string): ReactNode[] {
+	const MENTION_PATTERN = /@task\[([^\]]+)\]\(([^)]+)\)/g;
+	const parts: ReactNode[] = [];
+	let lastIndex = 0;
+
+	// Find all matches
+	const matches = Array.from(content.matchAll(MENTION_PATTERN));
+
+	for (const match of matches) {
+		// Add text before match
+		if (match.index !== undefined && match.index > lastIndex) {
+			parts.push(content.slice(lastIndex, match.index));
+		}
+
+		// Add chip for match
+		if (match.index !== undefined) {
+			parts.push(
+				<TaskMentionChip
+					key={match.index}
+					taskId={match[1]}
+					title={match[2]}
+				/>,
+			);
+
+			lastIndex = match.index + match[0].length;
+		}
+	}
+
+	// Add remaining text
+	if (lastIndex < content.length) {
+		parts.push(content.slice(lastIndex));
+	}
+
+	return parts;
 }
 
 export function MessageBubble({ message }: MessageBubbleProps) {
@@ -74,7 +118,11 @@ export function MessageBubble({ message }: MessageBubbleProps) {
 				</div>
 
 				<div className="text-sm leading-relaxed text-foreground/90 markdown-content">
-					<Markdown>{message.content}</Markdown>
+					{isUser && message.content.includes("@task[") ? (
+						<div>{renderContentWithMentions(message.content)}</div>
+					) : (
+						<Markdown>{message.content}</Markdown>
+					)}
 				</div>
 			</div>
 		</div>
