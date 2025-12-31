@@ -14,7 +14,7 @@ export interface HubConfig {
  */
 export function getHubConfig(): HubConfig {
 	return {
-		hubUrl: import.meta.env.VITE_HUB_URL || "http://localhost:3100",
+		hubUrl: import.meta.env.VITE_HUB_URL || "http://localhost:7430",
 		clientId: import.meta.env.VITE_CLIENT_ID || "web-client",
 	};
 }

@@ -2,7 +2,7 @@
  * Dev Command - Start all Remy components in one process
  *
  * This command starts:
- * 1. Durable Streams server (real-time state sync on port 4437)
+ * 1. Durable Streams server (real-time state sync on port 7431)
  * 2. Hub server (database + SSE endpoints)
  * 3. Worker runtime (plugin loading + tool execution)
  * 4. Client TUI (terminal interface) - run separately with `bun client`
@@ -49,8 +49,8 @@ interface DevOptions {
  * Start all components in development mode
  */
 async function startDev(options: DevOptions): Promise<void> {
-  const port = options.port ? parseInt(options.port, 10) : 3000
-  const streamPort = options.streamPort ? parseInt(options.streamPort, 10) : 4437
+  const port = options.port ? parseInt(options.port, 10) : 7430
+  const streamPort = options.streamPort ? parseInt(options.streamPort, 10) : 7431
   const host = options.host ?? 'localhost'
   const hubUrl = options.hubUrl ?? `http://${host}:${port}`
   const verbose = options.verbose ?? false
@@ -258,8 +258,8 @@ async function startDev(options: DevOptions): Promise<void> {
  */
 export const devCommand = new Command('dev')
   .description('Start all Remy services in development mode (streams, hub, worker)')
-  .option('-p, --port <port>', 'Hub server port', '3100')
-  .option('--stream-port <port>', 'Durable Streams server port', '4437')
+  .option('-p, --port <port>', 'Hub server port', '7430')
+  .option('--stream-port <port>', 'Durable Streams server port', '7431')
   .option('--hub-url <url>', 'Hub URL for worker connection')
   .option('-v, --verbose', 'Enable verbose logging', false)
   .option('--data-dir <path>', 'Directory for persistent database storage', '.data')

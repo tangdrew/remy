@@ -51,8 +51,8 @@ const PluginConfigSchema = z
  * Worker configuration schema
  */
 const WorkerConfigSchema = z.object({
-  // Hub URL
-  hubUrl: z.string().url().default('http://localhost:4567'),
+  // Hub URL (default matches dev command default port)
+  hubUrl: z.string().url().default('http://localhost:7430'),
 
   // Worker ID
   workerId: z.string().min(1),
