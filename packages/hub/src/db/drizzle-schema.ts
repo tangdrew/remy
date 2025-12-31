@@ -18,6 +18,8 @@ export const threads = sqliteTable('threads', {
   status: text('status').default('active').notNull(),
   source_type: text('source_type').notNull(),
   source_id: text('source_id'),
+  is_title_generated: integer('is_title_generated', { mode: 'boolean' }).default(false),
+  tool_config: text('tool_config'), // JSON - thread-level tool configuration
   created_at: text('created_at').notNull(),
   updated_at: text('updated_at').notNull(),
 })
@@ -190,6 +192,12 @@ export const tasks = sqliteTable(
   })
 )
 
+export const settings = sqliteTable('settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(), // JSON
+  updated_at: text('updated_at').notNull(),
+})
+
 // ============================================================================
 // OUTBOX TABLE (for reliable event publication)
 // ============================================================================
@@ -256,6 +264,9 @@ export type NewSessionMapping = typeof sessionMappings.$inferInsert
 
 export type Task = typeof tasks.$inferSelect
 export type NewTask = typeof tasks.$inferInsert
+
+export type Setting = typeof settings.$inferSelect
+export type NewSetting = typeof settings.$inferInsert
 
 export type OutboxEvent = typeof outbox.$inferSelect
 export type NewOutboxEvent = typeof outbox.$inferInsert

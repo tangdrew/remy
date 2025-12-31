@@ -13,7 +13,7 @@
  * - Hides: routing, SSE details, connection management, error handling
  */
 
-import type { Message } from '@remy/core'
+import type { Message, ToolConfig, ToolAccessLevel } from '@remy/core'
 import type { ClientCommand, WorkerEvent } from '@remy/core/protocol'
 import { stateSchema, type ToolCallState, type WorkerState } from '@remy/core/state/schema'
 import { createTracingLayerFromEnv } from '@remy/core/tracing'
@@ -24,6 +24,7 @@ import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { createHubAgent, runAgentConversation } from './agent'
 import { createModel, getDefaultModelConfig, type ModelConfig } from './agent/model-factory'
+import { generateThreadTitle } from './agent/title-generator'
 import { createWorkerTools } from './agent/worker-tools'
 import { ApprovalManager } from './approval/manager'
 import type { HubDatabase } from './db/drizzle-client'
@@ -42,8 +43,10 @@ import {
   updateThread,
   updateThreadStatus,
 } from './db/queries'
+import { getThread } from './db/queries/threads'
 import { parseTaskMentions, formatTaskContext } from './utils/parse-mentions'
 import { handleWorkerResult } from './mcp/executor'
+import { getAvailableTools } from './mcp/tools'
 import { getClientsForThread, subscribeToThread, unsubscribeFromThread } from './registry/clients'
 import { checkWorkerTimeouts } from './registry/workers'
 import {
@@ -361,7 +364,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       const effect = Effect.gen(function* () {
         yield* Effect.log(`Client command: ${clientId} -> ${command.type}`)
         yield* Effect.annotateCurrentSpan({ clientId, commandType: command.type })
-        yield* Effect.tryPromise(() =>
+        return yield* Effect.tryPromise(() =>
           handleClientCommand(
             db,
             streams,
@@ -375,7 +378,13 @@ export async function createServer(options: ServerOptions): Promise<Server> {
         )
       }).pipe(Effect.withSpan(`hub.client.command.${command.type}`))
 
-      await runEffect(effect)
+      const result = await runEffect(effect)
+
+      // If command returns data, include it in response
+      if (result !== undefined) {
+        return c.json(result)
+      }
+
       return c.json({ success: true })
     } catch (error) {
       // Always log errors to console for debugging
@@ -1253,6 +1262,7 @@ function messagesToCoreMessages(messages: Message[]): CoreMessage[] {
 
 /**
  * Handle client commands (internal - complexity hidden)
+ * Returns data for commands that need to send back results
  */
 async function handleClientCommand(
   _db: HubDatabase,
@@ -1263,7 +1273,7 @@ async function handleClientCommand(
   clientId: string,
   command: ClientCommand,
   runEffect: <A, E>(effect: Effect.Effect<A, E>) => Promise<A>
-): Promise<void> {
+): Promise<unknown> {
   console.log(`[DEBUG] handleClientCommand called - type: ${command.type}, clientId: ${clientId}`)
 
   switch (command.type) {
@@ -1306,6 +1316,31 @@ async function handleClientCommand(
           type: 'message',
           message,
         })
+
+        // Trigger async title generation for threads without titles
+        // This is fire-and-forget to avoid blocking message processing
+        const currentThread = getThread(threadId)
+        if (currentThread && !currentThread.title) {
+          // Thread has no title - generate one asynchronously
+          generateThreadTitle(content)
+            .then(async (title) => {
+              await updateThread(threadId, { title, isTitleGenerated: true })
+              console.log(`[DEBUG] Generated title for thread ${threadId}: ${title}`)
+
+              // Broadcast the rename to all subscribed clients
+              const subscribedClients = await getClientsForThread(threadId)
+              for (const subscribedClientId of subscribedClients) {
+                streams.publish('client', subscribedClientId, {
+                  type: 'thread.renamed',
+                  threadId,
+                  title,
+                })
+              }
+            })
+            .catch((err) => {
+              console.error(`[title-gen] Failed to generate title for thread ${threadId}:`, err)
+            })
+        }
 
         // Trigger AI SDK agent for LLM processing (async execution)
         if (agentConfig) {
@@ -1437,7 +1472,10 @@ async function handleClientCommand(
 
     case 'thread.rename': {
       console.log('[DEBUG] Handling thread.rename command:', command)
-      await updateThread(command.threadId, { title: command.title })
+      await updateThread(command.threadId, {
+        title: command.title,
+        isTitleGenerated: false, // User manually set this title
+      })
 
       // Acknowledge rename
       streams.publish('client', clientId, {
@@ -1474,6 +1512,93 @@ async function handleClientCommand(
         thread,
       })
       break
+    }
+
+    case 'settings.get': {
+      console.log('[DEBUG] Handling settings.get command:', command)
+      // Note: Settings queries will be implemented in parallel task
+      // For now, this is a placeholder that will be filled when settings.ts is available
+      const { getSetting } = await import('./db/queries/settings')
+      const setting = await getSetting(command.key)
+
+      return { value: setting?.value ?? null }
+    }
+
+    case 'settings.update': {
+      console.log('[DEBUG] Handling settings.update command:', command)
+      const { setSetting } = await import('./db/queries/settings')
+      await setSetting(command.key, command.value)
+
+      return { success: true }
+    }
+
+    case 'settings.getToolDefaults': {
+      console.log('[DEBUG] Handling settings.getToolDefaults command')
+      const { getToolDefaults } = await import('./db/queries/settings')
+      const toolDefaults = await getToolDefaults()
+
+      return { toolDefaults: toolDefaults ?? {} }
+    }
+
+    case 'settings.updateToolDefaults': {
+      console.log('[DEBUG] Handling settings.updateToolDefaults command:', command)
+      const { setToolDefaults } = await import('./db/queries/settings')
+      await setToolDefaults(command.toolDefaults)
+
+      return { success: true }
+    }
+
+    case 'tools.list': {
+      console.log('[DEBUG] Handling tools.list command:', command)
+
+      // Get all available tools from workers
+      const availableTools = getAvailableTools()
+
+      // Get tool configuration (thread-specific or global defaults)
+      let toolConfig: ToolConfig = {}
+
+      if (command.threadId) {
+        // Get thread's tool config
+        const thread = getThread(command.threadId)
+        if (thread && (thread as any).toolConfig) {
+          toolConfig = (thread as any).toolConfig as ToolConfig
+        } else {
+          // Fall back to global defaults if thread doesn't have config
+          const { getToolDefaults } = await import('./db/queries/settings')
+          toolConfig = (await getToolDefaults()) ?? {}
+        }
+      } else {
+        // Get global defaults
+        const { getToolDefaults } = await import('./db/queries/settings')
+        toolConfig = (await getToolDefaults()) ?? {}
+      }
+
+      // Map tools with their access levels
+      const toolsWithAccess = availableTools.map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        inputSchema: tool.inputSchema,
+        annotations: tool.annotations,
+        accessLevel: (toolConfig[tool.name] as ToolAccessLevel) ?? 'approval', // Default to 'approval'
+      }))
+
+      return { tools: toolsWithAccess }
+    }
+
+    case 'thread.updateToolConfig': {
+      console.log('[DEBUG] Handling thread.updateToolConfig command:', command)
+
+      // Update thread's tool configuration using existing updateThread function
+      const updatedThread = await updateThread(command.threadId, {
+        toolConfig: command.toolConfig,
+      })
+
+      if (!updatedThread) {
+        throw new Error(`Thread not found: ${command.threadId}`)
+      }
+
+      console.log('[DEBUG] Thread tool config updated successfully')
+      return { success: true }
     }
   }
 }
