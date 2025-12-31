@@ -7,18 +7,18 @@
  */
 
 import type {
-	ClientCommand,
-	CreateScheduleInput,
-	CreateTaskInput,
-	Message,
-	Schedule,
-	Task,
-	Thread,
-	TopologyData,
-	UpdateScheduleInput,
-	UpdateTaskInput,
-	UpdateWorkerInput,
-	Worker,
+  ClientCommand,
+  CreateScheduleInput,
+  CreateTaskInput,
+  Message,
+  Schedule,
+  Task,
+  Thread,
+  TopologyData,
+  UpdateScheduleInput,
+  UpdateTaskInput,
+  UpdateWorkerInput,
+  Worker,
 } from "@remy/core";
 import { getHubConfig } from "./config";
 
@@ -28,143 +28,143 @@ const config = getHubConfig();
  * Fetch all threads for the current client
  */
 export async function fetchThreads(): Promise<Thread[]> {
-	const response = await fetch(
-		`${config.hubUrl}/clients/${config.clientId}/threads`,
-		{
-			method: "GET",
-			headers: {
-				"Content-Type": "application/json",
-			},
-		},
-	);
+  const response = await fetch(
+    `${config.hubUrl}/clients/${config.clientId}/threads`,
+    {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+      },
+    }
+  );
 
-	if (!response.ok) {
-		throw new Error(`Failed to fetch threads: ${response.statusText}`);
-	}
+  if (!response.ok) {
+    throw new Error(`Failed to fetch threads: ${response.statusText}`);
+  }
 
-	const json = await response.json();
+  const json = await response.json();
 
-	// Handle various response formats: [...], { data: [...] }, { threads: [...] }
-	const data = (
-		Array.isArray(json) ? json : (json.threads ?? json.data ?? [])
-	) as Array<{
-		id: string;
-		title: string | null;
-		status: string;
-		sourceType: string;
-		sourceId: string | null;
-		createdAt: string;
-		updatedAt: string;
-	}>;
+  // Handle various response formats: [...], { data: [...] }, { threads: [...] }
+  const data = (
+    Array.isArray(json) ? json : json.threads ?? json.data ?? []
+  ) as Array<{
+    id: string;
+    title: string | null;
+    status: string;
+    sourceType: string;
+    sourceId: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
 
-	// Convert date strings to Date objects
-	return data.map((thread: (typeof data)[0]) => ({
-		...thread,
-		createdAt: new Date(thread.createdAt),
-		updatedAt: new Date(thread.updatedAt),
-	})) as Thread[];
+  // Convert date strings to Date objects
+  return data.map((thread: (typeof data)[0]) => ({
+    ...thread,
+    createdAt: new Date(thread.createdAt),
+    updatedAt: new Date(thread.updatedAt),
+  })) as Thread[];
 }
 
 /** Persisted tool call from the database */
 export interface PersistedToolCall {
-	id: string;
-	threadId: string;
-	tool: string;
-	arguments: unknown;
-	workerId: string | null;
-	status: "pending" | "running" | "completed" | "failed";
-	result: unknown | null;
-	error: unknown | null;
-	startedAt: Date | null;
-	completedAt: Date | null;
-	createdAt: Date;
+  id: string;
+  threadId: string;
+  tool: string;
+  arguments: unknown;
+  workerId: string | null;
+  status: "pending" | "running" | "completed" | "failed";
+  result: unknown | null;
+  error: unknown | null;
+  startedAt: Date | null;
+  completedAt: Date | null;
+  createdAt: Date;
 }
 
 /**
  * Fetch all tool calls for a specific thread
  */
 export async function fetchToolCalls(
-	threadId: string,
+  threadId: string
 ): Promise<PersistedToolCall[]> {
-	const response = await fetch(
-		`${config.hubUrl}/threads/${threadId}/tool-calls`,
-		{
-			method: "GET",
-			headers: {
-				"Content-Type": "application/json",
-			},
-		},
-	);
+  const response = await fetch(
+    `${config.hubUrl}/threads/${threadId}/tool-calls`,
+    {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+      },
+    }
+  );
 
-	if (!response.ok) {
-		throw new Error(`Failed to fetch tool calls: ${response.statusText}`);
-	}
+  if (!response.ok) {
+    throw new Error(`Failed to fetch tool calls: ${response.statusText}`);
+  }
 
-	const json = await response.json();
+  const json = await response.json();
 
-	// Handle various response formats
-	const data = (
-		Array.isArray(json) ? json : (json.toolCalls ?? json.data ?? [])
-	) as Array<{
-		id: string;
-		threadId: string;
-		tool: string;
-		arguments: unknown;
-		workerId: string | null;
-		status: string;
-		result: unknown | null;
-		error: unknown | null;
-		startedAt: string | null;
-		completedAt: string | null;
-		createdAt: string;
-	}>;
+  // Handle various response formats
+  const data = (
+    Array.isArray(json) ? json : json.toolCalls ?? json.data ?? []
+  ) as Array<{
+    id: string;
+    threadId: string;
+    tool: string;
+    arguments: unknown;
+    workerId: string | null;
+    status: string;
+    result: unknown | null;
+    error: unknown | null;
+    startedAt: string | null;
+    completedAt: string | null;
+    createdAt: string;
+  }>;
 
-	// Convert date strings to Date objects
-	return data.map((tc) => ({
-		...tc,
-		status: tc.status as PersistedToolCall["status"],
-		startedAt: tc.startedAt ? new Date(tc.startedAt) : null,
-		completedAt: tc.completedAt ? new Date(tc.completedAt) : null,
-		createdAt: new Date(tc.createdAt),
-	}));
+  // Convert date strings to Date objects
+  return data.map((tc) => ({
+    ...tc,
+    status: tc.status as PersistedToolCall["status"],
+    startedAt: tc.startedAt ? new Date(tc.startedAt) : null,
+    completedAt: tc.completedAt ? new Date(tc.completedAt) : null,
+    createdAt: new Date(tc.createdAt),
+  }));
 }
 
 /**
  * Fetch all messages for a specific thread
  */
 export async function fetchMessages(threadId: string): Promise<Message[]> {
-	const response = await fetch(
-		`${config.hubUrl}/threads/${threadId}/messages`,
-		{
-			method: "GET",
-			headers: {
-				"Content-Type": "application/json",
-			},
-		},
-	);
+  const response = await fetch(
+    `${config.hubUrl}/threads/${threadId}/messages`,
+    {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+      },
+    }
+  );
 
-	if (!response.ok) {
-		throw new Error(`Failed to fetch messages: ${response.statusText}`);
-	}
+  if (!response.ok) {
+    throw new Error(`Failed to fetch messages: ${response.statusText}`);
+  }
 
-	const json = await response.json();
+  const json = await response.json();
 
-	// Handle various response formats: [...], { data: [...] }, { messages: [...] }
-	const data = (
-		Array.isArray(json) ? json : (json.messages ?? json.data ?? [])
-	) as Array<{
-		id: string;
-		threadId: string;
-		role: string;
-		content: string;
-		createdAt: string;
-	}>;
+  // Handle various response formats: [...], { data: [...] }, { messages: [...] }
+  const data = (
+    Array.isArray(json) ? json : json.messages ?? json.data ?? []
+  ) as Array<{
+    id: string;
+    threadId: string;
+    role: string;
+    content: string;
+    createdAt: string;
+  }>;
 
-	// Convert date strings to Date objects
-	return data.map((message: (typeof data)[0]) => ({
-		...message,
-		createdAt: new Date(message.createdAt),
-	})) as Message[];
+  // Convert date strings to Date objects
+  return data.map((message: (typeof data)[0]) => ({
+    ...message,
+    createdAt: new Date(message.createdAt),
+  })) as Message[];
 }
 
 /**
@@ -174,20 +174,20 @@ export async function fetchMessages(threadId: string): Promise<Message[]> {
  * TypeScript will enforce the correct shape for each command type.
  */
 export async function sendCommand(command: ClientCommand): Promise<void> {
-	const response = await fetch(
-		`${config.hubUrl}/clients/${config.clientId}/commands`,
-		{
-			method: "POST",
-			headers: {
-				"Content-Type": "application/json",
-			},
-			body: JSON.stringify(command),
-		},
-	);
+  const response = await fetch(
+    `${config.hubUrl}/clients/${config.clientId}/commands`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(command),
+    }
+  );
 
-	if (!response.ok) {
-		throw new Error(`Failed to send command: ${response.statusText}`);
-	}
+  if (!response.ok) {
+    throw new Error(`Failed to send command: ${response.statusText}`);
+  }
 }
 
 /**
@@ -197,14 +197,14 @@ export async function sendCommand(command: ClientCommand): Promise<void> {
  * If content is empty/omitted, only the thread is created (no message).
  */
 export async function sendMessage(
-	content: string,
-	threadId?: string,
+  content: string,
+  threadId?: string
 ): Promise<void> {
-	return sendCommand({
-		type: "message.send",
-		content,
-		...(threadId && { threadId }),
-	});
+  return sendCommand({
+    type: "message.send",
+    content,
+    ...(threadId && { threadId }),
+  });
 }
 
 /**
@@ -214,123 +214,123 @@ export async function sendMessage(
  * The user can start a conversation in the new thread.
  */
 export async function createThread(title?: string): Promise<void> {
-	return sendCommand({
-		type: "thread.create",
-		...(title && { title }),
-	});
+  return sendCommand({
+    type: "thread.create",
+    ...(title && { title }),
+  });
 }
 
 /**
  * Subscribe to real-time updates for a thread
  */
 export async function subscribeToThread(threadId: string): Promise<void> {
-	return sendCommand({
-		type: "thread.subscribe",
-		threadId,
-	});
+  return sendCommand({
+    type: "thread.subscribe",
+    threadId,
+  });
 }
 
 /**
  * Unsubscribe from real-time updates for a thread
  */
 export async function unsubscribeFromThread(threadId: string): Promise<void> {
-	return sendCommand({
-		type: "thread.unsubscribe",
-		threadId,
-	});
+  return sendCommand({
+    type: "thread.unsubscribe",
+    threadId,
+  });
 }
 
 /**
  * Cancel a running thread (stops AI processing)
  */
 export async function cancelThread(threadId: string): Promise<void> {
-	return sendCommand({
-		type: "thread.cancel",
-		threadId,
-	});
+  return sendCommand({
+    type: "thread.cancel",
+    threadId,
+  });
 }
 
 /**
  * Rename a thread
  */
 export async function renameThread(
-	threadId: string,
-	title: string,
+  threadId: string,
+  title: string
 ): Promise<void> {
-	return sendCommand({
-		type: "thread.rename",
-		threadId,
-		title,
-	});
+  return sendCommand({
+    type: "thread.rename",
+    threadId,
+    title,
+  });
 }
 
 /**
  * Delete a thread
  */
 export async function deleteThread(threadId: string): Promise<void> {
-	return sendCommand({
-		type: "thread.delete",
-		threadId,
-	});
+  return sendCommand({
+    type: "thread.delete",
+    threadId,
+  });
 }
 
 /**
  * Resolve an approval request
  */
 export async function resolveApproval(
-	approvalId: string,
-	decision: "approved" | "denied",
+  approvalId: string,
+  decision: "approved" | "denied"
 ): Promise<void> {
-	return sendCommand({
-		type: "approval.resolve",
-		approvalId,
-		decision,
-	});
+  return sendCommand({
+    type: "approval.resolve",
+    approvalId,
+    decision,
+  });
 }
 
 /**
  * Auth status response from hub
  */
 export interface AuthStatus {
-	provider: "anthropic";
-	authMode: "oauth" | "apiKey";
-	modelId: string;
-	subscription: {
-		type: "claude-max" | "api-key";
-		label: string;
-	};
+  provider: "anthropic";
+  authMode: "oauth" | "apiKey";
+  modelId: string;
+  subscription: {
+    type: "claude-max" | "api-key";
+    label: string;
+  };
 }
 
 /**
  * Fetch authentication status from hub
  */
 export async function fetchAuthStatus(): Promise<AuthStatus> {
-	const response = await fetch(`${config.hubUrl}/auth/status`, {
-		method: "GET",
-		headers: {
-			"Content-Type": "application/json",
-		},
-	});
+  const response = await fetch(`${config.hubUrl}/auth/status`, {
+    method: "GET",
+    headers: {
+      "Content-Type": "application/json",
+    },
+  });
 
-	if (!response.ok) {
-		throw new Error(`Failed to fetch auth status: ${response.statusText}`);
-	}
+  if (!response.ok) {
+    throw new Error(`Failed to fetch auth status: ${response.statusText}`);
+  }
 
-	return response.json();
+  return response.json();
 }
 
 /**
  * Get the URL for SSE event stream
  */
 export function getEventsUrl(): string {
-	return `${config.hubUrl}/clients/${config.clientId}/events`;
+  return `${config.hubUrl}/clients/${config.clientId}/events`;
 }
 
 /**
  * Get the current client ID
  */
 export function getClientId(): string {
-	return config.clientId;
+  return config.clientId;
 }
 
 /**
@@ -340,516 +340,525 @@ export function getClientId(): string {
  * The stream name is "state:default" which contains all state events.
  */
 export function getStreamUrl(): string {
-	// Use VITE_STREAM_URL if set, otherwise derive from hub URL
-	if (import.meta.env.VITE_STREAM_URL) {
-		return import.meta.env.VITE_STREAM_URL;
-	}
-
-	// Default: stream server on port 4437 with state:default stream
-	return "http://localhost:4437/v1/stream/state:default";
+  // Use VITE_STREAM_URL if set, otherwise derive from hub URL
+  if (import.meta.env.VITE_STREAM_URL) {
+    return import.meta.env.VITE_STREAM_URL;
+  }
+  throw new Error("VITE_STREAM_URL is not set");
 }
 
 /**
  * Fetch all workers
  */
 export async function fetchWorkers(): Promise<Worker[]> {
-	const response = await fetch(`${config.hubUrl}/workers`, {
-		method: "GET",
-		headers: {
-			"Content-Type": "application/json",
-		},
-	});
+  const response = await fetch(`${config.hubUrl}/workers`, {
+    method: "GET",
+    headers: {
+      "Content-Type": "application/json",
+    },
+  });
 
-	if (!response.ok) {
-		throw new Error(`Failed to fetch workers: ${response.statusText}`);
-	}
+  if (!response.ok) {
+    throw new Error(`Failed to fetch workers: ${response.statusText}`);
+  }
 
-	const json = await response.json();
+  const json = await response.json();
 
-	// Handle various response formats: [...], { data: [...] }, { workers: [...] }
-	const data = (
-		Array.isArray(json) ? json : (json.workers ?? json.data ?? [])
-	) as Array<{
-		id: string;
-		name: string | null;
-		secretHash: string;
-		platform: Worker["platform"];
-		capabilities: string[];
-		tools: unknown | null;
-		status: Worker["status"];
-		lastHeartbeat: string | null;
-		createdAt: string;
-	}>;
+  // Handle various response formats: [...], { data: [...] }, { workers: [...] }
+  const data = (
+    Array.isArray(json) ? json : json.workers ?? json.data ?? []
+  ) as Array<{
+    id: string;
+    name: string | null;
+    secretHash: string;
+    platform: Worker["platform"];
+    capabilities: string[];
+    tools: unknown | null;
+    status: Worker["status"];
+    lastHeartbeat: string | null;
+    createdAt: string;
+  }>;
 
-	// Convert date strings to Date objects
-	return data.map((worker) => ({
-		...worker,
-		lastHeartbeat: worker.lastHeartbeat ? new Date(worker.lastHeartbeat) : null,
-		createdAt: new Date(worker.createdAt),
-	})) as Worker[];
+  // Convert date strings to Date objects
+  return data.map((worker) => ({
+    ...worker,
+    lastHeartbeat: worker.lastHeartbeat ? new Date(worker.lastHeartbeat) : null,
+    createdAt: new Date(worker.createdAt),
+  })) as Worker[];
 }
 
 /**
  * Update a worker
  */
 export async function updateWorker(
-	id: string,
-	data: UpdateWorkerInput,
+  id: string,
+  data: UpdateWorkerInput
 ): Promise<Worker> {
-	const response = await fetch(`${config.hubUrl}/workers/${id}`, {
-		method: "PATCH",
-		headers: {
-			"Content-Type": "application/json",
-		},
-		body: JSON.stringify(data),
-	});
+  const response = await fetch(`${config.hubUrl}/workers/${id}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(data),
+  });
 
-	if (!response.ok) {
-		throw new Error(`Failed to update worker: ${response.statusText}`);
-	}
+  if (!response.ok) {
+    throw new Error(`Failed to update worker: ${response.statusText}`);
+  }
 
-	const json = await response.json();
+  const json = await response.json();
 
-	// Handle response format
-	const worker = (json.worker ?? json.data ?? json) as {
-		id: string;
-		name: string | null;
-		secretHash: string;
-		platform: Worker["platform"];
-		capabilities: string[];
-		tools: unknown | null;
-		status: Worker["status"];
-		lastHeartbeat: string | null;
-		createdAt: string;
-	};
+  // Handle response format
+  const worker = (json.worker ?? json.data ?? json) as {
+    id: string;
+    name: string | null;
+    secretHash: string;
+    platform: Worker["platform"];
+    capabilities: string[];
+    tools: unknown | null;
+    status: Worker["status"];
+    lastHeartbeat: string | null;
+    createdAt: string;
+  };
 
-	// Convert date strings to Date objects
-	return {
-		...worker,
-		lastHeartbeat: worker.lastHeartbeat ? new Date(worker.lastHeartbeat) : null,
-		createdAt: new Date(worker.createdAt),
-	} as Worker;
+  // Convert date strings to Date objects
+  return {
+    ...worker,
+    lastHeartbeat: worker.lastHeartbeat ? new Date(worker.lastHeartbeat) : null,
+    createdAt: new Date(worker.createdAt),
+  } as Worker;
 }
 
 /**
  * Fetch all schedules
  */
 export async function fetchSchedules(): Promise<Schedule[]> {
-	const response = await fetch(`${config.hubUrl}/schedules`, {
-		method: "GET",
-		headers: {
-			"Content-Type": "application/json",
-		},
-	});
+  const response = await fetch(`${config.hubUrl}/schedules`, {
+    method: "GET",
+    headers: {
+      "Content-Type": "application/json",
+    },
+  });
 
-	if (!response.ok) {
-		throw new Error(`Failed to fetch schedules: ${response.statusText}`);
-	}
+  if (!response.ok) {
+    throw new Error(`Failed to fetch schedules: ${response.statusText}`);
+  }
 
-	const json = await response.json();
+  const json = await response.json();
 
-	// Handle various response formats: [...], { data: [...] }, { schedules: [...] }
-	// biome-ignore lint/suspicious/noExplicitAny: API response parsing
-	const data = Array.isArray(json) ? json : ((json as any).schedules ?? (json as any).data ?? []);
+  // Handle various response formats: [...], { data: [...] }, { schedules: [...] }
+  // biome-ignore lint/suspicious/noExplicitAny: API response parsing
+  const data = Array.isArray(json)
+    ? json
+    : (json as any).schedules ?? (json as any).data ?? [];
 
-	// Convert each schedule using shared parser
-	return data.map((item: unknown) => parseScheduleResponse(item));
+  // Convert each schedule using shared parser
+  return data.map((item: unknown) => parseScheduleResponse(item));
 }
 
 /**
  * Create a new schedule
  */
 export async function createSchedule(
-	data: CreateScheduleInput,
+  data: CreateScheduleInput
 ): Promise<Schedule> {
-	const response = await fetch(`${config.hubUrl}/schedules`, {
-		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-		},
-		body: JSON.stringify(data),
-	});
+  const response = await fetch(`${config.hubUrl}/schedules`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(data),
+  });
 
-	if (!response.ok) {
-		throw new Error(`Failed to create schedule: ${response.statusText}`);
-	}
+  if (!response.ok) {
+    throw new Error(`Failed to create schedule: ${response.statusText}`);
+  }
 
-	const json = await response.json();
+  const json = await response.json();
 
-	return parseScheduleResponse(json);
+  return parseScheduleResponse(json);
 }
 
 /**
  * Parse schedule response from API into proper Schedule type
  */
 function parseScheduleResponse(json: unknown): Schedule {
-	// Handle response format - server returns discriminated union
-	// biome-ignore lint/suspicious/noExplicitAny: API response parsing
-	const raw = (json as any).schedule ?? (json as any).data ?? json;
+  // Handle response format - server returns discriminated union
+  // biome-ignore lint/suspicious/noExplicitAny: API response parsing
+  const raw = (json as any).schedule ?? (json as any).data ?? json;
 
-	// Convert date strings to Date objects and handle discriminated union
-	const base = {
-		id: raw.id,
-		name: raw.name,
-		enabled: raw.enabled,
-		timezone: raw.timezone ?? "UTC",
-		nextRunAt: raw.nextRunAt ? new Date(raw.nextRunAt) : null,
-		lastRunAt: raw.lastRunAt ? new Date(raw.lastRunAt) : null,
-		createdAt: new Date(raw.createdAt),
-		retryEnabled: raw.retryEnabled ?? false,
-		maxRetries: raw.maxRetries ?? 3,
-		retryDelayMs: raw.retryDelayMs ?? 60000,
-		retryBackoffMultiplier: raw.retryBackoffMultiplier ?? 2.0,
-	};
+  // Convert date strings to Date objects and handle discriminated union
+  const base = {
+    id: raw.id,
+    name: raw.name,
+    enabled: raw.enabled,
+    timezone: raw.timezone ?? "UTC",
+    nextRunAt: raw.nextRunAt ? new Date(raw.nextRunAt) : null,
+    lastRunAt: raw.lastRunAt ? new Date(raw.lastRunAt) : null,
+    createdAt: new Date(raw.createdAt),
+    retryEnabled: raw.retryEnabled ?? false,
+    maxRetries: raw.maxRetries ?? 3,
+    retryDelayMs: raw.retryDelayMs ?? 60000,
+    retryBackoffMultiplier: raw.retryBackoffMultiplier ?? 2.0,
+  };
 
-	const execution = raw.execution ?? "agent";
-	const executionFields =
-		execution === "agent"
-			? {
-					execution: "agent" as const,
-					prompt: raw.prompt,
-					threadTitleTemplate: raw.threadTitleTemplate ?? null,
-					allowedTools: raw.allowedTools ?? [],
-				}
-			: {
-					execution: "function" as const,
-					function: raw.function,
-					...(raw.config && { config: raw.config }),
-				};
+  const execution = raw.execution ?? "agent";
+  const executionFields =
+    execution === "agent"
+      ? {
+          execution: "agent" as const,
+          prompt: raw.prompt,
+          threadTitleTemplate: raw.threadTitleTemplate ?? null,
+          allowedTools: raw.allowedTools ?? [],
+        }
+      : {
+          execution: "function" as const,
+          function: raw.function,
+          ...(raw.config && { config: raw.config }),
+        };
 
-	if (raw.type === "once") {
-		return {
-			...base,
-			...executionFields,
-			type: "once" as const,
-			runAt: new Date(raw.runAt),
-		};
-	}
+  if (raw.type === "once") {
+    return {
+      ...base,
+      ...executionFields,
+      type: "once" as const,
+      runAt: new Date(raw.runAt),
+    };
+  }
 
-	return {
-		...base,
-		...executionFields,
-		type: "recurring" as const,
-		cron: raw.cron,
-	};
+  return {
+    ...base,
+    ...executionFields,
+    type: "recurring" as const,
+    cron: raw.cron,
+  };
 }
 
 /**
  * Update a schedule
  */
 export async function updateSchedule(
-	id: string,
-	data: UpdateScheduleInput,
+  id: string,
+  data: UpdateScheduleInput
 ): Promise<Schedule> {
-	const response = await fetch(`${config.hubUrl}/schedules/${id}`, {
-		method: "PATCH",
-		headers: {
-			"Content-Type": "application/json",
-		},
-		body: JSON.stringify(data),
-	});
+  const response = await fetch(`${config.hubUrl}/schedules/${id}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(data),
+  });
 
-	if (!response.ok) {
-		throw new Error(`Failed to update schedule: ${response.statusText}`);
-	}
+  if (!response.ok) {
+    throw new Error(`Failed to update schedule: ${response.statusText}`);
+  }
 
-	const json = await response.json();
+  const json = await response.json();
 
-	return parseScheduleResponse(json);
+  return parseScheduleResponse(json);
 }
 
 /**
  * Delete a schedule
  */
 export async function deleteSchedule(id: string): Promise<void> {
-	const response = await fetch(`${config.hubUrl}/schedules/${id}`, {
-		method: "DELETE",
-		headers: {
-			"Content-Type": "application/json",
-		},
-	});
+  const response = await fetch(`${config.hubUrl}/schedules/${id}`, {
+    method: "DELETE",
+    headers: {
+      "Content-Type": "application/json",
+    },
+  });
 
-	if (!response.ok) {
-		throw new Error(`Failed to delete schedule: ${response.statusText}`);
-	}
+  if (!response.ok) {
+    throw new Error(`Failed to delete schedule: ${response.statusText}`);
+  }
 }
 
 /**
  * Fetch a single schedule by ID
  */
 export async function fetchSchedule(id: string): Promise<Schedule> {
-	const response = await fetch(`${config.hubUrl}/schedules/${id}`, {
-		method: "GET",
-		headers: {
-			"Content-Type": "application/json",
-		},
-	});
+  const response = await fetch(`${config.hubUrl}/schedules/${id}`, {
+    method: "GET",
+    headers: {
+      "Content-Type": "application/json",
+    },
+  });
 
-	if (!response.ok) {
-		throw new Error(`Failed to fetch schedule: ${response.statusText}`);
-	}
+  if (!response.ok) {
+    throw new Error(`Failed to fetch schedule: ${response.statusText}`);
+  }
 
-	const json = await response.json();
+  const json = await response.json();
 
-	return parseScheduleResponse(json);
+  return parseScheduleResponse(json);
 }
 
 /**
  * Fetch execution history (runs) for a schedule
  */
-export async function fetchScheduleRuns(scheduleId: string): Promise<import("@remy/core").ScheduleRun[]> {
-	const response = await fetch(`${config.hubUrl}/schedules/${scheduleId}/runs`, {
-		method: "GET",
-		headers: {
-			"Content-Type": "application/json",
-		},
-	});
+export async function fetchScheduleRuns(
+  scheduleId: string
+): Promise<import("@remy/core").ScheduleRun[]> {
+  const response = await fetch(
+    `${config.hubUrl}/schedules/${scheduleId}/runs`,
+    {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+      },
+    }
+  );
 
-	if (!response.ok) {
-		throw new Error(`Failed to fetch schedule runs: ${response.statusText}`);
-	}
+  if (!response.ok) {
+    throw new Error(`Failed to fetch schedule runs: ${response.statusText}`);
+  }
 
-	const json = await response.json();
+  const json = await response.json();
 
-	// Handle various response formats
-	const data = (
-		Array.isArray(json) ? json : (json.runs ?? json.data ?? [])
-	) as Array<{
-		id: string;
-		scheduleId: string;
-		threadId: string | null;
-		startedAt: string;
-		completedAt: string | null;
-		durationMs: number | null;
-		status: string;
-		errorType: string | null;
-		errorMessage: string | null;
-		errorStack: string | null;
-		attemptNumber: number;
-		retryOfRunId: string | null;
-		triggeredBy: string;
-		scheduledTime: string;
-	}>;
+  // Handle various response formats
+  const data = (
+    Array.isArray(json) ? json : json.runs ?? json.data ?? []
+  ) as Array<{
+    id: string;
+    scheduleId: string;
+    threadId: string | null;
+    startedAt: string;
+    completedAt: string | null;
+    durationMs: number | null;
+    status: string;
+    errorType: string | null;
+    errorMessage: string | null;
+    errorStack: string | null;
+    attemptNumber: number;
+    retryOfRunId: string | null;
+    triggeredBy: string;
+    scheduledTime: string;
+  }>;
 
-	// Convert date strings to Date objects
-	return data.map((run) => ({
-		...run,
-		startedAt: new Date(run.startedAt),
-		completedAt: run.completedAt ? new Date(run.completedAt) : null,
-		scheduledTime: new Date(run.scheduledTime),
-	})) as import("@remy/core").ScheduleRun[];
+  // Convert date strings to Date objects
+  return data.map((run) => ({
+    ...run,
+    startedAt: new Date(run.startedAt),
+    completedAt: run.completedAt ? new Date(run.completedAt) : null,
+    scheduledTime: new Date(run.scheduledTime),
+  })) as import("@remy/core").ScheduleRun[];
 }
 
 /**
  * Trigger a schedule to run immediately
  */
 export async function triggerSchedule(id: string): Promise<void> {
-	const response = await fetch(`${config.hubUrl}/schedules/${id}/run`, {
-		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-		},
-	});
+  const response = await fetch(`${config.hubUrl}/schedules/${id}/run`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+  });
 
-	if (!response.ok) {
-		throw new Error(`Failed to trigger schedule: ${response.statusText}`);
-	}
+  if (!response.ok) {
+    throw new Error(`Failed to trigger schedule: ${response.statusText}`);
+  }
 }
 
 /**
  * Fetch topology data
  */
 export async function fetchTopology(): Promise<TopologyData> {
-	const response = await fetch(`${config.hubUrl}/topology`, {
-		method: "GET",
-		headers: {
-			"Content-Type": "application/json",
-		},
-	});
+  const response = await fetch(`${config.hubUrl}/topology`, {
+    method: "GET",
+    headers: {
+      "Content-Type": "application/json",
+    },
+  });
 
-	if (!response.ok) {
-		throw new Error(`Failed to fetch topology: ${response.statusText}`);
-	}
+  if (!response.ok) {
+    throw new Error(`Failed to fetch topology: ${response.statusText}`);
+  }
 
-	const json = await response.json();
+  const json = await response.json();
 
-	// Handle response format
-	const topology = (json.topology ?? json.data ?? json) as {
-		hub: {
-			id: string;
-			stats: TopologyData["hub"]["stats"];
-		};
-		nodes: Array<{
-			id: string;
-			type: TopologyData["nodes"][0]["type"];
-			status: TopologyData["nodes"][0]["status"];
-			label: string;
-			metadata?: {
-				name?: string;
-				platform?: string;
-				capabilities?: string[];
-				connectedAt?: string;
-				[key: string]: unknown;
-			};
-			x?: number;
-			y?: number;
-		}>;
-		connections: Array<{
-			from: string;
-			to: string;
-			status: TopologyData["connections"][0]["status"];
-			messageCount: number;
-			latency?: number;
-			lastActivity?: string;
-		}>;
-		timestamp: string;
-	};
+  // Handle response format
+  const topology = (json.topology ?? json.data ?? json) as {
+    hub: {
+      id: string;
+      stats: TopologyData["hub"]["stats"];
+    };
+    nodes: Array<{
+      id: string;
+      type: TopologyData["nodes"][0]["type"];
+      status: TopologyData["nodes"][0]["status"];
+      label: string;
+      metadata?: {
+        name?: string;
+        platform?: string;
+        capabilities?: string[];
+        connectedAt?: string;
+        [key: string]: unknown;
+      };
+      x?: number;
+      y?: number;
+    }>;
+    connections: Array<{
+      from: string;
+      to: string;
+      status: TopologyData["connections"][0]["status"];
+      messageCount: number;
+      latency?: number;
+      lastActivity?: string;
+    }>;
+    timestamp: string;
+  };
 
-	// Convert date strings to Date objects
-	return {
-		...topology,
-		nodes: topology.nodes.map((node) => ({
-			...node,
-			metadata: node.metadata
-				? {
-						...node.metadata,
-						connectedAt: node.metadata.connectedAt
-							? new Date(node.metadata.connectedAt)
-							: undefined,
-					}
-				: undefined,
-		})),
-		connections: topology.connections.map((conn) => ({
-			...conn,
-			lastActivity: conn.lastActivity ? new Date(conn.lastActivity) : undefined,
-		})),
-		timestamp: new Date(topology.timestamp),
-	} as TopologyData;
+  // Convert date strings to Date objects
+  return {
+    ...topology,
+    nodes: topology.nodes.map((node) => ({
+      ...node,
+      metadata: node.metadata
+        ? {
+            ...node.metadata,
+            connectedAt: node.metadata.connectedAt
+              ? new Date(node.metadata.connectedAt)
+              : undefined,
+          }
+        : undefined,
+    })),
+    connections: topology.connections.map((conn) => ({
+      ...conn,
+      lastActivity: conn.lastActivity ? new Date(conn.lastActivity) : undefined,
+    })),
+    timestamp: new Date(topology.timestamp),
+  } as TopologyData;
 }
 
 /**
  * Create a new task
  */
 export async function createTask(data: CreateTaskInput): Promise<Task> {
-	const response = await fetch(`${config.hubUrl}/tasks`, {
-		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-		},
-		body: JSON.stringify(data),
-	});
+  const response = await fetch(`${config.hubUrl}/tasks`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(data),
+  });
 
-	if (!response.ok) {
-		throw new Error(`Failed to create task: ${response.statusText}`);
-	}
+  if (!response.ok) {
+    throw new Error(`Failed to create task: ${response.statusText}`);
+  }
 
-	const json = await response.json();
+  const json = await response.json();
 
-	// Handle response format
-	const task = (json.task ?? json.data ?? json) as {
-		id: string;
-		source: string;
-		sourceId: string | null;
-		title: string;
-		description: string | null;
-		status: string;
-		priority: number;
-		dueAt: string | null;
-		scheduledAt: string | null;
-		project: string | null;
-		tags: string[];
-		obsidianFile: string | null;
-		obsidianLine: number | null;
-		obsidianChecksum: string | null;
-		obsidianSyncedAt: string | null;
-		threadId: string | null;
-		agentActionable: boolean;
-		completedAt: string | null;
-		createdAt: string;
-		updatedAt: string;
-	};
+  // Handle response format
+  const task = (json.task ?? json.data ?? json) as {
+    id: string;
+    source: string;
+    sourceId: string | null;
+    title: string;
+    description: string | null;
+    status: string;
+    priority: number;
+    dueAt: string | null;
+    scheduledAt: string | null;
+    project: string | null;
+    tags: string[];
+    obsidianFile: string | null;
+    obsidianLine: number | null;
+    obsidianChecksum: string | null;
+    obsidianSyncedAt: string | null;
+    threadId: string | null;
+    agentActionable: boolean;
+    completedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  };
 
-	// Convert date strings to Date objects
-	return {
-		...task,
-		dueAt: task.dueAt ? new Date(task.dueAt) : null,
-		scheduledAt: task.scheduledAt ? new Date(task.scheduledAt) : null,
-		obsidianSyncedAt: task.obsidianSyncedAt ? new Date(task.obsidianSyncedAt) : null,
-		completedAt: task.completedAt ? new Date(task.completedAt) : null,
-		createdAt: new Date(task.createdAt),
-		updatedAt: new Date(task.updatedAt),
-	} as Task;
+  // Convert date strings to Date objects
+  return {
+    ...task,
+    dueAt: task.dueAt ? new Date(task.dueAt) : null,
+    scheduledAt: task.scheduledAt ? new Date(task.scheduledAt) : null,
+    obsidianSyncedAt: task.obsidianSyncedAt
+      ? new Date(task.obsidianSyncedAt)
+      : null,
+    completedAt: task.completedAt ? new Date(task.completedAt) : null,
+    createdAt: new Date(task.createdAt),
+    updatedAt: new Date(task.updatedAt),
+  } as Task;
 }
 
 /**
  * Update a task
  */
 export async function updateTask(
-	id: string,
-	data: UpdateTaskInput,
+  id: string,
+  data: UpdateTaskInput
 ): Promise<Task> {
-	const response = await fetch(`${config.hubUrl}/tasks/${id}`, {
-		method: "PATCH",
-		headers: {
-			"Content-Type": "application/json",
-		},
-		body: JSON.stringify(data),
-	});
+  const response = await fetch(`${config.hubUrl}/tasks/${id}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(data),
+  });
 
-	if (!response.ok) {
-		throw new Error(`Failed to update task: ${response.statusText}`);
-	}
+  if (!response.ok) {
+    throw new Error(`Failed to update task: ${response.statusText}`);
+  }
 
-	const json = await response.json();
+  const json = await response.json();
 
-	// Handle response format
-	const task = (json.task ?? json.data ?? json) as {
-		id: string;
-		source: string;
-		sourceId: string | null;
-		title: string;
-		description: string | null;
-		status: string;
-		priority: number;
-		dueAt: string | null;
-		scheduledAt: string | null;
-		project: string | null;
-		tags: string[];
-		obsidianFile: string | null;
-		obsidianLine: number | null;
-		obsidianChecksum: string | null;
-		obsidianSyncedAt: string | null;
-		threadId: string | null;
-		agentActionable: boolean;
-		completedAt: string | null;
-		createdAt: string;
-		updatedAt: string;
-	};
+  // Handle response format
+  const task = (json.task ?? json.data ?? json) as {
+    id: string;
+    source: string;
+    sourceId: string | null;
+    title: string;
+    description: string | null;
+    status: string;
+    priority: number;
+    dueAt: string | null;
+    scheduledAt: string | null;
+    project: string | null;
+    tags: string[];
+    obsidianFile: string | null;
+    obsidianLine: number | null;
+    obsidianChecksum: string | null;
+    obsidianSyncedAt: string | null;
+    threadId: string | null;
+    agentActionable: boolean;
+    completedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  };
 
-	// Convert date strings to Date objects
-	return {
-		...task,
-		dueAt: task.dueAt ? new Date(task.dueAt) : null,
-		scheduledAt: task.scheduledAt ? new Date(task.scheduledAt) : null,
-		obsidianSyncedAt: task.obsidianSyncedAt ? new Date(task.obsidianSyncedAt) : null,
-		completedAt: task.completedAt ? new Date(task.completedAt) : null,
-		createdAt: new Date(task.createdAt),
-		updatedAt: new Date(task.updatedAt),
-	} as Task;
+  // Convert date strings to Date objects
+  return {
+    ...task,
+    dueAt: task.dueAt ? new Date(task.dueAt) : null,
+    scheduledAt: task.scheduledAt ? new Date(task.scheduledAt) : null,
+    obsidianSyncedAt: task.obsidianSyncedAt
+      ? new Date(task.obsidianSyncedAt)
+      : null,
+    completedAt: task.completedAt ? new Date(task.completedAt) : null,
+    createdAt: new Date(task.createdAt),
+    updatedAt: new Date(task.updatedAt),
+  } as Task;
 }
 
 /**
  * Delete a task
  */
 export async function deleteTask(id: string): Promise<void> {
-	const response = await fetch(`${config.hubUrl}/tasks/${id}`, {
-		method: "DELETE",
-		headers: {
-			"Content-Type": "application/json",
-		},
-	});
+  const response = await fetch(`${config.hubUrl}/tasks/${id}`, {
+    method: "DELETE",
+    headers: {
+      "Content-Type": "application/json",
+    },
+  });
 
-	if (!response.ok) {
-		throw new Error(`Failed to delete task: ${response.statusText}`);
-	}
+  if (!response.ok) {
+    throw new Error(`Failed to delete task: ${response.statusText}`);
+  }
 }
