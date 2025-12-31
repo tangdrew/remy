@@ -43,6 +43,10 @@ const config = defineConfig({
     tanstackStart(),
     viteReact(),
   ],
+  server: {
+    // Allow Tailscale MagicDNS hosts (*.ts.net) for remote development
+    allowedHosts: [".ts.net"],
+  },
   // Required for web workers
   worker: { format: "es" },
   // Optimize dependencies

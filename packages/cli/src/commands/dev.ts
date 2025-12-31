@@ -27,10 +27,12 @@ import { setTasksDatabase } from '@remy/hub/db/queries/tasks'
 import { setThreadsDatabase } from '@remy/hub/db/queries/threads'
 import { setToolCallsDatabase } from '@remy/hub/db/queries/tool-calls'
 import { setWorkersDatabase } from '@remy/hub/registry/workers'
+import type { PluginConfigs } from '@remy/hub/scheduler'
 import { OutboxPublisher, type StreamServer, startStreamServer } from '@remy/hub/streams'
 import type { WorkerRuntime } from '@remy/worker'
 import { Command } from 'commander'
 import { createDevWorker } from './dev-worker'
+import { loadPluginConfigs, getDefaultPluginsDir } from '../plugins/loader'
 
 interface DevOptions {
   port?: string
@@ -39,6 +41,7 @@ interface DevOptions {
   verbose?: boolean
   dataDir?: string
   inMemory?: boolean
+  host?: string
 }
 
 /**
@@ -47,7 +50,8 @@ interface DevOptions {
 async function startDev(options: DevOptions): Promise<void> {
   const port = options.port ? parseInt(options.port, 10) : 3000
   const streamPort = options.streamPort ? parseInt(options.streamPort, 10) : 4437
-  const hubUrl = options.hubUrl ?? `http://localhost:${port}`
+  const host = options.host ?? 'localhost'
+  const hubUrl = options.hubUrl ?? `http://${host}:${port}`
   const verbose = options.verbose ?? false
 
   // Determine data directory for persistent storage
@@ -137,9 +141,10 @@ async function startDev(options: DevOptions): Promise<void> {
     }
     streamServer = await startStreamServer({
       port: streamPort,
+      host,
       dataDir: streamDataDir,
     })
-    console.log(`✅ Stream server running on http://localhost:${streamPort}`)
+    console.log(`✅ Stream server running on http://${host}:${streamPort}`)
 
     // 2. Initialize Drizzle database (for new query functions)
     console.log('🗄️  Initializing Drizzle database...')
@@ -168,18 +173,38 @@ async function startDev(options: DevOptions): Promise<void> {
     await outboxPublisher.start()
     console.log('✅ Outbox publisher started')
 
-    // 5. Start Hub Server
+    // 5. Load plugin configs for scheduled functions
+    console.log('🔌 Loading plugin configurations...')
+    const pluginsDir = getDefaultPluginsDir()
+    const pluginConfigs: PluginConfigs = {}
+
+    try {
+      const configs = await loadPluginConfigs(pluginsDir)
+      for (const config of configs) {
+        // Map plugin configs to the hub's PluginConfigs format
+        if (config.key === 'obsidian' && config.config) {
+          pluginConfigs.obsidian = config.config as unknown as PluginConfigs['obsidian']
+          console.log(`✅ Loaded obsidian config from ${config.sourcePath}`)
+        }
+        // Add more plugin mappings here as needed
+      }
+    } catch (error) {
+      console.warn(`⚠️  Failed to load plugin configs from ${pluginsDir}:`, error)
+    }
+
+    // 6. Start Hub Server
     console.log('🏢 Starting hub server...')
 
     hubServer = await createServer({
       db: drizzleDb,
       port,
-      hostname: 'localhost',
+      hostname: host,
       verbose,
+      pluginConfigs,
     })
-    console.log(`✅ Hub server running on http://localhost:${port}\n`)
+    console.log(`✅ Hub server running on http://${host}:${port}\n`)
 
-    // 5. Start Worker Runtime with dev defaults
+    // 7. Start Worker Runtime with dev defaults
     console.log('🔧 Starting worker...')
     workerRuntime = await createDevWorker({
       workerId: process.env.REMY_WORKER_ID ?? `dev-worker-${Date.now()}`,
@@ -196,8 +221,8 @@ async function startDev(options: DevOptions): Promise<void> {
     console.log('━'.repeat(50))
     console.log('✨ Remy is ready!')
     console.log('━'.repeat(50))
-    console.log(`Hub:      http://localhost:${port}`)
-    console.log(`Streams:  http://localhost:${streamPort}`)
+    console.log(`Hub:      http://${host}:${port}`)
+    console.log(`Streams:  http://${host}:${streamPort}`)
     console.log(`Worker:   Connected (${workerRuntime.getStats().toolCount} tools)`)
     console.log('━'.repeat(50))
     console.log('\nRun `bun client` in another terminal to start the TUI')
@@ -237,4 +262,5 @@ export const devCommand = new Command('dev')
   .option('-v, --verbose', 'Enable verbose logging', false)
   .option('--data-dir <path>', 'Directory for persistent database storage', '.data')
   .option('--in-memory', 'Use in-memory database (no persistence)', false)
+  .option('--host <host>', 'Host to bind servers to', '0.0.0.0')
   .action(startDev)
