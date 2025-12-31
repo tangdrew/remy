@@ -1,8 +1,23 @@
 import { ArrowUp, Loader2 } from "lucide-react";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { sendMessage } from "../lib/hub-client";
-import { cn } from "../lib/utils";
-import { Textarea } from "./ui/textarea";
+import {
+	type KeyboardEvent,
+	forwardRef,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
+import { sendMessage } from "@/lib/hub-client";
+import { cn } from "@/lib/utils";
+import { TaskMentionPopup } from "./TaskMentionPopup";
+import type { TaskState } from "@remy/core/state/schema";
+
+// Wrapper component to avoid biome lint errors for contenteditable
+const Editor = forwardRef<
+	HTMLDivElement,
+	React.HTMLAttributes<HTMLDivElement> & { contentEditable?: boolean }
+>((props, ref) => <div ref={ref} {...props} />);
+Editor.displayName = "Editor";
 
 interface MessageInputProps {
 	threadId: string;
@@ -10,76 +25,240 @@ interface MessageInputProps {
 	onMessageSent?: () => void;
 }
 
+// Data attribute used to identify task mention chips
+const MENTION_DATA_ATTR = "data-task-mention";
+
+/**
+ * Extract plain text content from the contenteditable, converting chips back to syntax
+ */
+function getContentAsText(element: HTMLElement): string {
+	let result = "";
+
+	for (const node of element.childNodes) {
+		if (node.nodeType === Node.TEXT_NODE) {
+			result += node.textContent ?? "";
+		} else if (node.nodeType === Node.ELEMENT_NODE) {
+			const el = node as HTMLElement;
+			if (el.hasAttribute(MENTION_DATA_ATTR)) {
+				// Convert chip back to mention syntax
+				const taskId = el.getAttribute("data-task-id") ?? "";
+				const title = el.getAttribute("data-task-title") ?? el.textContent ?? "";
+				result += `@task[${taskId}](${title})`;
+			} else if (el.tagName === "BR") {
+				result += "\n";
+			} else {
+				// Recurse for other elements
+				result += getContentAsText(el);
+			}
+		}
+	}
+
+	return result;
+}
+
+/**
+ * Create a chip element for a task mention
+ */
+function createChipElement(taskId: string, title: string): HTMLSpanElement {
+	const chip = document.createElement("span");
+	chip.setAttribute(MENTION_DATA_ATTR, "true");
+	chip.setAttribute("data-task-id", taskId);
+	chip.setAttribute("data-task-title", title);
+	chip.contentEditable = "false";
+	chip.className =
+		"inline-flex items-center px-1.5 py-0.5 mx-0.5 rounded text-xs bg-primary/10 text-primary border border-primary/20 align-middle select-none";
+	chip.textContent = title;
+	return chip;
+}
+
+/**
+ * Get text before cursor in contenteditable
+ */
+function getTextBeforeCursor(element: HTMLElement): string {
+	const selection = window.getSelection();
+	if (!selection || selection.rangeCount === 0) return "";
+
+	const range = selection.getRangeAt(0);
+	const preRange = document.createRange();
+	preRange.selectNodeContents(element);
+	preRange.setEnd(range.startContainer, range.startOffset);
+
+	const fragment = preRange.cloneContents();
+	const div = document.createElement("div");
+	div.appendChild(fragment);
+
+	return getContentAsText(div);
+}
+
 export function MessageInput({
 	threadId,
 	className,
 	onMessageSent,
 }: MessageInputProps) {
-	const [content, setContent] = useState("");
 	const [isSending, setIsSending] = useState(false);
-	const textareaRef = useRef<HTMLTextAreaElement>(null);
+	const [isEmpty, setIsEmpty] = useState(true);
+	const editorRef = useRef<HTMLDivElement>(null);
+	const [mentionOpen, setMentionOpen] = useState(false);
+	const [mentionQuery, setMentionQuery] = useState("");
 
-	// Auto-resize textarea with max height
-	useEffect(() => {
-		const textarea = textareaRef.current;
-		if (textarea) {
-			textarea.style.height = "auto";
-			const newHeight = Math.min(textarea.scrollHeight, 200); // max 200px
-			textarea.style.height = `${newHeight}px`;
+	// Check if editor is empty
+	const updateEmptyState = useCallback(() => {
+		const editor = editorRef.current;
+		if (editor) {
+			const text = getContentAsText(editor).trim();
+			setIsEmpty(text.length === 0);
 		}
-	}, [content]);
+	}, []);
 
-	const handleSend = async () => {
-		if (!content.trim() || isSending) return;
+	// Handle input changes
+	const handleInput = useCallback(() => {
+		updateEmptyState();
+
+		const editor = editorRef.current;
+		if (!editor) return;
+
+		const textBefore = getTextBeforeCursor(editor);
+		const mentionMatch = textBefore.match(/@(\w*)$/);
+
+		if (mentionMatch) {
+			setMentionOpen(true);
+			setMentionQuery(mentionMatch[1] ?? "");
+		} else {
+			setMentionOpen(false);
+			setMentionQuery("");
+		}
+	}, [updateEmptyState]);
+
+	// Handle sending message
+	const handleSend = useCallback(async () => {
+		const editor = editorRef.current;
+		if (!editor || isSending) return;
+
+		const content = getContentAsText(editor).trim();
+		if (!content) return;
 
 		setIsSending(true);
 		try {
-			await sendMessage(content.trim(), threadId);
-			setContent("");
-			// Reset height
-			if (textareaRef.current) {
-				textareaRef.current.style.height = "auto";
-			}
+			await sendMessage(content, threadId);
+			editor.innerHTML = "";
+			updateEmptyState();
 			onMessageSent?.();
 		} catch (error) {
 			console.error("Failed to send message:", error);
 		} finally {
 			setIsSending(false);
-			textareaRef.current?.focus();
+			editor.focus();
 		}
-	};
+	}, [isSending, threadId, onMessageSent, updateEmptyState]);
 
-	const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-		// Enter to send, Shift+Enter for newline
-		if (e.key === "Enter" && !e.shiftKey) {
-			e.preventDefault();
-			handleSend();
-		}
-	};
+	// Handle task selection from popup
+	const handleTaskSelect = useCallback(
+		(task: TaskState) => {
+			const editor = editorRef.current;
+			if (!editor) return;
 
-	const isDisabled = !content.trim() || isSending;
+			const selection = window.getSelection();
+			if (!selection || selection.rangeCount === 0) return;
+
+			const range = selection.getRangeAt(0);
+
+			// Find and remove the @query text
+			const textBefore = getTextBeforeCursor(editor);
+			const mentionMatch = textBefore.match(/@(\w*)$/);
+
+			if (mentionMatch) {
+				// Delete the @query characters
+				const deleteLength = mentionMatch[0].length;
+
+				// Move range start back to delete the @query
+				for (let i = 0; i < deleteLength; i++) {
+					selection.modify("extend", "backward", "character");
+				}
+				range.deleteContents();
+
+				// Insert the chip
+				const chip = createChipElement(task.id, task.title);
+				range.insertNode(chip);
+
+				// Add a space after and move cursor there
+				const space = document.createTextNode("\u00A0"); // Non-breaking space
+				chip.after(space);
+
+				// Move cursor after the space
+				const newRange = document.createRange();
+				newRange.setStartAfter(space);
+				newRange.collapse(true);
+				selection.removeAllRanges();
+				selection.addRange(newRange);
+			}
+
+			setMentionOpen(false);
+			setMentionQuery("");
+			updateEmptyState();
+			editor.focus();
+		},
+		[updateEmptyState],
+	);
+
+	// Handle keyboard events
+	const handleKeyDown = useCallback(
+		(e: KeyboardEvent<HTMLDivElement>) => {
+			// Let popup handle navigation keys
+			if (
+				mentionOpen &&
+				["Enter", "ArrowUp", "ArrowDown", "Escape"].includes(e.key)
+			) {
+				return;
+			}
+
+			// Enter to send (without shift)
+			if (e.key === "Enter" && !e.shiftKey) {
+				e.preventDefault();
+				handleSend();
+			}
+		},
+		[mentionOpen, handleSend],
+	);
+
+	// Focus editor on mount
+	useEffect(() => {
+		editorRef.current?.focus();
+	}, []);
+
+	const isDisabled = isEmpty || isSending;
 
 	return (
 		<div className={cn("px-6 py-6 pb-8", className)}>
 			<div className="relative flex flex-col w-full max-w-3xl mx-auto bg-muted/40 border border-border/50 rounded-xl focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary/50 transition-all duration-200">
-				<Textarea
-					ref={textareaRef}
-					value={content}
-					onChange={(e) => setContent(e.target.value)}
-					onKeyDown={handleKeyDown}
-					placeholder="Message Remy..."
-					disabled={isSending}
-					className={cn(
-						"w-full resize-none min-h-[52px] max-h-[200px] overflow-y-auto",
-						"border-0 bg-transparent shadow-none focus-visible:ring-0 focus-visible:ring-offset-0",
-						"px-4 py-3.5 pr-12 text-sm",
-						"disabled:opacity-50",
-						"placeholder:text-muted-foreground/70",
+				<div className="relative">
+					{/* Placeholder */}
+					{isEmpty && (
+						<div
+							className="absolute inset-0 px-4 py-3.5 pr-12 text-sm text-muted-foreground/70 pointer-events-none"
+							aria-hidden="true"
+						>
+							Message Remy...
+						</div>
 					)}
-					rows={1}
-				/>
 
-				<div className="absolute right-2 bottom-2">
+					<Editor
+						ref={editorRef}
+						contentEditable={!isSending}
+						onInput={handleInput}
+						onKeyDown={handleKeyDown}
+						suppressContentEditableWarning
+						tabIndex={0}
+						className={cn(
+							"w-full min-h-[52px] max-h-[200px] overflow-y-auto",
+							"border-0 bg-transparent shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 focus:outline-none",
+							"px-4 py-3.5 pr-12 text-sm",
+							"disabled:opacity-50",
+							"[&:empty]:min-h-[52px]",
+						)}
+					/>
+				</div>
+
+				<div className="absolute right-2 bottom-2 z-20">
 					<button
 						onClick={handleSend}
 						disabled={isDisabled}
@@ -101,6 +280,16 @@ export function MessageInput({
 						)}
 					</button>
 				</div>
+
+				<TaskMentionPopup
+					query={mentionQuery}
+					open={mentionOpen}
+					onSelect={handleTaskSelect}
+					onClose={() => {
+						setMentionOpen(false);
+						setMentionQuery("");
+					}}
+				/>
 			</div>
 
 			<div className="mt-2 text-center">
