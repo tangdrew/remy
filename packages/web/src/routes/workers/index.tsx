@@ -6,8 +6,6 @@
  */
 
 import { createFileRoute } from "@tanstack/react-router";
-import { AppLayout } from "../../components/AppLayout";
-import { Header } from "../../components/Header";
 import { WorkerList } from "../../components/workers/WorkerList";
 import { useWorkers } from "../../hooks/useWorkers";
 
@@ -25,33 +23,31 @@ function WorkersRoute() {
 	};
 
 	return (
-		<AppLayout>
-			{/* Header */}
-			<Header className="bg-background/80 backdrop-blur border-b border-border/40">
-				<div className="flex items-center justify-between w-full">
-					<div>
-						<h1 className="text-xl font-semibold">Workers</h1>
-						<p className="text-sm text-muted-foreground">
-							Manage connected workers and their capabilities
-						</p>
-					</div>
-					<div className="flex items-center gap-2">
-						<span className="text-sm text-muted-foreground">
-							{workers.length} worker{workers.length !== 1 ? "s" : ""}
-						</span>
-						<button
-							type="button"
-							onClick={refetch}
-							disabled={loading}
-							className="px-3 py-1.5 text-sm bg-primary/10 text-primary rounded-md hover:bg-primary/20 transition-colors disabled:opacity-50"
-						>
-							Refresh
-						</button>
-					</div>
+		/* Main Content */
+		<div className="flex flex-col h-full overflow-hidden">
+			{/* Page Header */}
+			<div className="flex items-center justify-between w-full px-6 py-4 border-b border-border/40">
+				<div>
+					<h1 className="text-xl font-semibold">Workers</h1>
+					<p className="text-sm text-muted-foreground">
+						Manage connected workers and their capabilities
+					</p>
 				</div>
-			</Header>
+				<div className="flex items-center gap-2">
+					<span className="text-sm text-muted-foreground">
+						{workers.length} worker{workers.length !== 1 ? "s" : ""}
+					</span>
+					<button
+						type="button"
+						onClick={refetch}
+						disabled={loading}
+						className="px-3 py-1.5 text-sm bg-primary/10 text-primary rounded-md hover:bg-primary/20 transition-colors disabled:opacity-50"
+					>
+						Refresh
+					</button>
+				</div>
+			</div>
 
-			{/* Main Content */}
 			<div className="flex-1 overflow-auto p-6">
 				<WorkerList
 					workers={workers}
@@ -61,6 +57,6 @@ function WorkersRoute() {
 					onRefetch={refetch}
 				/>
 			</div>
-		</AppLayout>
+		</div>
 	);
 }

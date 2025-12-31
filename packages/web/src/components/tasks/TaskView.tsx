@@ -1,6 +1,7 @@
-import { ReactNode } from "react";
+import { ReactNode, useState } from "react";
 import { TaskList } from "./TaskList";
-import { TaskState } from "@remy/core/state/schema";
+import { TaskDetailModal } from "./TaskDetailModal";
+import type { TaskState } from "@remy/core/state/schema";
 import { cn } from "@/lib/utils";
 
 interface TaskViewProps {
@@ -20,6 +21,22 @@ export function TaskView({
   headerAction,
   className,
 }: TaskViewProps) {
+  const [selectedTask, setSelectedTask] = useState<TaskState | null>(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  const handleTaskClick = (task: TaskState) => {
+    setSelectedTask(task);
+    setIsModalOpen(true);
+  };
+
+  const handleModalClose = (open: boolean) => {
+    setIsModalOpen(open);
+    if (!open) {
+      // Clear selection after animation completes
+      setTimeout(() => setSelectedTask(null), 200);
+    }
+  };
+
   return (
     <div className={cn("flex flex-col h-full max-w-4xl mx-auto px-8 py-8", className)}>
       <div className="flex items-center gap-3 mb-6">
@@ -32,8 +49,15 @@ export function TaskView({
         <TaskList 
           tasks={tasks} 
           emptyMessage={emptyMessage}
+          onTaskClick={handleTaskClick}
         />
       </div>
+
+      <TaskDetailModal
+        task={selectedTask}
+        open={isModalOpen}
+        onOpenChange={handleModalClose}
+      />
     </div>
   );
 }

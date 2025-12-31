@@ -837,3 +837,19 @@ export async function updateTask(
 		updatedAt: new Date(task.updatedAt),
 	} as Task;
 }
+
+/**
+ * Delete a task
+ */
+export async function deleteTask(id: string): Promise<void> {
+	const response = await fetch(`${config.hubUrl}/tasks/${id}`, {
+		method: "DELETE",
+		headers: {
+			"Content-Type": "application/json",
+		},
+	});
+
+	if (!response.ok) {
+		throw new Error(`Failed to delete task: ${response.statusText}`);
+	}
+}

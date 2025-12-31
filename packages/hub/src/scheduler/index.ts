@@ -43,9 +43,12 @@ function mapScheduleRow(row: {
   readonly cron: string
   readonly run_at: string | null
   readonly enabled: boolean
+  readonly execution: string | null
   readonly prompt: string
   readonly thread_title_template: string | null
   readonly allowed_tools: string | null
+  readonly function: string | null
+  readonly function_config: string | null
   readonly timezone: string
   readonly next_run_at: string | null
   readonly last_run_at: string | null
@@ -55,13 +58,13 @@ function mapScheduleRow(row: {
   readonly retry_backoff_multiplier: number
   readonly created_at: string
 }): Schedule {
+  const execution = (row.execution as 'agent' | 'function') || 'agent'
+
+  // Base fields shared by all schedules
   const base = {
     id: row.id,
     name: row.name,
     enabled: row.enabled,
-    prompt: row.prompt,
-    threadTitleTemplate: row.thread_title_template,
-    allowedTools: row.allowed_tools ? JSON.parse(row.allowed_tools) : [],
     timezone: row.timezone,
     nextRunAt: row.next_run_at ? new Date(row.next_run_at) : null,
     lastRunAt: row.last_run_at ? new Date(row.last_run_at) : null,
@@ -72,19 +75,37 @@ function mapScheduleRow(row: {
     createdAt: new Date(row.created_at),
   }
 
+  // Execution-specific fields
+  const executionFields =
+    execution === 'function'
+      ? {
+          execution: 'function' as const,
+          function: row.function!,
+          config: row.function_config ? JSON.parse(row.function_config) : undefined,
+        }
+      : {
+          execution: 'agent' as const,
+          prompt: row.prompt,
+          threadTitleTemplate: row.thread_title_template,
+          allowedTools: row.allowed_tools ? JSON.parse(row.allowed_tools) : [],
+        }
+
+  // Type-specific fields (timing)
   if (row.type === 'once') {
     return {
       ...base,
+      ...executionFields,
       type: 'once',
       runAt: row.run_at ? new Date(row.run_at) : new Date(),
-    }
+    } as Schedule
   }
 
   return {
     ...base,
+    ...executionFields,
     type: 'recurring',
     cron: row.cron || '0 0 * * *', // Default cron if empty
-  }
+  } as Schedule
 }
 
 /**
@@ -364,14 +385,20 @@ export class Scheduler {
 }
 
 /**
- * Helper function to create a thread from a schedule
+ * Helper function to create a thread from an agent schedule
  * Expands template variables in the thread title
+ *
+ * @throws Error if called with a function schedule
  */
 export function createThreadFromSchedule(schedule: Schedule): {
   title: string
   prompt: string
   allowedTools: string[]
 } {
+  if (schedule.execution === 'function') {
+    throw new Error('createThreadFromSchedule can only be used with agent schedules')
+  }
+
   const title = schedule.threadTitleTemplate
     ? expandTemplate(schedule.threadTitleTemplate, schedule)
     : `Scheduled: ${schedule.name} - ${new Date().toISOString()}`
@@ -411,4 +438,8 @@ export {
   type ScheduledFunction,
 } from './function-registry.js'
 
-export { registerBuiltinFunctions, setFunctionContext } from './functions/index.js'
+export {
+  registerBuiltinFunctions,
+  setFunctionContext,
+  type PluginConfigs,
+} from './functions/index.js'

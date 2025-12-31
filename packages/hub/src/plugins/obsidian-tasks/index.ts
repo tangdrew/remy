@@ -14,7 +14,7 @@
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import * as picomatch from 'picomatch'
+import picomatch from 'picomatch'
 import type { ObsidianConfig, TaskSyncConfig } from '@remy/tools/obsidian/types'
 
 /**

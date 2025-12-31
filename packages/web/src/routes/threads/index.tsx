@@ -6,8 +6,6 @@
 
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback } from "react";
-import { AppLayout } from "../../components/AppLayout";
-import { Header } from "../../components/Header";
 import { useThreads } from "../../store";
 
 // Lazy load ThreadSidebar for client-only rendering
@@ -37,13 +35,9 @@ function ThreadsIndexRoute() {
 	);
 
 	return (
-		<AppLayout>
-			{/* Header */}
-			<Header className="bg-background/80 backdrop-blur border-b border-border/40" />
-
-			{/* Main Content */}
-			<div className="flex-1 flex overflow-hidden">
-				{/* Thread Sidebar */}
+		/* Main Content */
+		<div className="flex-1 flex overflow-hidden">
+			{/* Thread Sidebar */}
 				<div className="w-80 border-r border-border/40 bg-card/30 shrink-0 h-full flex flex-col">
 					<Suspense
 						fallback={
@@ -70,6 +64,5 @@ function ThreadsIndexRoute() {
 					</div>
 				</div>
 			</div>
-		</AppLayout>
 	);
 }

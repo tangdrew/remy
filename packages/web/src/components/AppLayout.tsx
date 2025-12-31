@@ -8,6 +8,7 @@ import { useState } from "react";
 import { ChevronLeft, ChevronRight, Menu } from "lucide-react";
 import { cn } from "../lib/utils";
 import { Navigation } from "./Navigation";
+import { Header } from "./Header";
 import { Button } from "./ui/button";
 import { useMediaQuery } from "../hooks/use-media-query";
 
@@ -111,6 +112,9 @@ export function AppLayout({ children, className }: AppLayoutProps) {
 					className,
 				)}
 			>
+				{/* Header */}
+				<Header className="hidden md:flex bg-background/80 backdrop-blur border-b border-border/40" />
+
 				{/* Mobile Header */}
 				<div className="md:hidden h-14 border-b border-border/40 flex items-center px-4 shrink-0 bg-card/30">
 					<Button

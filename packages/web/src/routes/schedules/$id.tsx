@@ -18,8 +18,6 @@ import {
 	Trash2,
 	TrendingUp,
 } from "lucide-react";
-import { AppLayout } from "../../components/AppLayout";
-import { Header } from "../../components/Header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -143,34 +141,26 @@ function ScheduleDetailRoute() {
 	// Loading state
 	if (loading) {
 		return (
-			<AppLayout>
-				<Header className="bg-background/80 backdrop-blur border-b border-border/40" />
-				<div className="flex-1 flex items-center justify-center">
-					<p className="text-muted-foreground">Loading schedule...</p>
-				</div>
-			</AppLayout>
+			<div className="flex-1 flex items-center justify-center">
+				<p className="text-muted-foreground">Loading schedule...</p>
+			</div>
 		);
 	}
 
 	// Error state
 	if (error || !schedule) {
 		return (
-			<AppLayout>
-				<Header className="bg-background/80 backdrop-blur border-b border-border/40" />
-				<div className="flex-1 flex items-center justify-center">
-					<p className="text-destructive">Error: {error ?? "Schedule not found"}</p>
-				</div>
-			</AppLayout>
+			<div className="flex-1 flex items-center justify-center">
+				<p className="text-destructive">Error: {error ?? "Schedule not found"}</p>
+			</div>
 		);
 	}
 
 	return (
-		<AppLayout>
-			<Header className="bg-background/80 backdrop-blur border-b border-border/40" />
-
+		<>
 			{/* Main Content */}
 			<div className="flex-1 flex flex-col overflow-hidden p-6">
-				{/* Header */}
+			{/* Header */}
 				<div className="mb-6">
 					<div className="flex items-start justify-between mb-2">
 						<div className="flex-1">
@@ -441,6 +431,6 @@ function ScheduleDetailRoute() {
 				onOpenChange={setShowDeleteDialog}
 				onConfirm={handleDelete}
 			/>
-		</AppLayout>
+		</>
 	);
 }

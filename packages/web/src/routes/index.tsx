@@ -5,8 +5,6 @@
 
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Calendar, MessageSquare, Network, Users } from "lucide-react";
-import { AppLayout } from "../components/AppLayout";
-import { Header } from "../components/Header";
 
 export const Route = createFileRoute("/")({
 	component: IndexRoute,
@@ -16,14 +14,10 @@ export const Route = createFileRoute("/")({
 
 function IndexRoute() {
 	return (
-		<AppLayout>
-			{/* Header */}
-			<Header className="bg-background/80 backdrop-blur border-b border-border/40" />
-
-			{/* Dashboard Content */}
-			<div className="flex-1 overflow-auto">
-				<div className="max-w-4xl mx-auto p-8 space-y-8">
-					{/* Welcome Section */}
+		/* Dashboard Content */
+		<div className="flex-1 overflow-auto">
+			<div className="max-w-4xl mx-auto p-8 space-y-8">
+				{/* Welcome Section */}
 					<div className="space-y-2">
 						<h1 className="text-3xl font-bold tracking-tight">
 							Welcome to Remy
@@ -62,7 +56,6 @@ function IndexRoute() {
 					</div>
 				</div>
 			</div>
-		</AppLayout>
 	);
 }
 
