@@ -4,12 +4,14 @@
  */
 
 import type { Message } from "@remy/core";
-import { MessageCircle, Sparkles } from "lucide-react";
+import { MessageCircle, Sparkles, ChevronLeft } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
-import { SecondarySidebarTrigger } from "@/components/ui/secondary-sidebar";
+import { Button } from "@/components/ui/button";
+import { Link } from "@tanstack/react-router";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import {
 	fetchMessages,
 	fetchToolCalls,
@@ -172,6 +174,7 @@ export function ChatView({
 	const scrollAreaRef = useRef<HTMLDivElement>(null);
 	const [userHasScrolledUp, setUserHasScrolledUp] = useState(false);
 	const previousMessageCount = useRef(0);
+	const isMobile = !useMediaQuery("(min-width: 768px)");
 
 	const loadMessages = useCallback(async () => {
 		if (!threadId) return;
@@ -289,10 +292,21 @@ export function ChatView({
 
 	return (
 		<div className="flex flex-col h-full overflow-hidden">
-            <div className="md:hidden flex items-center p-2 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-                <SecondarySidebarTrigger />
-                <span className="ml-2 font-semibold text-sm">Thread</span>
-            </div>
+			{isMobile && (
+				<div className="flex items-center px-2 h-14 border-b border-border/40 shrink-0 bg-background/95 backdrop-blur z-20">
+					<Button
+						variant="ghost"
+						size="icon"
+						className="-ml-1 mr-1 text-muted-foreground"
+						asChild
+					>
+						<Link to="/threads">
+							<ChevronLeft className="w-6 h-6" />
+						</Link>
+					</Button>
+					<span className="font-semibold text-sm">Thread</span>
+				</div>
+			)}
 			<div className="flex-1 min-h-0 overflow-hidden relative">
 				{isLoading && messages.length === 0 ? (
 					<div className="flex h-full flex-col py-2 overflow-y-auto">
@@ -319,17 +333,23 @@ export function ChatView({
 								/>
 							)}
 							{/* Show tool calls: use activeToolCalls during/after streaming, or persistedToolCalls on page load */}
-							{!shouldShowStreaming && (activeToolCalls.length > 0 || persistedToolCalls.length > 0) && (
-								<div className="flex w-full gap-4 px-6 py-2">
-									{/* Spacer to align with message content (avatar width) */}
-									<div className="shrink-0 size-7" />
-									<div className="flex-1 min-w-0">
-										<ToolCallList
-											toolCalls={activeToolCalls.length > 0 ? activeToolCalls : persistedToolCalls}
-										/>
+							{!shouldShowStreaming &&
+								(activeToolCalls.length > 0 ||
+									persistedToolCalls.length > 0) && (
+									<div className="flex w-full gap-4 px-6 py-2">
+										{/* Spacer to align with message content (avatar width) */}
+										<div className="shrink-0 size-7" />
+										<div className="flex-1 min-w-0">
+											<ToolCallList
+												toolCalls={
+													activeToolCalls.length > 0
+														? activeToolCalls
+														: persistedToolCalls
+												}
+											/>
+										</div>
 									</div>
-								</div>
-							)}
+								)}
 							<div ref={messagesEndRef} className="h-4" />
 						</div>
 					</ScrollArea>
