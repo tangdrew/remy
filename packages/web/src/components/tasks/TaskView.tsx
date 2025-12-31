@@ -3,6 +3,7 @@ import { TaskList } from "./TaskList";
 import { TaskDetailModal } from "./TaskDetailModal";
 import type { TaskState } from "@remy/core/state/schema";
 import { cn } from "@/lib/utils";
+import { SecondarySidebarTrigger } from "@/components/ui/secondary-sidebar";
 
 interface TaskViewProps {
   title: string;
@@ -38,8 +39,9 @@ export function TaskView({
   };
 
   return (
-    <div className={cn("flex flex-col h-full max-w-4xl mx-auto px-8 py-8", className)}>
+    <div className={cn("flex flex-col h-full max-w-4xl mx-auto px-4 py-4 md:px-8 md:py-8", className)}>
       <div className="flex items-center gap-3 mb-6">
+        <SecondarySidebarTrigger />
         {icon && <div className="text-primary">{icon}</div>}
         <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
         {headerAction && <div className="ml-auto">{headerAction}</div>}
