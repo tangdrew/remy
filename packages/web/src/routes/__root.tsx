@@ -12,6 +12,9 @@ import { AppLayout } from "@/components/AppLayout";
 // Import CSS with ?url for proper handling in head()
 import appCss from "../styles.css?url";
 
+// Show devtools only in dev mode unless explicitly disabled via VITE_DEVTOOLS=false
+const showDevTools = import.meta.env.DEV && import.meta.env.VITE_DEVTOOLS !== "false";
+
 export const Route = createRootRoute({
 	head: () => ({
 		meta: [
@@ -54,9 +57,13 @@ function RootComponent() {
 			{/* Toast notifications */}
 			<Toaster theme="dark" position="bottom-right" richColors />
 
-			{/* DevTools */}
-			<TanStackRouterDevtools position="bottom-right" />
-			<TanStackDevtools />
+			{/* DevTools - only in development mode with VITE_DEVTOOLS not disabled */}
+			{showDevTools && (
+				<>
+					<TanStackRouterDevtools position="bottom-right" />
+					<TanStackDevtools />
+				</>
+			)}
 		</div>
 	);
 }

@@ -8,7 +8,7 @@
 import { DurableStreamTestServer } from '@durable-streams/server'
 
 export interface StreamServerOptions {
-  /** Port to listen on (default: 4437) */
+  /** Port to listen on (default: 7431) */
   port?: number
   /** Host to bind to (default: '127.0.0.1') */
   host?: string
@@ -19,7 +19,7 @@ export interface StreamServerOptions {
 }
 
 export interface StreamServer {
-  /** Base URL of the server (e.g., http://127.0.0.1:4437) */
+  /** Base URL of the server (e.g., http://127.0.0.1:7431) */
   readonly baseUrl: string
   /** Port the server is listening on */
   readonly port: number
@@ -39,7 +39,7 @@ export interface StreamServer {
  * @example
  * ```typescript
  * const server = await startStreamServer({
- *   port: 4437,
+ *   port: 7431,
  *   dataDir: './data/streams',
  * });
  * console.log(`Server running at ${server.baseUrl}`);
@@ -49,7 +49,7 @@ export interface StreamServer {
  * ```
  */
 export async function startStreamServer(options: StreamServerOptions): Promise<StreamServer> {
-  const { port = 4437, host = '127.0.0.1', dataDir } = options
+  const { port = 7431, host = '127.0.0.1', dataDir } = options
 
   // Create the server instance with file-backed storage via dataDir
   const server = new DurableStreamTestServer({
