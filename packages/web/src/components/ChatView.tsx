@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SecondarySidebarTrigger } from "@/components/ui/secondary-sidebar";
 import {
 	fetchMessages,
 	fetchToolCalls,
@@ -288,6 +289,10 @@ export function ChatView({
 
 	return (
 		<div className="flex flex-col h-full overflow-hidden">
+            <div className="md:hidden flex items-center p-2 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+                <SecondarySidebarTrigger />
+                <span className="ml-2 font-semibold text-sm">Thread</span>
+            </div>
 			<div className="flex-1 min-h-0 overflow-hidden relative">
 				{isLoading && messages.length === 0 ? (
 					<div className="flex h-full flex-col py-2 overflow-y-auto">

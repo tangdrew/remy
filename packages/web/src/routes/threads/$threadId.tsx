@@ -17,6 +17,7 @@ import {
 	type ToolResultInfo,
 	useHubEvents,
 } from "../../hooks/useHubEvents";
+import { SecondarySidebarProvider, SecondarySidebar, useSecondarySidebar } from "@/components/ui/secondary-sidebar";
 
 // Lazy load components for client-only rendering
 const ThreadSidebar = lazy(() =>
@@ -36,6 +37,28 @@ export const Route = createFileRoute("/threads/$threadId")({
 	// Disable SSR for this route since TanStack DB requires client-side rendering
 	ssr: false,
 });
+
+function ThreadSidebarWrapper({ threadId, onSelect }: { threadId: string, onSelect: (id: string) => void }) {
+    const { setIsOpen } = useSecondarySidebar();
+     const handleSelect = (id: string) => {
+          onSelect(id);
+          setIsOpen(false);
+      };
+    return (
+        <Suspense
+            fallback={
+                <div className="flex items-center justify-center h-full text-sm text-muted-foreground">
+                    Loading threads...
+                </div>
+            }
+        >
+            <ThreadSidebar
+                selectedThreadId={threadId}
+                onSelectThread={handleSelect}
+            />
+        </Suspense>
+    );
+}
 
 function ThreadDetailRoute() {
 	const { threadId } = useParams({ from: "/threads/$threadId" });
@@ -116,49 +139,40 @@ function ThreadDetailRoute() {
 	});
 
 	return (
-		/* Main Content */
-		<div className="flex-1 flex overflow-hidden">
-			{/* Thread Sidebar */}
-				<div className="w-80 border-r border-border/40 bg-card/30 shrink-0 h-full flex flex-col">
-					<Suspense
-						fallback={
-							<div className="flex items-center justify-center h-full text-sm text-muted-foreground">
-								Loading threads...
-							</div>
-						}
-					>
-						<ThreadSidebar
-							selectedThreadId={threadId}
-							onSelectThread={handleSelectThread}
-						/>
-					</Suspense>
-				</div>
+        <SecondarySidebarProvider>
+            {/* Main Content */}
+            <div className="flex-1 flex overflow-hidden">
+                {/* Thread Sidebar */}
+                    <SecondarySidebar className="w-80 border-r border-border/40 bg-card/30 shrink-0 h-full flex flex-col">
+                        <ThreadSidebarWrapper threadId={threadId} onSelect={handleSelectThread} />
+                    </SecondarySidebar>
 
-				{/* Chat View */}
-				<div className="flex-1 flex flex-col overflow-hidden">
-					<Suspense
-						fallback={
-							<div className="flex items-center justify-center h-full text-sm text-muted-foreground">
-								Loading messages...
-							</div>
-						}
-					>
-						<ChatView
-							threadId={threadId}
-							streamingContent={streamingContent}
-							isStreaming={isStreaming}
-							activeToolCalls={activeToolCalls}
-							onStreamingEnd={() => {
-								// Clear streaming content after ChatView has refetched
-								setStreamingContent("");
-							}}
-							onMessageSent={() => {
-								// Clear tool calls when user sends a new message
-								setActiveToolCalls([]);
-							}}
-						/>
-					</Suspense>
-				</div>
-			</div>
+                    {/* Chat View */}
+                    <div className="flex-1 flex flex-col overflow-hidden">
+                        <Suspense
+                            fallback={
+                                <div className="flex items-center justify-center h-full text-sm text-muted-foreground">
+                                    Loading messages...
+                                </div>
+                            }
+                        >
+                            <ChatView
+                                threadId={threadId}
+                                streamingContent={streamingContent}
+                                isStreaming={isStreaming}
+                                activeToolCalls={activeToolCalls}
+                                onStreamingEnd={() => {
+                                    // Clear streaming content after ChatView has refetched
+                                    setStreamingContent("");
+                                }}
+                                onMessageSent={() => {
+                                    // Clear tool calls when user sends a new message
+                                    setActiveToolCalls([]);
+                                }}
+                            />
+                        </Suspense>
+                    </div>
+                </div>
+        </SecondarySidebarProvider>
 	);
 }
