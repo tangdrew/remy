@@ -44,10 +44,36 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
       status TEXT DEFAULT 'active' NOT NULL,
       source_type TEXT NOT NULL,
       source_id TEXT,
+      is_title_generated INTEGER DEFAULT 0 NOT NULL,
+      tool_config TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     )
   `)
+
+  // Add new columns to existing threads table (for existing databases)
+  if (verbose) {
+    console.log('[migrate] Adding new threads columns if missing...')
+  }
+
+  const threadsInfo = db.all(sql.raw(`PRAGMA table_info(threads)`)) as Array<{ name: string }>
+  const threadsColumns = new Set(threadsInfo.map((col) => col.name))
+
+  const addThreadsColumn = (column: string, definition: string) => {
+    if (threadsColumns.has(column)) {
+      if (verbose) {
+        console.log(`[migrate] Column threads.${column} already exists`)
+      }
+      return
+    }
+    db.run(sql.raw(`ALTER TABLE threads ADD COLUMN ${column} ${definition}`))
+    if (verbose) {
+      console.log(`[migrate] Added column threads.${column}`)
+    }
+  }
+
+  addThreadsColumn('is_title_generated', 'INTEGER DEFAULT 0 NOT NULL')
+  addThreadsColumn('tool_config', 'TEXT')
 
   db.run(sql`
     CREATE TABLE IF NOT EXISTS messages (
@@ -324,6 +350,19 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     CREATE INDEX IF NOT EXISTS idx_outbox_unpublished 
     ON outbox(stream_name, id) 
     WHERE published_at IS NULL
+  `)
+
+  // Create settings table
+  if (verbose) {
+    console.log('[migrate] Creating settings table...')
+  }
+
+  db.run(sql`
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
   `)
 
   if (verbose) {

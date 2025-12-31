@@ -2,6 +2,8 @@
  * Thread entity - represents a conversation thread
  */
 
+import type { ToolConfig } from './tool'
+
 export type ThreadStatus = 'active' | 'completed' | 'error' | 'cancelled'
 export type ThreadSourceType = 'user' | 'schedule'
 
@@ -11,6 +13,8 @@ export interface Thread {
   status: ThreadStatus
   sourceType: ThreadSourceType
   sourceId: string | null
+  isTitleGenerated: boolean
+  toolConfig: ToolConfig | null
   createdAt: Date
   updatedAt: Date
 }
@@ -25,4 +29,6 @@ export interface CreateThreadInput {
 export interface UpdateThreadInput {
   title?: string
   status?: ThreadStatus
+  isTitleGenerated?: boolean
+  toolConfig?: ToolConfig | null
 }

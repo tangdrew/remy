@@ -5,7 +5,13 @@
  * Phase 4 of migration plan: Hub Outbox Publisher
  */
 
-import type { CreateThreadInput, Thread, ThreadStatus, UpdateThreadInput } from '@remy/core'
+import type {
+  CreateThreadInput,
+  Thread,
+  ThreadStatus,
+  ToolConfig,
+  UpdateThreadInput,
+} from '@remy/core'
 import { generateThreadId } from '@remy/core'
 import { stateSchema } from '@remy/core/state/schema'
 import { and, eq } from 'drizzle-orm'
@@ -22,6 +28,8 @@ interface ThreadRow {
   status: string
   source_type: string
   source_id: string | null
+  is_title_generated: boolean | null
+  tool_config: string | null // JSON string
   created_at: string
   updated_at: string
 }
@@ -36,6 +44,8 @@ function rowToThread(row: ThreadRow): Thread {
     status: row.status as ThreadStatus,
     sourceType: row.source_type as Thread['sourceType'],
     sourceId: row.source_id,
+    isTitleGenerated: row.is_title_generated ?? false,
+    toolConfig: row.tool_config ? (JSON.parse(row.tool_config) as ToolConfig) : null,
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
   }
@@ -78,6 +88,8 @@ export async function createThread(input: CreateThreadInput): Promise<Thread> {
     status: 'active' as const,
     source_type: input.sourceType,
     source_id: input.sourceId ?? null,
+    is_title_generated: false,
+    tool_config: null,
     created_at: now,
     updated_at: now,
   }
@@ -157,6 +169,10 @@ export async function updateThread(id: string, input: UpdateThreadInput): Promis
     }
     if (input.title !== undefined) updates.title = input.title
     if (input.status !== undefined) updates.status = input.status
+    if (input.isTitleGenerated !== undefined) updates.is_title_generated = input.isTitleGenerated
+    if (input.toolConfig !== undefined) {
+      updates.tool_config = input.toolConfig ? JSON.stringify(input.toolConfig) : null
+    }
 
     // Update thread
     tx.update(threads).set(updates).where(eq(threads.id, id)).run()
