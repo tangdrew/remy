@@ -245,6 +245,20 @@ make ts-status  # Show current Tailscale serve configuration
 make ts-info    # Display URLs and worker configuration
 ```
 
+### Custom Socket (Linux VMs/Containers)
+
+If your Tailscale daemon uses a non-standard socket path (common in VMs and containers), set the `TS_SOCKET` variable:
+
+```bash
+# Set for a single command
+TS_SOCKET=/tmp/tailscale/tailscaled.sock make ts-up
+
+# Or export for the session
+export TS_SOCKET=/tmp/tailscale/tailscaled.sock
+make ts-up
+make ts-info
+```
+
 ## Service Management
 
 ### Check Status
