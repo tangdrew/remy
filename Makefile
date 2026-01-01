@@ -24,12 +24,21 @@ DEV_WEB_PORT    ?= 7432
 #------------------------------------------------------------------------------
 # Tailscale Configuration
 #------------------------------------------------------------------------------
-TAILSCALE := /Applications/Tailscale.app/Contents/MacOS/Tailscale
-TS_HOSTNAME = $(shell $(TAILSCALE) status --json 2>/dev/null | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['Self']['DNSName'].rstrip('.'))" 2>/dev/null)
+# macOS: Uses the Tailscale app binary
+TAILSCALE_MAC := /Applications/Tailscale.app/Contents/MacOS/Tailscale
 
-# For Linux servers
-TAILSCALE_LINUX := tailscale
-TS_HOSTNAME_LINUX = $(shell $(TAILSCALE_LINUX) status --json 2>/dev/null | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['Self']['DNSName'].rstrip('.'))" 2>/dev/null)
+# Linux: Uses tailscale CLI, optionally with a custom socket
+# Set TS_SOCKET for non-standard socket paths (e.g., containers, VMs)
+# Example: TS_SOCKET=/tmp/tailscale/tailscaled.sock make ts-up
+TS_SOCKET ?=
+TS_SOCKET_ARG := $(if $(TS_SOCKET),--socket=$(TS_SOCKET),)
+TAILSCALE_LINUX := tailscale $(TS_SOCKET_ARG)
+
+# Auto-detect which tailscale to use
+TAILSCALE_CMD = $(shell if [ -x "$(TAILSCALE_MAC)" ]; then echo "$(TAILSCALE_MAC)"; elif command -v tailscale >/dev/null 2>&1; then echo "$(TAILSCALE_LINUX)"; fi)
+
+# Get hostname from whichever tailscale is available
+TS_HOSTNAME = $(shell $(TAILSCALE_CMD) status --json 2>/dev/null | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['Self']['DNSName'].rstrip('.'))" 2>/dev/null)
 
 #------------------------------------------------------------------------------
 # Data Directories
@@ -91,6 +100,9 @@ help:
 	@echo "  make ts-down        Stop Tailscale exposure"
 	@echo "  make ts-status      Show Tailscale serve status"
 	@echo "  make ts-info        Show Tailscale URLs and config"
+	@echo ""
+	@echo "  For custom socket (Linux VMs/containers):"
+	@echo "    TS_SOCKET=/tmp/tailscale/tailscaled.sock make ts-up"
 	@echo ""
 	@echo "BUILD & TEST"
 	@echo "------------"
@@ -168,13 +180,6 @@ prod-web:
 		cd packages/web && \
 			VITE_HUB_URL=https://$(TS_HOSTNAME):$(PROD_HUB_PORT) \
 			VITE_STREAM_URL=https://$(TS_HOSTNAME):$(PROD_STREAM_PORT)/v1/stream/state:default \
-			VITE_DEVTOOLS=false \
-			bun vite dev --port $(PROD_WEB_PORT) --host 0.0.0.0; \
-	elif [ -n "$(TS_HOSTNAME_LINUX)" ]; then \
-		echo "  Tailscale: https://$(TS_HOSTNAME_LINUX):$(PROD_WEB_PORT)"; \
-		cd packages/web && \
-			VITE_HUB_URL=https://$(TS_HOSTNAME_LINUX):$(PROD_HUB_PORT) \
-			VITE_STREAM_URL=https://$(TS_HOSTNAME_LINUX):$(PROD_STREAM_PORT)/v1/stream/state:default \
 			VITE_DEVTOOLS=false \
 			bun vite dev --port $(PROD_WEB_PORT) --host 0.0.0.0; \
 	else \
@@ -341,71 +346,64 @@ clean: stop ts-down
 #==============================================================================
 ts-up:
 	@echo "Starting Tailscale HTTPS serves..."
-	@if [ -x "$(TAILSCALE)" ]; then \
-		$(TAILSCALE) serve --bg --https=$(PROD_HUB_PORT) http://localhost:$(PROD_HUB_PORT); \
-		$(TAILSCALE) serve --bg --https=$(PROD_STREAM_PORT) http://localhost:$(PROD_STREAM_PORT); \
-		$(TAILSCALE) serve --bg --https=$(PROD_WEB_PORT) http://localhost:$(PROD_WEB_PORT); \
-	elif command -v tailscale >/dev/null 2>&1; then \
-		tailscale serve --bg --https=$(PROD_HUB_PORT) http://localhost:$(PROD_HUB_PORT); \
-		tailscale serve --bg --https=$(PROD_STREAM_PORT) http://localhost:$(PROD_STREAM_PORT); \
-		tailscale serve --bg --https=$(PROD_WEB_PORT) http://localhost:$(PROD_WEB_PORT); \
-	else \
+	@if [ -z "$(TAILSCALE_CMD)" ]; then \
 		echo "Error: Tailscale not found"; \
+		echo ""; \
+		echo "On Linux with custom socket, set TS_SOCKET:"; \
+		echo "  TS_SOCKET=/tmp/tailscale/tailscaled.sock make ts-up"; \
 		exit 1; \
 	fi
+	$(TAILSCALE_CMD) serve --bg --https=$(PROD_HUB_PORT) http://localhost:$(PROD_HUB_PORT)
+	$(TAILSCALE_CMD) serve --bg --https=$(PROD_STREAM_PORT) http://localhost:$(PROD_STREAM_PORT)
+	$(TAILSCALE_CMD) serve --bg --https=$(PROD_WEB_PORT) http://localhost:$(PROD_WEB_PORT)
 	@echo ""
 	@$(MAKE) --no-print-directory ts-info
 
 ts-down:
 	@echo "Stopping Tailscale serves..."
-	@if [ -x "$(TAILSCALE)" ]; then \
-		$(TAILSCALE) serve reset 2>/dev/null || true; \
-	elif command -v tailscale >/dev/null 2>&1; then \
-		tailscale serve reset 2>/dev/null || true; \
+	@if [ -n "$(TAILSCALE_CMD)" ]; then \
+		$(TAILSCALE_CMD) serve reset 2>/dev/null || true; \
 	fi
 	@echo "Done."
 
 ts-status:
-	@if [ -x "$(TAILSCALE)" ]; then \
-		$(TAILSCALE) serve status; \
-	elif command -v tailscale >/dev/null 2>&1; then \
-		tailscale serve status; \
+	@if [ -n "$(TAILSCALE_CMD)" ]; then \
+		$(TAILSCALE_CMD) serve status; \
 	else \
 		echo "Tailscale not found"; \
+		echo "On Linux with custom socket, set TS_SOCKET:"; \
+		echo "  TS_SOCKET=/tmp/tailscale/tailscaled.sock make ts-status"; \
 	fi
 
 ts-info:
 	@echo ""
 	@echo "Tailscale Connection Info"
 	@echo "========================="
-	@hostname=""
-	@if [ -n "$(TS_HOSTNAME)" ]; then \
-		hostname="$(TS_HOSTNAME)"; \
-	elif [ -n "$(TS_HOSTNAME_LINUX)" ]; then \
-		hostname="$(TS_HOSTNAME_LINUX)"; \
-	fi; \
-	if [ -z "$$hostname" ]; then \
+	@if [ -z "$(TS_HOSTNAME)" ]; then \
 		echo "Error: Tailscale not running or not logged in"; \
+		echo ""; \
+		echo "On Linux with custom socket, set TS_SOCKET:"; \
+		echo "  TS_SOCKET=/tmp/tailscale/tailscaled.sock make ts-info"; \
 		exit 1; \
-	fi; \
-	echo ""; \
-	echo "Hostname: $$hostname"; \
-	echo ""; \
-	echo "Production URLs:"; \
-	echo "  Web UI:   https://$$hostname:$(PROD_WEB_PORT)/"; \
-	echo "  Hub API:  https://$$hostname:$(PROD_HUB_PORT)/"; \
-	echo "  Streams:  https://$$hostname:$(PROD_STREAM_PORT)/"; \
-	echo ""; \
-	echo "Remote Worker Config (~/.config/remy/worker.yaml):"; \
-	echo "  hubUrl: \"https://$$hostname:$(PROD_HUB_PORT)\""; \
-	echo "  workerId: \"my-remote-worker\""; \
-	echo "  workerSecret: \"$(WORKER_SECRET)\""; \
-	echo ""; \
-	echo "Or use environment variables:"; \
-	echo "  export REMY_HUB_URL=https://$$hostname:$(PROD_HUB_PORT)"; \
-	echo "  export REMY_WORKER_ID=my-remote-worker"; \
-	echo "  export REMY_WORKER_SECRET=$(WORKER_SECRET)"; \
-	echo ""
+	fi
+	@echo ""
+	@echo "Hostname: $(TS_HOSTNAME)"
+	@echo ""
+	@echo "Production URLs:"
+	@echo "  Web UI:   https://$(TS_HOSTNAME):$(PROD_WEB_PORT)/"
+	@echo "  Hub API:  https://$(TS_HOSTNAME):$(PROD_HUB_PORT)/"
+	@echo "  Streams:  https://$(TS_HOSTNAME):$(PROD_STREAM_PORT)/"
+	@echo ""
+	@echo "Remote Worker Config (~/.config/remy/worker.yaml):"
+	@echo "  hubUrl: \"https://$(TS_HOSTNAME):$(PROD_HUB_PORT)\""
+	@echo "  workerId: \"my-remote-worker\""
+	@echo "  workerSecret: \"$(WORKER_SECRET)\""
+	@echo ""
+	@echo "Or use environment variables:"
+	@echo "  export REMY_HUB_URL=https://$(TS_HOSTNAME):$(PROD_HUB_PORT)"
+	@echo "  export REMY_WORKER_ID=my-remote-worker"
+	@echo "  export REMY_WORKER_SECRET=$(WORKER_SECRET)"
+	@echo ""
 
 #==============================================================================
 # BUILD & TEST
