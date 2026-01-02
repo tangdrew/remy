@@ -8,6 +8,10 @@ interface TaskListProps {
   onTaskClick?: (task: TaskState) => void;
   emptyMessage?: string;
   groupBy?: "none" | "status" | "quadrant";
+  /** Show created date on each task item */
+  showCreatedDate?: boolean;
+  /** Show completed date on each task item */
+  showCompletedDate?: boolean;
 }
 
 export function TaskList({
@@ -15,6 +19,8 @@ export function TaskList({
   onTaskClick,
   emptyMessage = "No tasks to display",
   groupBy = "none",
+  showCreatedDate = false,
+  showCompletedDate = false,
 }: TaskListProps) {
   
   const handleToggle = async (task: TaskState) => {
@@ -45,6 +51,8 @@ export function TaskList({
           task={task} 
           onClick={onTaskClick}
           onToggle={handleToggle}
+          showCreatedDate={showCreatedDate}
+          showCompletedDate={showCompletedDate}
         />
       ))}
     </div>
