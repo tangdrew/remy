@@ -212,12 +212,29 @@ export async function sendMessage(
  *
  * Creates a thread without sending an initial message.
  * The user can start a conversation in the new thread.
+ * Returns the new thread ID for navigation.
  */
-export async function createThread(title?: string): Promise<void> {
-  return sendCommand({
-    type: "thread.create",
-    ...(title && { title }),
-  });
+export async function createThread(title?: string): Promise<string> {
+  const response = await fetch(
+    `${config.hubUrl}/clients/${config.clientId}/commands`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        type: "thread.create",
+        ...(title && { title }),
+      }),
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(`Failed to create thread: ${response.statusText}`);
+  }
+
+  const json = await response.json();
+  return json.thread.id;
 }
 
 /**
