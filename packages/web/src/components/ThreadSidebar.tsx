@@ -35,7 +35,9 @@ export function ThreadSidebar({
 
 		try {
 			setIsCreating(true);
-			await createThread();
+			const threadId = await createThread();
+			// Navigate to the new thread
+			onSelectThread?.(threadId);
 		} catch (error) {
 			console.error("Failed to create thread:", error);
 		} finally {

@@ -1501,6 +1501,7 @@ async function handleClientCommand(
     case 'thread.create': {
       console.log('[DEBUG] Handling thread.create command:', command)
       const thread = await createThread({
+        id: command.id,
         sourceType: 'user',
         sourceId: clientId,
         title: command.title,
@@ -1511,7 +1512,9 @@ async function handleClientCommand(
         type: 'thread.created',
         thread,
       })
-      break
+
+      // Return thread data so client can navigate to it
+      return { thread }
     }
 
     case 'settings.get': {

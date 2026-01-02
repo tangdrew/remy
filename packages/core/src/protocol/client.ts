@@ -339,6 +339,7 @@ export interface ThreadDeleteCommand {
  */
 export interface ThreadCreateCommand {
   type: 'thread.create'
+  id?: string
   title?: string
 }
 
