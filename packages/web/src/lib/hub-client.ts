@@ -695,58 +695,86 @@ export async function fetchTopology(): Promise<TopologyData> {
 
   const json = await response.json();
 
-  // Handle response format
-  const topology = (json.topology ?? json.data ?? json) as {
-    hub: {
-      id: string;
-      stats: TopologyData["hub"]["stats"];
-    };
-    nodes: Array<{
-      id: string;
-      type: TopologyData["nodes"][0]["type"];
-      status: TopologyData["nodes"][0]["status"];
-      label: string;
-      metadata?: {
-        name?: string;
-        platform?: string;
-        capabilities?: string[];
-        connectedAt?: string;
-        [key: string]: unknown;
-      };
-      x?: number;
-      y?: number;
-    }>;
-    connections: Array<{
-      from: string;
-      to: string;
-      status: TopologyData["connections"][0]["status"];
-      messageCount: number;
-      latency?: number;
-      lastActivity?: string;
-    }>;
-    timestamp: string;
-  };
+  // Server returns:
+  // {
+  //   hub: { uptime, startedAt, version },
+  //   connections: { workers: { list: [] }, clients: { list: [] } },
+  //   metrics: { totalMessages, ... }
+  // }
+  //
+  // We need to convert to TopologyData structure:
+  // {
+  //   hub: { id: "hub", stats: { ... } },
+  //   nodes: [...],
+  //   connections: [...]
+  // }
 
-  // Convert date strings to Date objects
+  const raw = json.topology ?? json.data ?? json;
+
+  // Helper types for raw server response
+  type EntityList = Array<{
+    id: string;
+    connectedAt: string;
+    messageCount: number;
+    lastMessageAt: string | null;
+  }>;
+
+  const workers = (raw.connections?.workers?.list || []) as EntityList;
+  const clients = (raw.connections?.clients?.list || []) as EntityList;
+
+  // Transform to nodes
+  const nodes = [
+    ...workers.map((w) => ({
+      id: w.id,
+      type: "worker" as const,
+      status: "online" as const,
+      label: `Worker ${w.id.substring(0, 8)}`,
+      metadata: {
+        connectedAt: new Date(w.connectedAt),
+      },
+    })),
+    ...clients.map((c) => ({
+      id: c.id,
+      type: "client" as const,
+      status: "online" as const,
+      label: `Client ${c.id.substring(0, 8)}`,
+      metadata: {
+        connectedAt: new Date(c.connectedAt),
+      },
+    })),
+  ];
+
+  // Transform to connections
+  const connections = [
+    ...workers.map((w) => ({
+      from: "hub",
+      to: w.id,
+      status: "active" as const,
+      messageCount: w.messageCount,
+      lastActivity: w.lastMessageAt ? new Date(w.lastMessageAt) : undefined,
+    })),
+    ...clients.map((c) => ({
+      from: "hub",
+      to: c.id,
+      status: "active" as const,
+      messageCount: c.messageCount,
+      lastActivity: c.lastMessageAt ? new Date(c.lastMessageAt) : undefined,
+    })),
+  ];
+
   return {
-    ...topology,
-    nodes: topology.nodes.map((node) => ({
-      ...node,
-      metadata: node.metadata
-        ? {
-            ...node.metadata,
-            connectedAt: node.metadata.connectedAt
-              ? new Date(node.metadata.connectedAt)
-              : undefined,
-          }
-        : undefined,
-    })),
-    connections: topology.connections.map((conn) => ({
-      ...conn,
-      lastActivity: conn.lastActivity ? new Date(conn.lastActivity) : undefined,
-    })),
-    timestamp: new Date(topology.timestamp),
-  } as TopologyData;
+    hub: {
+      id: "hub",
+      stats: {
+        uptime: raw.hub?.uptime || 0,
+        totalMessages: raw.metrics?.totalMessages || 0,
+        activeThreads: 0, // Not currently exposed by API
+      },
+    },
+    nodes,
+    connections,
+    timestamp: new Date(),
+  };
 }
 
 /**
@@ -930,12 +958,21 @@ export async function listTools(
  */
 export async function updateThreadToolConfig(
   threadId: string,
-  toolConfig: Record<string, "disabled" | "approval" | "auto">
+  toolConfig: Record<string, "disabled" | "approval" | "auto" | "confirmation">
 ): Promise<void> {
+  // Map "confirmation" to "approval" as the backend expects
+  const mappedConfig = Object.entries(toolConfig).reduce(
+    (acc, [tool, level]) => {
+      acc[tool] = level === "confirmation" ? "approval" : level;
+      return acc;
+    },
+    {} as Record<string, "disabled" | "approval" | "auto">
+  );
+
   return sendCommand({
     type: "thread.updateToolConfig",
     threadId,
-    toolConfig,
+    toolConfig: mappedConfig,
   });
 }
 
@@ -970,8 +1007,17 @@ export async function getToolDefaults(): Promise<
  * Update global tool defaults configuration
  */
 export async function updateToolDefaults(
-  toolDefaults: Record<string, "disabled" | "approval" | "auto">
+  toolDefaults: Record<string, "disabled" | "approval" | "auto" | "confirmation">
 ): Promise<void> {
+  // Map "confirmation" to "approval" as the backend expects
+  const mappedDefaults = Object.entries(toolDefaults).reduce(
+    (acc, [tool, level]) => {
+      acc[tool] = level === "confirmation" ? "approval" : level;
+      return acc;
+    },
+    {} as Record<string, "disabled" | "approval" | "auto">
+  );
+
   const response = await fetch(
     `${config.hubUrl}/clients/${config.clientId}/commands`,
     {
@@ -981,7 +1027,7 @@ export async function updateToolDefaults(
       },
       body: JSON.stringify({
         type: "settings.updateToolDefaults",
-        toolDefaults,
+        toolDefaults: mappedDefaults,
       }),
     }
   );

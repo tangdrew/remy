@@ -29,14 +29,14 @@ export function NodeDetailPanel({ node, onClose }: NodeDetailPanelProps) {
 				: "bg-purple-500";
 
 	return (
-		<Card className="w-80">
+		<Card className="w-80 bg-gray-800/90 border-gray-700 text-gray-200 backdrop-blur-sm">
 			<CardHeader>
 				<div className="flex items-center justify-between">
 					<CardTitle className="text-lg">{node.label}</CardTitle>
 					<button
 						type="button"
 						onClick={onClose}
-						className="text-gray-400 hover:text-gray-600"
+						className="text-gray-400 hover:text-gray-200 transition-colors"
 					>
 						✕
 					</button>
@@ -49,30 +49,30 @@ export function NodeDetailPanel({ node, onClose }: NodeDetailPanelProps) {
 			<CardContent>
 				<div className="space-y-3">
 					<div>
-						<div className="text-sm font-medium text-gray-500">Node ID</div>
-						<div className="text-sm font-mono">{node.id}</div>
+						<div className="text-sm font-medium text-gray-400">Node ID</div>
+						<div className="text-sm font-mono text-gray-300">{node.id}</div>
 					</div>
 
 					{node.metadata && (
 						<>
 							{node.metadata.platform && (
 								<div>
-									<div className="text-sm font-medium text-gray-500">
+									<div className="text-sm font-medium text-gray-400">
 										Platform
 									</div>
-									<div className="text-sm">{node.metadata.platform}</div>
+									<div className="text-sm text-gray-300">{node.metadata.platform}</div>
 								</div>
 							)}
 
 							{node.metadata.capabilities &&
 								Array.isArray(node.metadata.capabilities) && (
 									<div>
-										<div className="text-sm font-medium text-gray-500 mb-1">
+										<div className="text-sm font-medium text-gray-400 mb-1">
 											Capabilities
 										</div>
 										<div className="flex flex-wrap gap-1">
 											{node.metadata.capabilities.map((cap) => (
-												<Badge key={cap} variant="outline" className="text-xs">
+												<Badge key={cap} variant="outline" className="text-xs border-gray-600 text-gray-300">
 													{cap}
 												</Badge>
 											))}
@@ -82,10 +82,10 @@ export function NodeDetailPanel({ node, onClose }: NodeDetailPanelProps) {
 
 							{node.metadata.connectedAt && (
 								<div>
-									<div className="text-sm font-medium text-gray-500">
+									<div className="text-sm font-medium text-gray-400">
 										Connected At
 									</div>
-									<div className="text-sm">
+									<div className="text-sm text-gray-300">
 										{new Date(node.metadata.connectedAt).toLocaleString()}
 									</div>
 								</div>
@@ -96,10 +96,10 @@ export function NodeDetailPanel({ node, onClose }: NodeDetailPanelProps) {
 								<>
 									{typeof node.metadata.uptime === "number" && (
 										<div>
-											<div className="text-sm font-medium text-gray-500">
+											<div className="text-sm font-medium text-gray-400">
 												Uptime
 											</div>
-											<div className="text-sm">
+											<div className="text-sm text-gray-300">
 												{formatUptime(node.metadata.uptime as number)}
 											</div>
 										</div>
@@ -107,10 +107,10 @@ export function NodeDetailPanel({ node, onClose }: NodeDetailPanelProps) {
 
 									{typeof node.metadata.totalMessages === "number" && (
 										<div>
-											<div className="text-sm font-medium text-gray-500">
+											<div className="text-sm font-medium text-gray-400">
 												Total Messages
 											</div>
-											<div className="text-sm">
+											<div className="text-sm text-gray-300">
 												{node.metadata.totalMessages}
 											</div>
 										</div>
@@ -118,10 +118,10 @@ export function NodeDetailPanel({ node, onClose }: NodeDetailPanelProps) {
 
 									{typeof node.metadata.activeThreads === "number" && (
 										<div>
-											<div className="text-sm font-medium text-gray-500">
+											<div className="text-sm font-medium text-gray-400">
 												Active Threads
 											</div>
-											<div className="text-sm">
+											<div className="text-sm text-gray-300">
 												{node.metadata.activeThreads}
 											</div>
 										</div>
@@ -129,10 +129,10 @@ export function NodeDetailPanel({ node, onClose }: NodeDetailPanelProps) {
 
 									{typeof node.metadata.memoryUsage === "number" && (
 										<div>
-											<div className="text-sm font-medium text-gray-500">
+											<div className="text-sm font-medium text-gray-400">
 												Memory Usage
 											</div>
-											<div className="text-sm">
+											<div className="text-sm text-gray-300">
 												{formatBytes(node.metadata.memoryUsage as number)}
 											</div>
 										</div>

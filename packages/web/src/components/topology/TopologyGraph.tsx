@@ -28,6 +28,7 @@ export function TopologyGraph({
 		height,
 		topology,
 		onNodeClick: setSelectedNode,
+		selectedNode,
 	});
 
 	if (!topology) {
@@ -53,7 +54,7 @@ export function TopologyGraph({
 				<button
 					type="button"
 					onClick={() => setShowLegend(!showLegend)}
-					className="px-3 py-2 bg-white rounded shadow hover:bg-gray-100 text-sm"
+					className="px-3 py-2 bg-gray-800 text-gray-200 border border-gray-700 rounded shadow hover:bg-gray-700 text-sm transition-colors"
 				>
 					{showLegend ? "Hide" : "Show"} Legend
 				</button>
@@ -77,7 +78,7 @@ export function TopologyGraph({
 			)}
 
 			{/* Stats Overlay */}
-			<div className="absolute bottom-4 left-4 bg-white/90 rounded shadow px-4 py-2">
+			<div className="absolute bottom-4 left-4 bg-gray-800/90 text-gray-200 border border-gray-700 rounded shadow px-4 py-2 backdrop-blur-sm">
 				<div className="flex gap-6 text-sm">
 					<div>
 						<span className="font-medium">Nodes:</span>{" "}
