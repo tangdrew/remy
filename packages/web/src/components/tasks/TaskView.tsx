@@ -1,12 +1,19 @@
-import { ReactNode, useState } from "react";
+import { ReactNode, useState, useMemo } from "react";
 import { TaskList } from "./TaskList";
 import { TaskDetailModal } from "./TaskDetailModal";
+import { TaskSortFilter } from "./TaskSortFilter";
 import type { TaskState } from "@remy/core/state/schema";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import {
+	type SortOption,
+	type FilterOption,
+	sortAndFilterTasks,
+	extractAllTags,
+} from "@/lib/task-utils";
 
 interface TaskViewProps {
 	title: string;
@@ -15,6 +22,16 @@ interface TaskViewProps {
 	emptyMessage?: string;
 	headerAction?: ReactNode;
 	className?: string;
+	/** Default sort options for this view */
+	defaultSort?: SortOption[];
+	/** Whether to show filtering UI (default: true) */
+	showFilters?: boolean;
+	/** Whether to show sorting UI (default: true) */
+	showSort?: boolean;
+	/** Show created date on task items */
+	showCreatedDate?: boolean;
+	/** Show completed date on task items (for logbook) */
+	showCompletedDate?: boolean;
 }
 
 export function TaskView({
@@ -24,10 +41,26 @@ export function TaskView({
 	emptyMessage,
 	headerAction,
 	className,
+	defaultSort = [{ field: "due_at", direction: "asc" }, { field: "created_at", direction: "desc" }],
+	showFilters = true,
+	showSort = true,
+	showCreatedDate = false,
+	showCompletedDate = false,
 }: TaskViewProps) {
 	const [selectedTask, setSelectedTask] = useState<TaskState | null>(null);
 	const [isModalOpen, setIsModalOpen] = useState(false);
+	const [sort, setSort] = useState<SortOption[]>(defaultSort);
+	const [filters, setFilters] = useState<FilterOption[]>([]);
 	const isMobile = !useMediaQuery("(min-width: 768px)");
+
+	// Extract all available tags from tasks for the filter UI
+	const availableTags = useMemo(() => extractAllTags(tasks), [tasks]);
+
+	// Apply sorting and filtering
+	const processedTasks = useMemo(
+		() => sortAndFilterTasks(tasks, sort, filters),
+		[tasks, sort, filters]
+	);
 
 	const handleTaskClick = (task: TaskState) => {
 		setSelectedTask(task);
@@ -49,7 +82,7 @@ export function TaskView({
 				className,
 			)}
 		>
-			<div className="flex items-center gap-3 mb-6">
+			<div className="flex items-center gap-3 mb-4">
 				{isMobile && (
 					<Button
 						variant="ghost"
@@ -67,11 +100,32 @@ export function TaskView({
 				{headerAction && <div className="ml-auto">{headerAction}</div>}
 			</div>
 
+			{/* Sort and Filter Controls */}
+			{(showSort || showFilters) && (
+				<div className="flex items-center justify-between mb-4">
+					<TaskSortFilter
+						sort={sort}
+						onSortChange={setSort}
+						filters={filters}
+						onFiltersChange={showFilters ? setFilters : undefined}
+						availableTags={availableTags}
+						showFilters={showFilters}
+					/>
+					{processedTasks.length !== tasks.length && (
+						<span className="text-xs text-muted-foreground">
+							{processedTasks.length} of {tasks.length}
+						</span>
+					)}
+				</div>
+			)}
+
 			<div className="flex-1 overflow-auto">
 				<TaskList
-					tasks={tasks}
+					tasks={processedTasks}
 					emptyMessage={emptyMessage}
 					onTaskClick={handleTaskClick}
+					showCreatedDate={showCreatedDate}
+					showCompletedDate={showCompletedDate}
 				/>
 			</div>
 

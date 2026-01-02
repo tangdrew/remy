@@ -1,6 +1,7 @@
 import { cn } from "@/lib/utils";
 import {
   formatDueDate,
+  formatRelativeDate,
   isDueToday,
   isOverdue,
 } from "@/lib/task-utils";
@@ -12,9 +13,20 @@ interface TaskItemProps {
   onClick?: (task: TaskState) => void;
   className?: string;
   onToggle?: (task: TaskState) => void;
+  /** Show created date (subtle, for inbox views) */
+  showCreatedDate?: boolean;
+  /** Show completed date (for logbook view) */
+  showCompletedDate?: boolean;
 }
 
-export function TaskItem({ task, onClick, className, onToggle }: TaskItemProps) {
+export function TaskItem({ 
+  task, 
+  onClick, 
+  className, 
+  onToggle,
+  showCreatedDate = false,
+  showCompletedDate = false,
+}: TaskItemProps) {
   const handleToggle = (e: React.MouseEvent) => {
     e.stopPropagation();
     onToggle?.(task);
@@ -23,9 +35,18 @@ export function TaskItem({ task, onClick, className, onToggle }: TaskItemProps) 
   const overdue = isOverdue(task.due_at);
   const dueToday = isDueToday(task.due_at);
   const dueDateFormatted = formatDueDate(task.due_at);
+  const createdDateFormatted = formatRelativeDate(task.created_at);
+  const completedDateFormatted = formatRelativeDate(task.completed_at);
   
   // Parse tags
   const tags = task.tags ? JSON.parse(task.tags) : [];
+  
+  // Determine which secondary date to show
+  const secondaryDate = showCompletedDate && task.completed_at 
+    ? completedDateFormatted
+    : showCreatedDate 
+    ? createdDateFormatted 
+    : null;
   
   // Priority colors
   const priorityColor = task.priority >= 3 ? "text-red-500" : 
@@ -111,11 +132,21 @@ export function TaskItem({ task, onClick, className, onToggle }: TaskItemProps) 
         )}
       </div>
 
-      {/* Right Side Actions/Indicators */}
-      <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-        {task.priority > 0 && (
-          <Flag className={cn("w-3.5 h-3.5 fill-current", priorityColor)} />
+      {/* Right Side - Date and Priority */}
+      <div className="flex items-center gap-2 shrink-0">
+        {/* Secondary date (created or completed) - always visible but subtle */}
+        {secondaryDate && (
+          <span className="text-[11px] text-muted-foreground/50 tabular-nums">
+            {secondaryDate}
+          </span>
         )}
+        
+        {/* Priority flag - shown on hover */}
+        <div className="opacity-0 group-hover:opacity-100 transition-opacity">
+          {task.priority > 0 && (
+            <Flag className={cn("w-3.5 h-3.5 fill-current", priorityColor)} />
+          )}
+        </div>
       </div>
     </Wrapper>
   );

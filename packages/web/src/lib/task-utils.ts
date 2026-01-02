@@ -2,10 +2,189 @@
  * Task utility functions for the web client
  * 
  * Provides helpers for Eisenhower Matrix quadrant derivation,
- * date formatting, and task status checks.
+ * date formatting, task status checks, sorting, and filtering.
  */
 
 import type { TaskState } from '@remy/core/state/schema'
+
+// ============================================================================
+// Sorting and Filtering Types
+// ============================================================================
+
+export type SortField = "due_at" | "created_at" | "completed_at" | "priority" | "title";
+export type SortDirection = "asc" | "desc";
+export type FilterField = "priority" | "tags" | "has_due_date";
+
+export interface SortOption {
+  field: SortField;
+  direction: SortDirection;
+}
+
+export interface FilterOption {
+  field: FilterField;
+  value: string | number | boolean;
+}
+
+// ============================================================================
+// Sorting Functions
+// ============================================================================
+
+/**
+ * Create a comparator function for sorting tasks
+ * Handles null/undefined values gracefully, pushing them to the end
+ */
+function createFieldComparator(field: SortField, direction: SortDirection) {
+  return (a: TaskState, b: TaskState): number => {
+    let aVal: string | number | null;
+    let bVal: string | number | null;
+
+    switch (field) {
+      case "due_at":
+        aVal = a.due_at ? new Date(a.due_at).getTime() : null;
+        bVal = b.due_at ? new Date(b.due_at).getTime() : null;
+        break;
+      case "created_at":
+        aVal = new Date(a.created_at).getTime();
+        bVal = new Date(b.created_at).getTime();
+        break;
+      case "completed_at":
+        aVal = a.completed_at ? new Date(a.completed_at).getTime() : null;
+        bVal = b.completed_at ? new Date(b.completed_at).getTime() : null;
+        break;
+      case "priority":
+        aVal = a.priority;
+        bVal = b.priority;
+        break;
+      case "title":
+        aVal = a.title.toLowerCase();
+        bVal = b.title.toLowerCase();
+        break;
+      default:
+        return 0;
+    }
+
+    // Handle nulls - push them to end regardless of direction
+    if (aVal === null && bVal === null) return 0;
+    if (aVal === null) return 1;
+    if (bVal === null) return -1;
+
+    // Compare values
+    let result: number;
+    if (typeof aVal === "string" && typeof bVal === "string") {
+      result = aVal.localeCompare(bVal);
+    } else {
+      result = (aVal as number) - (bVal as number);
+    }
+
+    return direction === "asc" ? result : -result;
+  };
+}
+
+/**
+ * Sort tasks by multiple fields (first field is primary sort)
+ * 
+ * @param tasks - Array of tasks to sort
+ * @param sortOptions - Array of sort options (first = primary)
+ * @returns New sorted array
+ */
+export function sortTasks(tasks: TaskState[], sortOptions: SortOption[]): TaskState[] {
+  if (sortOptions.length === 0) return [...tasks];
+
+  return [...tasks].sort((a, b) => {
+    for (const option of sortOptions) {
+      const comparator = createFieldComparator(option.field, option.direction);
+      const result = comparator(a, b);
+      if (result !== 0) return result;
+    }
+    return 0;
+  });
+}
+
+// ============================================================================
+// Filtering Functions
+// ============================================================================
+
+/**
+ * Parse tags from task's JSON string
+ */
+export function parseTags(task: TaskState): string[] {
+  if (!task.tags) return [];
+  try {
+    const parsed = JSON.parse(task.tags);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Check if a task matches a single filter
+ */
+function matchesFilter(task: TaskState, filter: FilterOption): boolean {
+  switch (filter.field) {
+    case "priority":
+      return task.priority === filter.value;
+    case "has_due_date":
+      return filter.value ? !!task.due_at : !task.due_at;
+    case "tags": {
+      const tags = parseTags(task);
+      return tags.includes(filter.value as string);
+    }
+    default:
+      return true;
+  }
+}
+
+/**
+ * Filter tasks by multiple criteria (OR within same field, AND across fields)
+ * 
+ * @param tasks - Array of tasks to filter
+ * @param filters - Array of filter options
+ * @returns Filtered array
+ */
+export function filterTasks(tasks: TaskState[], filters: FilterOption[]): TaskState[] {
+  if (filters.length === 0) return tasks;
+
+  // Group filters by field
+  const filtersByField = filters.reduce((acc, filter) => {
+    if (!acc[filter.field]) acc[filter.field] = [];
+    acc[filter.field].push(filter);
+    return acc;
+  }, {} as Record<FilterField, FilterOption[]>);
+
+  return tasks.filter((task) => {
+    // Must match at least one filter in each field group (AND across fields, OR within)
+    return Object.values(filtersByField).every((fieldFilters) =>
+      fieldFilters.some((filter) => matchesFilter(task, filter))
+    );
+  });
+}
+
+/**
+ * Extract all unique tags from a list of tasks
+ */
+export function extractAllTags(tasks: TaskState[]): string[] {
+  const tagSet = new Set<string>();
+  for (const task of tasks) {
+    const tags = parseTags(task);
+    for (const tag of tags) {
+      tagSet.add(tag);
+    }
+  }
+  return Array.from(tagSet).sort();
+}
+
+/**
+ * Apply both sorting and filtering to tasks
+ */
+export function sortAndFilterTasks(
+  tasks: TaskState[],
+  sortOptions: SortOption[],
+  filters: FilterOption[]
+): TaskState[] {
+  const filtered = filterTasks(tasks, filters);
+  return sortTasks(filtered, sortOptions);
+}
 
 /**
  * Eisenhower Matrix quadrant
@@ -134,4 +313,83 @@ export function isDueToday(dueAt: string | null): boolean {
     due.getMonth() === now.getMonth() &&
     due.getDate() === now.getDate()
   )
+}
+
+/**
+ * Format a date as a subtle relative or short date string
+ * 
+ * Examples:
+ * - "just now" (< 1 min)
+ * - "5m ago" (< 1 hour)
+ * - "3h ago" (< 24 hours)
+ * - "yesterday"
+ * - "Mon" (within last week)
+ * - "Jan 15" (this year)
+ * - "Jan 15, 2024" (other years)
+ * 
+ * @param dateStr - ISO-8601 date string or null
+ * @returns Formatted date string or empty string
+ */
+export function formatRelativeDate(dateStr: string | null): string {
+  if (!dateStr) return ''
+
+  const date = new Date(dateStr)
+  const now = new Date()
+  const diffMs = now.getTime() - date.getTime()
+  const diffMins = Math.floor(diffMs / (1000 * 60))
+  const diffHours = Math.floor(diffMs / (1000 * 60 * 60))
+  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
+
+  // Future dates
+  if (diffMs < 0) {
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  }
+
+  // Just now (< 1 min)
+  if (diffMins < 1) return 'just now'
+
+  // Minutes ago (< 1 hour)
+  if (diffMins < 60) return `${diffMins}m ago`
+
+  // Hours ago (< 24 hours)
+  if (diffHours < 24) return `${diffHours}h ago`
+
+  // Yesterday
+  const yesterday = new Date(now)
+  yesterday.setDate(yesterday.getDate() - 1)
+  if (
+    date.getDate() === yesterday.getDate() &&
+    date.getMonth() === yesterday.getMonth() &&
+    date.getFullYear() === yesterday.getFullYear()
+  ) {
+    return 'yesterday'
+  }
+
+  // Within last week - show day name
+  if (diffDays < 7) {
+    return date.toLocaleDateString('en-US', { weekday: 'short' })
+  }
+
+  // This year - show month and day
+  if (date.getFullYear() === now.getFullYear()) {
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  }
+
+  // Other years - show full date
+  return date.toLocaleDateString('en-US', { 
+    month: 'short', 
+    day: 'numeric',
+    year: 'numeric'
+  })
+}
+
+/**
+ * Format completed date in a subtle way for logbook/completed tasks
+ * 
+ * @param completedAt - ISO-8601 date string or null
+ * @returns Formatted string like "Completed yesterday" or empty string
+ */
+export function formatCompletedDate(completedAt: string | null): string {
+  if (!completedAt) return ''
+  return formatRelativeDate(completedAt)
 }
