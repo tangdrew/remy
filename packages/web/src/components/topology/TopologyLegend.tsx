@@ -6,14 +6,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export function TopologyLegend() {
 	return (
-		<Card className="w-64">
+		<Card className="w-64 bg-gray-800/90 border-gray-700 text-gray-200 backdrop-blur-sm">
 			<CardHeader>
 				<CardTitle className="text-lg">Legend</CardTitle>
 			</CardHeader>
 			<CardContent className="space-y-4">
 				{/* Node Types */}
 				<div>
-					<div className="text-sm font-medium text-gray-500 mb-2">
+					<div className="text-sm font-medium text-gray-400 mb-2">
 						Node Types
 					</div>
 					<div className="space-y-1">
@@ -34,7 +34,7 @@ export function TopologyLegend() {
 
 				{/* Node Status */}
 				<div>
-					<div className="text-sm font-medium text-gray-500 mb-2">
+					<div className="text-sm font-medium text-gray-400 mb-2">
 						Node Status
 					</div>
 					<div className="space-y-1">
@@ -55,7 +55,7 @@ export function TopologyLegend() {
 
 				{/* Connection Latency */}
 				<div>
-					<div className="text-sm font-medium text-gray-500 mb-2">
+					<div className="text-sm font-medium text-gray-400 mb-2">
 						Connection Latency
 					</div>
 					<div className="space-y-1">
@@ -76,10 +76,10 @@ export function TopologyLegend() {
 
 				{/* Interactions */}
 				<div>
-					<div className="text-sm font-medium text-gray-500 mb-2">
+					<div className="text-sm font-medium text-gray-400 mb-2">
 						Interactions
 					</div>
-					<div className="space-y-1 text-sm text-gray-600">
+					<div className="space-y-1 text-sm text-gray-400">
 						<div>• Click node for details</div>
 						<div>• Drag nodes to reposition</div>
 						<div>• Scroll to zoom</div>
