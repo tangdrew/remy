@@ -44,3 +44,4 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # User-specific schedules and config (not part of framework)
 .remy
+.pid-*
