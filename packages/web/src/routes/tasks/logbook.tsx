@@ -29,6 +29,7 @@ function LogbookRoute() {
       emptyMessage="No completed tasks yet."
       defaultSort={defaultSort}
       showCompletedDate
+      showInlineAdd={false}
     />
   );
 }

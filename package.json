@@ -10,6 +10,7 @@
     "dev": "bun packages/cli/src/index.ts dev",
     "dev:verbose": "bun packages/cli/src/index.ts dev -v",
     "dev:traced": "OTEL_EXPORTER=otlp bun packages/cli/src/index.ts dev -v",
+    "dev:devtools": "EFFECT_DEVTOOLS=true bun packages/cli/src/index.ts dev -v",
     "client": "bun packages/client/src/index.tsx",
     "test:local": "bun test-local.ts",
     "check": "biome check .",
