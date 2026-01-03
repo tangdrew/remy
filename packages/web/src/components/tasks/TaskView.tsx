@@ -2,6 +2,7 @@ import { ReactNode, useState, useMemo } from "react";
 import { TaskList } from "./TaskList";
 import { TaskDetailModal } from "./TaskDetailModal";
 import { TaskSortFilter } from "./TaskSortFilter";
+import { InlineTaskAdd } from "./InlineTaskAdd";
 import type { TaskState } from "@remy/core/state/schema";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,10 @@ interface TaskViewProps {
 	showCreatedDate?: boolean;
 	/** Show completed date on task items (for logbook) */
 	showCompletedDate?: boolean;
+	/** Whether to show inline task add at the top (default: true) */
+	showInlineAdd?: boolean;
+	/** Default status for newly created tasks */
+	defaultNewTaskStatus?: "inbox" | "todo";
 }
 
 export function TaskView({
@@ -46,6 +51,8 @@ export function TaskView({
 	showSort = true,
 	showCreatedDate = false,
 	showCompletedDate = false,
+	showInlineAdd = true,
+	defaultNewTaskStatus = "inbox",
 }: TaskViewProps) {
 	const [selectedTask, setSelectedTask] = useState<TaskState | null>(null);
 	const [isModalOpen, setIsModalOpen] = useState(false);
@@ -120,6 +127,16 @@ export function TaskView({
 			)}
 
 			<div className="flex-1 overflow-auto">
+				{/* Inline task add */}
+				{showInlineAdd && (
+					<div className="mb-2">
+						<InlineTaskAdd
+							defaultStatus={defaultNewTaskStatus}
+							placeholder="New To-Do"
+						/>
+					</div>
+				)}
+
 				<TaskList
 					tasks={processedTasks}
 					emptyMessage={emptyMessage}

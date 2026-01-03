@@ -39,8 +39,10 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 .opencode/streams
 .opencode/swarm.db
 
-# Development database
+# Production database
 .data
+# Development database
+.data-dev
 
 # User-specific schedules and config (not part of framework)
 .remy

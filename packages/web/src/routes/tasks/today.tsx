@@ -34,6 +34,7 @@ function TodayRoute() {
       tasks={todayTasks}
       emptyMessage="No tasks for today. Enjoy your day!"
       defaultSort={defaultSort}
+      defaultNewTaskStatus="todo"
     />
   );
 }

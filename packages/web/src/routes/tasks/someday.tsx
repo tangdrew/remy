@@ -30,6 +30,7 @@ function SomedayRoute() {
       tasks={somedayTasks}
       emptyMessage="No tasks in Someday."
       defaultSort={defaultSort}
+      showInlineAdd={false}
     />
   );
 }

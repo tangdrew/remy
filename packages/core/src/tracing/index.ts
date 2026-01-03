@@ -2,7 +2,7 @@
  * Remy Tracing Module
  *
  * Provides distributed tracing using Effect's built-in observability
- * with OpenTelemetry backend.
+ * with OpenTelemetry backend and Effect DevTools support.
  *
  * Usage:
  * ```ts
@@ -22,9 +22,16 @@
  *
  * Effect.runPromise(myOperation.pipe(Effect.provide(TracingLive)))
  * ```
+ *
+ * DevTools (VS Code Extension):
+ * Set EFFECT_DEVTOOLS=true to enable the Effect DevTools tracer.
+ * This connects to the VS Code Effect extension for live span visualization.
  */
 
+import { DevTools } from '@effect/experimental'
 import { NodeSdk } from '@effect/opentelemetry'
+import { BunSocket } from '@effect/platform-bun'
+import type * as Socket from '@effect/platform/Socket'
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http'
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'
 import {
@@ -136,6 +143,28 @@ export interface TracingConfig {
   exporter?: 'console' | 'otlp' | 'none'
   /** OTLP endpoint (default: http://localhost:4318/v1/traces) */
   otlpEndpoint?: string
+  /** Enable Effect DevTools (VS Code extension integration) */
+  devTools?: boolean
+}
+
+/**
+ * Create the DevTools layer for Effect VS Code extension integration
+ *
+ * This enables the built-in tracer that connects to the VS Code Effect extension,
+ * allowing you to visualize spans and metrics in real-time.
+ */
+export function createDevToolsLayer(): Layer.Layer<never, never, Socket.WebSocketConstructor> {
+  return DevTools.layer()
+}
+
+/**
+ * Create the DevTools layer with Bun WebSocket support
+ *
+ * This is the full layer that provides both DevTools and the WebSocket constructor
+ * needed for Bun runtime.
+ */
+export function createDevToolsLayerBun(): Layer.Layer<never> {
+  return DevTools.layer().pipe(Layer.provide(BunSocket.layerWebSocketConstructor))
 }
 
 /**
@@ -143,42 +172,56 @@ export interface TracingConfig {
  *
  * Configures both trace and log exporters for full observability.
  * Logs are sent to Loki via OTLP, traces to Tempo.
+ *
+ * If devTools is enabled, the Effect DevTools layer is merged to enable
+ * VS Code extension integration alongside any OTLP exporters.
  */
 export function createTracingLayer(config: TracingConfig): Layer.Layer<never> {
-  const { serviceName, exporter = 'none', otlpEndpoint } = config
+  const { serviceName, exporter = 'none', otlpEndpoint, devTools = false } = config
 
-  if (exporter === 'none') {
-    return Layer.empty
+  // Base layer - either empty or OTLP
+  let baseLayer: Layer.Layer<never> = Layer.empty
+
+  if (exporter !== 'none') {
+    baseLayer = NodeSdk.layer(() => {
+      // Trace processor
+      const spanProcessor =
+        exporter === 'console'
+          ? new SimpleSpanProcessor(new ConsoleSpanExporter())
+          : new BatchSpanProcessor(
+              new OTLPTraceExporter({
+                url: otlpEndpoint ?? 'http://localhost:4318/v1/traces',
+              })
+            )
+
+      // Log processor - Effect.log() calls become OTLP log records
+      const logRecordProcessor =
+        exporter === 'console'
+          ? new SimpleLogRecordProcessor(new ConsoleLogRecordExporter())
+          : new BatchLogRecordProcessor(
+              new OTLPLogExporter({
+                url:
+                  otlpEndpoint?.replace('/v1/traces', '/v1/logs') ??
+                  'http://localhost:4318/v1/logs',
+              })
+            )
+
+      return {
+        resource: { serviceName },
+        spanProcessor,
+        logRecordProcessor,
+      }
+    })
   }
 
-  return NodeSdk.layer(() => {
-    // Trace processor
-    const spanProcessor =
-      exporter === 'console'
-        ? new SimpleSpanProcessor(new ConsoleSpanExporter())
-        : new BatchSpanProcessor(
-            new OTLPTraceExporter({
-              url: otlpEndpoint ?? 'http://localhost:4318/v1/traces',
-            })
-          )
+  // Add DevTools layer if enabled
+  if (devTools) {
+    const devToolsLayer = createDevToolsLayerBun()
+    // DevTools should be provided before other tracing layers so the tracer is patched correctly
+    return Layer.merge(devToolsLayer, baseLayer)
+  }
 
-    // Log processor - Effect.log() calls become OTLP log records
-    const logRecordProcessor =
-      exporter === 'console'
-        ? new SimpleLogRecordProcessor(new ConsoleLogRecordExporter())
-        : new BatchLogRecordProcessor(
-            new OTLPLogExporter({
-              url:
-                otlpEndpoint?.replace('/v1/traces', '/v1/logs') ?? 'http://localhost:4318/v1/logs',
-            })
-          )
-
-    return {
-      resource: { serviceName },
-      spanProcessor,
-      logRecordProcessor,
-    }
-  })
+  return baseLayer
 }
 
 /**
@@ -188,13 +231,15 @@ export function createTracingLayer(config: TracingConfig): Layer.Layer<never> {
  * - OTEL_EXPORTER: 'console' | 'otlp' | 'none'
  * - OTEL_EXPORTER_OTLP_ENDPOINT: endpoint URL
  * - OTEL_SERVICE_NAME: service name override
+ * - EFFECT_DEVTOOLS: 'true' to enable Effect DevTools (VS Code extension)
  */
 export function createTracingLayerFromEnv(defaultServiceName: string): Layer.Layer<never> {
   const exporter = (process.env.OTEL_EXPORTER as 'console' | 'otlp' | 'none') || 'none'
   const otlpEndpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT
   const serviceName = process.env.OTEL_SERVICE_NAME || defaultServiceName
+  const devTools = process.env.EFFECT_DEVTOOLS === 'true'
 
-  return createTracingLayer({ serviceName, exporter, otlpEndpoint })
+  return createTracingLayer({ serviceName, exporter, otlpEndpoint, devTools })
 }
 
 // ============================================================
