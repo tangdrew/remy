@@ -393,3 +393,202 @@ export function formatCompletedDate(completedAt: string | null): string {
   if (!completedAt) return ''
   return formatRelativeDate(completedAt)
 }
+
+// ============================================================================
+// Focus Score System
+// ============================================================================
+
+/**
+ * Calculate the number of days until a due date (negative if overdue)
+ * 
+ * @param dueAt - ISO-8601 date string
+ * @returns Number of days (negative = overdue, 0 = today, positive = future)
+ */
+export function getDaysUntilDue(dueAt: string): number {
+  const due = new Date(dueAt)
+  const now = new Date()
+  
+  // Reset time components for day comparison
+  const dueDay = new Date(due.getFullYear(), due.getMonth(), due.getDate())
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  
+  const diffMs = dueDay.getTime() - today.getTime()
+  return Math.round(diffMs / (1000 * 60 * 60 * 24))
+}
+
+/**
+ * Check if a task is scheduled for the future (should be hidden until that date)
+ * 
+ * @param scheduledAt - ISO-8601 date string or null
+ * @returns True if task is scheduled for a future date
+ */
+export function isScheduledForFuture(scheduledAt: string | null): boolean {
+  if (!scheduledAt) return false
+  
+  const scheduled = new Date(scheduledAt)
+  const now = new Date()
+  
+  // Reset time components for day comparison
+  const scheduledDay = new Date(scheduled.getFullYear(), scheduled.getMonth(), scheduled.getDate())
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  
+  return scheduledDay > today
+}
+
+/**
+ * Calculate a focus score for a task
+ * 
+ * Higher scores = more urgent/important = should be worked on first.
+ * Score range is roughly 0-100, but overdue tasks can exceed 100.
+ * 
+ * Scoring breakdown:
+ * - Priority: 0-30 points (priority * 10)
+ * - Urgency/Due date: 0-40 points base, with overdue bonus
+ * - Active work: 15 points for in_progress status
+ * - Non-delegatable: 5 points for tasks the user must do themselves
+ * 
+ * @param task - Task to score
+ * @returns Numeric focus score (higher = more important)
+ */
+export function calculateFocusScore(
+  task: Pick<TaskState, 'priority' | 'due_at' | 'status' | 'agent_actionable' | 'scheduled_at'>
+): number {
+  // Skip tasks scheduled for the future
+  if (isScheduledForFuture(task.scheduled_at)) {
+    return -1 // Negative score means "don't show"
+  }
+  
+  // Skip completed/cancelled tasks
+  if (task.status === 'done' || task.status === 'cancelled') {
+    return -1
+  }
+  
+  let score = 0
+  
+  // Priority weight (0-30 points)
+  // priority: 0=none, 1=low, 2=medium, 3=high
+  score += task.priority * 10
+  
+  // Urgency weight based on due date (0-60+ points)
+  if (task.due_at) {
+    const daysUntilDue = getDaysUntilDue(task.due_at)
+    
+    if (daysUntilDue < 0) {
+      // Overdue: 40 base + 5 per day overdue (capped at +20 more)
+      score += 40 + Math.min(Math.abs(daysUntilDue) * 5, 20)
+    } else if (daysUntilDue === 0) {
+      // Due today: maximum urgency
+      score += 40
+    } else if (daysUntilDue <= 3) {
+      // Due soon: sliding scale 30 -> 15
+      score += 30 - (daysUntilDue - 1) * 7.5
+    } else if (daysUntilDue <= 7) {
+      // Due this week: small urgency boost
+      score += 10
+    }
+    // Beyond 7 days: no urgency boost
+  }
+  
+  // Status weight - active work gets priority
+  if (task.status === 'in_progress') {
+    score += 15
+  }
+  
+  // Non-delegatable tasks get a small boost
+  // (tasks the user must do themselves, not agent-actionable)
+  if (task.agent_actionable === 0) {
+    score += 5
+  }
+  
+  return score
+}
+
+/**
+ * Get focus-sorted tasks (highest priority first)
+ * 
+ * Filters out:
+ * - Completed/cancelled tasks
+ * - Tasks scheduled for the future
+ * - Inbox items (not yet processed)
+ * 
+ * @param tasks - Array of tasks
+ * @param options - Options for filtering
+ * @returns Sorted array of actionable tasks
+ */
+export function getFocusTasks(
+  tasks: TaskState[],
+  options: {
+    /** Include inbox items (default: false) */
+    includeInbox?: boolean
+    /** Maximum number of tasks to return */
+    limit?: number
+  } = {}
+): TaskState[] {
+  const { includeInbox = false, limit } = options
+  
+  // Filter to actionable tasks
+  const actionable = tasks.filter(task => {
+    // Skip completed/cancelled
+    if (task.status === 'done' || task.status === 'cancelled') return false
+    
+    // Skip inbox unless explicitly included
+    if (!includeInbox && task.status === 'inbox') return false
+    
+    // Skip future-scheduled tasks
+    if (isScheduledForFuture(task.scheduled_at)) return false
+    
+    return true
+  })
+  
+  // Sort by focus score (descending)
+  const sorted = actionable.sort((a, b) => {
+    const scoreA = calculateFocusScore(a)
+    const scoreB = calculateFocusScore(b)
+    return scoreB - scoreA
+  })
+  
+  return limit ? sorted.slice(0, limit) : sorted
+}
+
+/**
+ * Get counts for dashboard display
+ */
+export function getTaskCounts(tasks: TaskState[]): {
+  inbox: number
+  overdue: number
+  dueToday: number
+  inProgress: number
+  total: number
+} {
+  let inbox = 0
+  let overdue = 0
+  let dueToday = 0
+  let inProgress = 0
+  let total = 0
+  
+  for (const task of tasks) {
+    if (task.status === 'done' || task.status === 'cancelled') continue
+    if (isScheduledForFuture(task.scheduled_at)) continue
+    
+    total++
+    
+    if (task.status === 'inbox') {
+      inbox++
+      continue // Don't count inbox items in other categories
+    }
+    
+    if (task.status === 'in_progress') {
+      inProgress++
+    }
+    
+    if (task.due_at) {
+      if (isOverdue(task.due_at)) {
+        overdue++
+      } else if (isDueToday(task.due_at)) {
+        dueToday++
+      }
+    }
+  }
+  
+  return { inbox, overdue, dueToday, inProgress, total }
+}

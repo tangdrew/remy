@@ -6,6 +6,7 @@
 
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, Menu } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { cn } from "../lib/utils";
 import { Navigation } from "./Navigation";
 import { Header } from "./Header";
@@ -54,9 +55,10 @@ export function AppLayout({ children, className }: AppLayoutProps) {
 						collapsed ? "justify-center px-2" : "justify-between px-4",
 					)}
 				>
-					<div
+					<Link
+						to="/"
 						className={cn(
-							"flex items-center gap-2 font-semibold text-sm tracking-tight",
+							"flex items-center gap-2 font-semibold text-sm tracking-tight hover:opacity-80 transition-opacity",
 							collapsed && "md:hidden",
 						)}
 					>
@@ -64,19 +66,20 @@ export function AppLayout({ children, className }: AppLayoutProps) {
 							<div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
 						</div>
 						<span>Remy</span>
-					</div>
+					</Link>
 
 					{/* Icon only branding for collapsed state */}
-					<div
+					<Link
+						to="/"
 						className={cn(
-							"hidden",
+							"hidden hover:opacity-80 transition-opacity",
 							collapsed && "md:flex items-center justify-center",
 						)}
 					>
 						<div className="w-4 h-4 rounded bg-primary/20 flex items-center justify-center">
 							<div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
 						</div>
-					</div>
+					</Link>
 
 					{/* Desktop Toggle Button */}
 					<Button
@@ -125,12 +128,12 @@ export function AppLayout({ children, className }: AppLayoutProps) {
 					>
 						<Menu className="w-5 h-5" />
 					</Button>
-					<span className="font-semibold text-sm tracking-tight flex items-center gap-2">
+					<Link to="/" className="font-semibold text-sm tracking-tight flex items-center gap-2 hover:opacity-80 transition-opacity">
 						<div className="w-4 h-4 rounded bg-primary/20 flex items-center justify-center">
 							<div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
 						</div>
 						Remy
-					</span>
+					</Link>
 				</div>
 
 				<div className="flex-1 overflow-hidden relative flex flex-col">{children}</div>
