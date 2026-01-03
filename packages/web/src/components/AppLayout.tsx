@@ -12,6 +12,7 @@ import { Navigation } from "./Navigation";
 import { Header } from "./Header";
 import { Button } from "./ui/button";
 import { useMediaQuery } from "../hooks/use-media-query";
+import { useHubEvents } from "../hooks/useHubEvents";
 
 interface AppLayoutProps {
 	children: React.ReactNode;
@@ -22,6 +23,9 @@ export function AppLayout({ children, className }: AppLayoutProps) {
 	const [collapsed, setCollapsed] = useState(false);
 	const [mobileOpen, setMobileOpen] = useState(false);
 	const isDesktop = useMediaQuery("(min-width: 768px)");
+
+	// Connect to hub events to ensure client appears in topology
+	useHubEvents();
 
 	return (
 		<div className="flex h-screen w-full bg-background text-foreground overflow-hidden">
