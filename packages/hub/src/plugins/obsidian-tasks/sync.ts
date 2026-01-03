@@ -719,7 +719,7 @@ export class ObsidianTasksSyncEngine {
       source: 'obsidian',
       sourceId: parsedTask.id, // filepath:linenum - used for lookup
       title: parsedTask.title,
-      description: undefined, // Don't use section header as description
+      description: parsedTask.description ?? undefined,
       status: this.mapParserStatusToDbStatus(parsedTask.status),
       priority: this.mapParserPriorityToDbPriority(parsedTask.metadata.priority),
       dueAt: parsedTask.dates.due ?? undefined,
@@ -752,7 +752,7 @@ export class ObsidianTasksSyncEngine {
   ): Promise<void> {
     const input: UpdateTaskInput = {
       title: parsedTask.title,
-      // Don't overwrite description with section header - preserve existing description
+      description: parsedTask.description ?? undefined,
       status: this.mapParserStatusToDbStatus(parsedTask.status),
       priority: this.mapParserPriorityToDbPriority(parsedTask.metadata.priority),
       dueAt: parsedTask.dates.due ?? undefined,
