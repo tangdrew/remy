@@ -522,4 +522,84 @@ Some regular text.`
       expect(tasks[3].metadata.parentLine).toBe(11)
     })
   })
+
+  describe('task description parsing', () => {
+    test('parses indented continuation line as description', () => {
+      const parser = new MarkdownTaskParser()
+      const content = `- [ ] Add Command+K menu to [[Remy]]
+	It should support searching threads and tasks.`
+      const tasks = parser.parse('test.md', content)
+
+      expect(tasks).toHaveLength(1)
+      expect(tasks[0]!.title).toBe('Add Command+K menu to [[Remy]]')
+      expect(tasks[0]!.description).toBe('It should support searching threads and tasks.')
+    })
+
+    test('parses multiple continuation lines as description', () => {
+      const parser = new MarkdownTaskParser()
+      const content = `- [ ] Complex task
+	First line of description.
+	Second line of description.`
+      const tasks = parser.parse('test.md', content)
+
+      expect(tasks).toHaveLength(1)
+      expect(tasks[0]!.description).toBe('First line of description.\nSecond line of description.')
+    })
+
+    test('stops description at next task', () => {
+      const parser = new MarkdownTaskParser()
+      const content = `- [ ] Task one
+	Description for task one
+- [ ] Task two`
+      const tasks = parser.parse('test.md', content)
+
+      expect(tasks).toHaveLength(2)
+      expect(tasks[0]!.description).toBe('Description for task one')
+      expect(tasks[1]!.description).toBeNull()
+    })
+
+    test('stops description at heading', () => {
+      const parser = new MarkdownTaskParser()
+      const content = `- [ ] Task with description
+	Some description text
+## Next Section`
+      const tasks = parser.parse('test.md', content)
+
+      expect(tasks).toHaveLength(1)
+      expect(tasks[0]!.description).toBe('Some description text')
+    })
+
+    test('handles task with no description', () => {
+      const parser = new MarkdownTaskParser()
+      const content = '- [ ] Simple task without description'
+      const tasks = parser.parse('test.md', content)
+
+      expect(tasks).toHaveLength(1)
+      expect(tasks[0]!.description).toBeNull()
+    })
+
+    test('distinguishes description from subtasks', () => {
+      const parser = new MarkdownTaskParser()
+      const content = `- [ ] Parent task
+	This is a description
+	- [ ] This is a subtask`
+      const tasks = parser.parse('test.md', content)
+
+      expect(tasks).toHaveLength(2)
+      expect(tasks[0]!.title).toBe('Parent task')
+      expect(tasks[0]!.description).toBe('This is a description')
+      expect(tasks[1]!.title).toBe('This is a subtask')
+    })
+
+    test('updates lineCount for multi-line tasks', () => {
+      const parser = new MarkdownTaskParser()
+      const content = `- [ ] Task with description
+	Line 1
+	Line 2`
+      const tasks = parser.parse('test.md', content)
+
+      expect(tasks).toHaveLength(1)
+      expect(tasks[0]!.source.lineCount).toBe(3)
+    })
+  })
 })

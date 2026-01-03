@@ -54,6 +54,7 @@ export interface ObsidianMetadata {
 export interface Task {
   id: string
   title: string
+  description: string | null
   status: TaskStatus
   source: TaskSource
   dates: TaskDates
@@ -97,6 +98,8 @@ interface ParsedTaskLine {
   status: TaskStatus
   rawText: string
   cleanTitle: string
+  description: string | null
+  lineCount: number
   dates: TaskDates
   priority: TaskMetadata['priority']
   tags: string[]
@@ -135,45 +138,50 @@ export class MarkdownTaskParser {
     const parsedTasks: ParsedTaskLine[] = []
     let currentSection: string | null = null
 
-    // First pass: parse task lines
+    // First pass: parse task lines and their descriptions
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]
       const lineNumber = i + 1
 
       // Check for section heading
-      const headingMatch = line.match(PATTERNS.HEADING)
+      const headingMatch = line?.match(PATTERNS.HEADING)
       if (headingMatch) {
-        currentSection = headingMatch[2].trim()
+        currentSection = headingMatch[2]?.trim() ?? null
         continue
       }
 
       // Check for task line
-      const taskMatch = line.match(PATTERNS.TASK_LINE)
+      const taskMatch = line?.match(PATTERNS.TASK_LINE)
       if (!taskMatch) continue
 
       const [, indent, statusChar, taskText] = taskMatch
-      const indentLevel = Math.floor(indent.length / 2)
+      const indentLevel = Math.floor((indent?.length ?? 0) / 2)
 
       // Apply indent level filters
       if (indentLevel < this.config.minIndentLevel || indentLevel > this.config.maxIndentLevel) {
         continue
       }
 
-      const status = this.parseStatus(statusChar)
+      const status = this.parseStatus(statusChar ?? ' ')
 
       // Apply completed filter
       if (!this.config.includeCompleted && status === 'completed') {
         continue
       }
 
-      const parsed = this.parseTaskText(taskText)
+      const parsed = this.parseTaskText(taskText ?? '')
+
+      // Look ahead for description lines (indented continuation lines that aren't tasks)
+      const { description, lineCount } = this.parseDescriptionLines(lines, i, indent ?? '')
 
       parsedTasks.push({
         lineNumber,
         indentLevel,
         status,
-        rawText: line,
+        rawText: line ?? '',
         cleanTitle: parsed.title,
+        description,
+        lineCount,
         dates: parsed.dates,
         priority: parsed.priority,
         tags: parsed.tags,
@@ -202,11 +210,12 @@ export class MarkdownTaskParser {
       return {
         id: `${filePath}:${parsed.lineNumber}`,
         title: parsed.cleanTitle,
+        description: parsed.description,
         status: parsed.status,
         source: {
           filePath,
           line: parsed.lineNumber,
-          lineCount: 1,
+          lineCount: parsed.lineCount,
           section: parsed.section,
           blockId: parsed.blockId,
           rawText: parsed.rawText,
@@ -240,6 +249,62 @@ export class MarkdownTaskParser {
     if (char === 'x' || char === 'X') return 'completed'
     if (char === '-') return 'cancelled'
     return 'custom'
+  }
+
+  /**
+   * Parse continuation lines after a task as description.
+   * Description lines are indented lines that follow a task and are not themselves tasks or headings.
+   */
+  private parseDescriptionLines(
+    lines: string[],
+    taskIndex: number,
+    taskIndent: string
+  ): { description: string | null; lineCount: number } {
+    const descriptionLines: string[] = []
+    let lineCount = 1 // Start with 1 for the task line itself
+
+    // Look at lines after the task
+    for (let j = taskIndex + 1; j < lines.length; j++) {
+      const nextLine = lines[j]
+      if (nextLine === undefined) break
+
+      // Stop at headings
+      if (PATTERNS.HEADING.test(nextLine)) {
+        break
+      }
+
+      // Stop at task lines (they're either subtasks or sibling tasks)
+      if (PATTERNS.TASK_LINE.test(nextLine)) {
+        break
+      }
+
+      // Check if line is indented (continuation of task)
+      // Description lines should be indented more than the task, typically with a tab or spaces
+      const lineIndentMatch = nextLine.match(/^(\s*)/)
+      const lineIndent = lineIndentMatch?.[1] ?? ''
+
+      // Line must be indented more than the task line to be a description
+      // For a task with indent "", description needs at least one level of indent (tab or spaces)
+      // For a task with indent "\t", description needs more indent than "\t"
+      if (lineIndent.length <= taskIndent.length) {
+        // Not indented enough - this is a sibling or less indented content
+        break
+      }
+
+      // Empty lines within description are okay, but trim them from start/end later
+      if (nextLine.trim() === '') {
+        // Skip empty lines but count them
+        lineCount++
+        continue
+      }
+
+      // This is a description line - add trimmed content
+      descriptionLines.push(nextLine.trim())
+      lineCount++
+    }
+
+    const description = descriptionLines.length > 0 ? descriptionLines.join('\n') : null
+    return { description, lineCount }
   }
 
   /**
