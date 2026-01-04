@@ -15,7 +15,17 @@ export interface GetVaultDiffOptions {
   since?: string // ISO 8601 timestamp or duration (e.g., "24h", "7d")
   includeContent?: boolean
   excludePatterns?: string[]
+  /** Maximum number of files to return per change category (default: 50) */
+  maxFiles?: number
+  /** Maximum characters of content to include per file (default: 2000). Only applies if includeContent=true */
+  maxContentLength?: number
 }
+
+/** Default max files per category */
+const DEFAULT_MAX_FILES = 50
+
+/** Default max content length per file */
+const DEFAULT_MAX_CONTENT_LENGTH = 2000
 
 /**
  * Get vault changes since a timestamp
@@ -24,7 +34,15 @@ export interface GetVaultDiffOptions {
  * Stores last run timestamp for future runs.
  */
 export async function getVaultDiff(options: GetVaultDiffOptions): Promise<VaultDiffResult> {
-  const { vaultPath, cacheDir, since, includeContent = false, excludePatterns = [] } = options
+  const {
+    vaultPath,
+    cacheDir,
+    since,
+    includeContent = false,
+    excludePatterns = [],
+    maxFiles = DEFAULT_MAX_FILES,
+    maxContentLength = DEFAULT_MAX_CONTENT_LENGTH,
+  } = options
 
   const now = new Date().toISOString()
   const stateFile = join(cacheDir, 'state', 'last-diff-timestamp.json')
@@ -60,9 +78,23 @@ export async function getVaultDiff(options: GetVaultDiffOptions): Promise<VaultD
   let result: VaultDiffResult
 
   if (hasGit) {
-    result = await getGitDiff(vaultPath, effectiveSince, includeContent, excludePatterns)
+    result = await getGitDiff(
+      vaultPath,
+      effectiveSince,
+      includeContent,
+      excludePatterns,
+      maxFiles,
+      maxContentLength
+    )
   } else {
-    result = await getMtimeDiff(vaultPath, effectiveSince, includeContent, excludePatterns)
+    result = await getMtimeDiff(
+      vaultPath,
+      effectiveSince,
+      includeContent,
+      excludePatterns,
+      maxFiles,
+      maxContentLength
+    )
   }
 
   // Store current timestamp for next run
@@ -144,13 +176,25 @@ async function checkGitAvailable(vaultPath: string): Promise<boolean> {
 }
 
 /**
+ * Truncate content if needed
+ */
+function truncateContent(content: string, maxLength: number): string {
+  if (content.length <= maxLength) {
+    return content
+  }
+  return `${content.slice(0, maxLength)}\n... [truncated, ${content.length - maxLength} more chars]`
+}
+
+/**
  * Get changes using git log and diff
  */
 async function getGitDiff(
   vaultPath: string,
   since: string,
   includeContent: boolean,
-  excludePatterns: string[]
+  excludePatterns: string[],
+  maxFiles: number,
+  maxContentLength: number
 ): Promise<Omit<VaultDiffResult, 'timestamp' | 'since'>> {
   const modified: FileChange[] = []
   const created: FileChange[] = []
@@ -220,7 +264,8 @@ async function getGitDiff(
 
       if (includeContent) {
         try {
-          change.content = await Bun.file(fullPath).text()
+          const fullContent = await Bun.file(fullPath).text()
+          change.content = truncateContent(fullContent, maxContentLength)
         } catch {
           // Ignore read errors
         }
@@ -234,17 +279,26 @@ async function getGitDiff(
     }
   }
 
+  // Apply limits
+  const limitedModified = modified.slice(0, maxFiles)
+  const limitedCreated = created.slice(0, maxFiles)
+  const limitedDeleted = deleted.slice(0, maxFiles)
+
   return {
     method: 'git',
     changes: {
-      modified,
-      created,
-      deleted,
+      modified: limitedModified,
+      created: limitedCreated,
+      deleted: limitedDeleted,
     },
     summary: {
       totalModified: modified.length,
       totalCreated: created.length,
       totalDeleted: deleted.length,
+      // Add truncation info
+      truncatedModified: modified.length > maxFiles,
+      truncatedCreated: created.length > maxFiles,
+      truncatedDeleted: deleted.length > maxFiles,
     },
   }
 }
@@ -256,7 +310,9 @@ async function getMtimeDiff(
   vaultPath: string,
   since: string,
   includeContent: boolean,
-  excludePatterns: string[]
+  excludePatterns: string[],
+  maxFiles: number,
+  maxContentLength: number
 ): Promise<Omit<VaultDiffResult, 'timestamp' | 'since'>> {
   const sinceDate = new Date(since)
   const modified: FileChange[] = []
@@ -278,7 +334,8 @@ async function getMtimeDiff(
 
       if (includeContent) {
         try {
-          change.content = await Bun.file(fullPath).text()
+          const fullContent = await Bun.file(fullPath).text()
+          change.content = truncateContent(fullContent, maxContentLength)
         } catch {
           // Ignore read errors
         }
@@ -293,17 +350,24 @@ async function getMtimeDiff(
     }
   }
 
+  // Apply limits
+  const limitedModified = modified.slice(0, maxFiles)
+  const limitedCreated = created.slice(0, maxFiles)
+
   return {
     method: 'mtime',
     changes: {
-      modified,
-      created,
+      modified: limitedModified,
+      created: limitedCreated,
       deleted: [], // Can't detect deletions with mtime
     },
     summary: {
       totalModified: modified.length,
       totalCreated: created.length,
       totalDeleted: 0,
+      truncatedModified: modified.length > maxFiles,
+      truncatedCreated: created.length > maxFiles,
+      truncatedDeleted: false,
     },
   }
 }

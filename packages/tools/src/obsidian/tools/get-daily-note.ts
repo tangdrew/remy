@@ -18,6 +18,8 @@ export interface GetDailyNoteOptions {
   createTemplate?: string
   /** Only return content from specific section (optional) */
   section?: string
+  /** Maximum characters to return (default: 10000). Use to limit response size for large notes. */
+  maxLength?: number
 }
 
 /**
@@ -85,11 +87,20 @@ function extractSection(content: string, sectionName: string): string | null {
  * @param options - Get daily note options
  * @returns Daily note result with content and metadata
  */
+/** Default max content length */
+const DEFAULT_MAX_LENGTH = 10000
+
 export async function getDailyNote(
   config: ObsidianConfig,
   options: GetDailyNoteOptions = {}
 ): Promise<DailyNoteResult> {
-  const { date: dateInput, createIfMissing = true, createTemplate, section } = options
+  const {
+    date: dateInput,
+    createIfMissing = true,
+    createTemplate,
+    section,
+    maxLength = DEFAULT_MAX_LENGTH,
+  } = options
 
   // Parse and resolve date
   const date = parseDate(dateInput)
@@ -163,12 +174,20 @@ export async function getDailyNote(
     finalContent = sectionContent ?? ''
   }
 
+  // Truncate if needed
+  const truncated = finalContent.length > maxLength
+  const returnedContent = truncated
+    ? `${finalContent.slice(0, maxLength)}\n... [truncated, ${finalContent.length - maxLength} more chars]`
+    : finalContent
+
   return {
     success: true,
     path: relativePath,
     exists: exists || created,
     created,
-    content: finalContent,
+    content: returnedContent,
+    truncated,
+    originalLength: finalContent.length,
     metadata: {
       created: fileStats?.mtime.toISOString() || new Date().toISOString(),
       modified: fileStats?.mtime.toISOString() || new Date().toISOString(),

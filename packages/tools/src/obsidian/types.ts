@@ -198,6 +198,12 @@ export interface VaultDiffResult extends ToolResult {
     totalModified: number
     totalCreated: number
     totalDeleted: number
+    /** True if modified files were truncated due to maxFiles limit */
+    truncatedModified?: boolean
+    /** True if created files were truncated due to maxFiles limit */
+    truncatedCreated?: boolean
+    /** True if deleted files were truncated due to maxFiles limit */
+    truncatedDeleted?: boolean
   }
 }
 
@@ -217,6 +223,10 @@ export interface TaskExtractionResult extends ToolResult {
     total: number
     byPriority: Record<string, number>
     byFile: Record<string, number>
+    /** Number of tasks actually returned (may be less than total due to limit) */
+    returned?: number
+    /** True if results were truncated due to limit */
+    truncated?: boolean
   }
   scannedFiles: number
 }
@@ -241,6 +251,14 @@ export interface TaskDiffResult extends ToolResult {
     totalCompleted: number
     totalModified: number
     totalDeleted: number
+    /** True if new tasks were truncated due to limit */
+    truncatedNew?: boolean
+    /** True if completed tasks were truncated due to limit */
+    truncatedCompleted?: boolean
+    /** True if modified tasks were truncated due to limit */
+    truncatedModified?: boolean
+    /** True if deleted tasks were truncated due to limit */
+    truncatedDeleted?: boolean
   }
 }
 
@@ -290,7 +308,11 @@ export interface DailyNoteResult extends ToolResult {
   path: string // Resolved daily note path
   exists: boolean // False if created on demand
   created: boolean // True if note was created
-  content: string // Full content or section content
+  content: string // Full content or section content (may be truncated)
+  /** True if content was truncated due to maxLength limit */
+  truncated?: boolean
+  /** Original content length before truncation */
+  originalLength?: number
   metadata: {
     created: string // ISO 8601
     modified: string // ISO 8601
