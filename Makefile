@@ -53,6 +53,7 @@ WORKER_SECRET ?= change-me-in-production
 
 .PHONY: help dev dev-web dev-all prod prod-web prod-all worker-remote \
         status health logs ps stop clean \
+        restart-dev restart-prod restart \
         ts-up ts-down ts-status ts-info \
         install build typecheck test validate
 
@@ -92,6 +93,9 @@ help:
 	@echo "  make ps             Show running Remy processes"
 	@echo "  make logs           Tail all log files"
 	@echo "  make stop           Stop all Remy services"
+	@echo "  make restart        Restart dev stack (alias for restart-dev)"
+	@echo "  make restart-dev    Restart development services"
+	@echo "  make restart-prod   Restart production services"
 	@echo "  make clean          Stop services and clean temp files"
 	@echo ""
 	@echo "TAILSCALE (remote access via HTTPS)"
@@ -328,6 +332,18 @@ stop:
 	@pkill -f "bun.*packages/cli.*dev" 2>/dev/null && echo "  Stopped hub process" || true
 	@pkill -f "bun.*vite.*dev" 2>/dev/null && echo "  Stopped web process" || true
 	@echo "Done."
+
+restart-dev: stop
+	@echo ""
+	@sleep 1
+	@$(MAKE) dev-all
+
+restart-prod: stop
+	@echo ""
+	@sleep 1
+	@$(MAKE) prod-all
+
+restart: restart-dev
 
 clean: stop ts-down
 	@echo "Cleaning up..."
