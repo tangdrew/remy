@@ -37,6 +37,12 @@ export interface DiffTasksInput {
 
   /** Include unchanged tasks in result (default: false) */
   includeUnchanged?: boolean
+
+  /** Maximum tasks to return per change category (default: 50). Use to limit response size. */
+  maxPerCategory?: number
+
+  /** Maximum characters for task raw text (default: 500). Truncates long tasks. */
+  maxTaskLength?: number
 }
 
 /**
@@ -65,6 +71,10 @@ export interface TaskDiffResult {
     totalCompleted: number
     totalModified: number
     totalDeleted: number
+    truncatedNew?: boolean
+    truncatedCompleted?: boolean
+    truncatedModified?: boolean
+    truncatedDeleted?: boolean
   }
 }
 
@@ -74,6 +84,12 @@ export interface TaskDiffResult {
  * @param input - Diff input parameters
  * @returns Task diff result with detected changes
  */
+/** Default max tasks per category */
+const DEFAULT_MAX_PER_CATEGORY = 50
+
+/** Default max task raw text length */
+const DEFAULT_MAX_TASK_LENGTH = 500
+
 export async function diffTasks(input: DiffTasksInput): Promise<TaskDiffResult> {
   const {
     currentTasks,
@@ -81,6 +97,8 @@ export async function diffTasks(input: DiffTasksInput): Promise<TaskDiffResult> 
     cacheDir,
     createSnapshot: shouldCreateSnapshot = true,
     includeUnchanged = false,
+    maxPerCategory = DEFAULT_MAX_PER_CATEGORY,
+    maxTaskLength = DEFAULT_MAX_TASK_LENGTH,
   } = input
 
   const snapshotDir = resolve(cacheDir, SNAPSHOT_DIR)
@@ -120,19 +138,80 @@ export async function diffTasks(input: DiffTasksInput): Promise<TaskDiffResult> 
     snapshotId = await createSnapshot(currentTasks, cacheDir)
   }
 
+  // Apply limits and truncation to reduce response size
+  const limitedChanges = {
+    new: limitAndTruncateTasks(changes.new, maxPerCategory, maxTaskLength),
+    completed: limitAndTruncateTasks(changes.completed, maxPerCategory, maxTaskLength),
+    modified: changes.modified.slice(0, maxPerCategory).map((change) => ({
+      ...change,
+      before: truncateTask(change.before, maxTaskLength),
+      after: truncateTask(change.after, maxTaskLength),
+    })),
+    deleted: limitAndTruncateTasks(changes.deleted, maxPerCategory, maxTaskLength),
+    ...(changes.unchanged && {
+      unchanged: limitAndTruncateTasks(changes.unchanged, maxPerCategory, maxTaskLength),
+    }),
+  }
+
   return {
     success: true,
     snapshotId,
     baselineId,
     timestamp,
-    changes,
+    changes: limitedChanges,
     summary: {
       totalNew: changes.new.length,
       totalCompleted: changes.completed.length,
       totalModified: changes.modified.length,
       totalDeleted: changes.deleted.length,
+      // Add truncation info
+      truncatedNew: changes.new.length > maxPerCategory,
+      truncatedCompleted: changes.completed.length > maxPerCategory,
+      truncatedModified: changes.modified.length > maxPerCategory,
+      truncatedDeleted: changes.deleted.length > maxPerCategory,
     },
   }
+}
+
+/**
+ * Truncate task raw text if needed
+ * Handles both Parser Task type (source.rawText) and API Task type (raw)
+ */
+function truncateTask(task: Task, maxLength: number): Task {
+  // Handle Parser Task type with source.rawText
+  if (task.source?.rawText) {
+    if (task.source.rawText.length <= maxLength) {
+      return task
+    }
+    return {
+      ...task,
+      source: {
+        ...task.source,
+        rawText: `${task.source.rawText.slice(0, maxLength)}... [truncated]`,
+      },
+    }
+  }
+
+  // Handle API Task type with raw (if passed through index.ts)
+  const taskAny = task as any
+  if (taskAny.raw && typeof taskAny.raw === 'string') {
+    if (taskAny.raw.length <= maxLength) {
+      return task
+    }
+    return {
+      ...task,
+      raw: `${taskAny.raw.slice(0, maxLength)}... [truncated]`,
+    } as Task
+  }
+
+  return task
+}
+
+/**
+ * Limit and truncate a list of tasks
+ */
+function limitAndTruncateTasks(tasks: Task[], limit: number, maxLength: number): Task[] {
+  return tasks.slice(0, limit).map((task) => truncateTask(task, maxLength))
 }
 
 /**

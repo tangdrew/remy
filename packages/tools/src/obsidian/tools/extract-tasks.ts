@@ -26,6 +26,10 @@ export interface ExtractTasksArgs {
     dueBefore?: string
     priority?: string[]
   }
+  /** Maximum number of tasks to return (default: 100). Use to limit response size. */
+  limit?: number
+  /** Maximum characters for each task's raw text (default: 500). Truncates long tasks. */
+  maxTaskLength?: number
 }
 
 /**
@@ -34,8 +38,27 @@ export interface ExtractTasksArgs {
  * @param args - Extraction arguments
  * @returns Task extraction result with tasks and summary
  */
+/** Default limit for task extraction */
+const DEFAULT_LIMIT = 100
+
+/** Default max length for task raw text */
+const DEFAULT_MAX_TASK_LENGTH = 500
+
+/**
+ * Extract tasks from markdown files in the vault
+ *
+ * @param args - Extraction arguments
+ * @returns Task extraction result with tasks and summary
+ */
 export async function extractTasks(args: ExtractTasksArgs): Promise<TaskExtractionResult> {
-  const { vaultPath, files, includeCompleted = false, filter } = args
+  const {
+    vaultPath,
+    files,
+    includeCompleted = false,
+    filter,
+    limit = DEFAULT_LIMIT,
+    maxTaskLength = DEFAULT_MAX_TASK_LENGTH,
+  } = args
 
   // Discover files to parse
   const filesToParse = await discoverFiles(vaultPath, files)
@@ -66,12 +89,29 @@ export async function extractTasks(args: ExtractTasksArgs): Promise<TaskExtracti
   // Apply filters
   const filteredTasks = applyFilters(allTasks, filter)
 
-  // Calculate summary statistics
+  // Apply limit
+  const limitedTasks = filteredTasks.slice(0, limit)
+
+  // Truncate long task raw text to reduce response size
+  const truncatedTasks = limitedTasks.map((task) => ({
+    ...task,
+    raw:
+      task.raw.length > maxTaskLength
+        ? `${task.raw.slice(0, maxTaskLength)}... [truncated]`
+        : task.raw,
+  }))
+
+  // Calculate summary statistics (on full filtered set for accuracy)
   const summary = calculateSummary(filteredTasks)
 
   return {
-    tasks: filteredTasks,
-    summary,
+    tasks: truncatedTasks,
+    summary: {
+      ...summary,
+      // Add truncation info to summary
+      returned: truncatedTasks.length,
+      truncated: filteredTasks.length > limit,
+    },
     scannedFiles: filesToParse.length,
   }
 }
