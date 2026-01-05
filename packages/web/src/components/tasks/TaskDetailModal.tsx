@@ -145,12 +145,12 @@ export function TaskDetailModal({ task, open, onOpenChange }: TaskDetailModalPro
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px]">
+      <DialogContent className="sm:max-w-[500px] max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle className="text-lg font-semibold">Edit Task</DialogTitle>
         </DialogHeader>
 
-        <div className="flex flex-col gap-4 py-4">
+        <div className="flex flex-col gap-4 py-4 overflow-y-auto min-h-0">
           {/* Title */}
           <div className="flex flex-col gap-2">
             <Label htmlFor={titleId}>Title</Label>
@@ -171,6 +171,7 @@ export function TaskDetailModal({ task, open, onOpenChange }: TaskDetailModalPro
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Add a description..."
               rows={3}
+              className="max-h-[200px] overflow-y-auto resize-none"
             />
           </div>
 
