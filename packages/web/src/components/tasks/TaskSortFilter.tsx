@@ -16,9 +16,10 @@ import {
   Flag,
   Tag,
   X,
+  GripVertical,
 } from "lucide-react";
 
-export type SortField = "due_at" | "created_at" | "completed_at" | "priority" | "title";
+export type SortField = "due_at" | "created_at" | "completed_at" | "priority" | "title" | "sort_order";
 export type SortDirection = "asc" | "desc";
 export type FilterField = "priority" | "tags" | "has_due_date";
 
@@ -43,6 +44,7 @@ export interface TaskSortFilterProps {
 }
 
 const sortFieldLabels: Record<SortField, string> = {
+  sort_order: "Manual",
   due_at: "Due date",
   created_at: "Created",
   completed_at: "Completed",
@@ -51,6 +53,7 @@ const sortFieldLabels: Record<SortField, string> = {
 };
 
 const sortFieldIcons: Record<SortField, React.ReactNode> = {
+  sort_order: <GripVertical className="w-3.5 h-3.5" />,
   due_at: <Calendar className="w-3.5 h-3.5" />,
   created_at: <Clock className="w-3.5 h-3.5" />,
   completed_at: <Check className="w-3.5 h-3.5" />,
@@ -94,6 +97,7 @@ export function TaskSortFilter({
         field === "priority" ? "desc" : 
         field === "title" ? "asc" : 
         field === "due_at" ? "asc" :
+        field === "sort_order" ? "asc" :
         "desc";
       onSortChange([{ field, direction: defaultDirection }, ...sort.slice(0, 1)]);
     }

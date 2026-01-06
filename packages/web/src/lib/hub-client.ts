@@ -909,6 +909,73 @@ export async function deleteTask(id: string): Promise<void> {
 }
 
 /**
+ * Reorder a task in the manual sort order
+ * Uses fractional indexing to position the task between two others
+ */
+export async function reorderTask(
+  id: string,
+  options: {
+    afterTaskId?: string | null;
+    beforeTaskId?: string | null;
+  }
+): Promise<Task> {
+  const response = await fetch(`${config.hubUrl}/tasks/${id}/reorder`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      afterTaskId: options.afterTaskId ?? null,
+      beforeTaskId: options.beforeTaskId ?? null,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to reorder task: ${response.statusText}`);
+  }
+
+  const json = await response.json();
+
+  // Handle response format
+  const task = (json.task ?? json.data ?? json) as {
+    id: string;
+    source: string;
+    sourceId: string | null;
+    title: string;
+    description: string | null;
+    status: string;
+    priority: number;
+    dueAt: string | null;
+    scheduledAt: string | null;
+    project: string | null;
+    tags: string[];
+    obsidianFile: string | null;
+    obsidianLine: number | null;
+    obsidianChecksum: string | null;
+    obsidianSyncedAt: string | null;
+    threadId: string | null;
+    agentActionable: boolean;
+    sortOrder: string | null;
+    completedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  };
+
+  // Convert date strings to Date objects
+  return {
+    ...task,
+    dueAt: task.dueAt ? new Date(task.dueAt) : null,
+    scheduledAt: task.scheduledAt ? new Date(task.scheduledAt) : null,
+    obsidianSyncedAt: task.obsidianSyncedAt
+      ? new Date(task.obsidianSyncedAt)
+      : null,
+    completedAt: task.completedAt ? new Date(task.completedAt) : null,
+    createdAt: new Date(task.createdAt),
+    updatedAt: new Date(task.updatedAt),
+  } as Task;
+}
+
+/**
  * Tool with access level - returned from tools.list
  */
 export interface ToolWithAccessLevel {

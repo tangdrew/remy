@@ -158,6 +158,13 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     console.log(`[server] Obsidian vault path: ${pluginConfigs.obsidian.vaultPath}`)
   }
 
+  // Backfill sort_order for tasks that don't have one (migration from pre-sort_order era)
+  const { backfillSortOrders } = await import('./db/queries/tasks')
+  const backfilledCount = await backfillSortOrders()
+  if (backfilledCount > 0) {
+    console.log(`[server] Backfilled sort_order for ${backfilledCount} tasks`)
+  }
+
   // Create worker tools from connected workers
   // This is mutable and will be refreshed when workers register/unregister
   let workerTools = await createWorkerTools(db, streams, approvalManager)
@@ -935,6 +942,41 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       return c.json({ success: true })
     } catch (error) {
       log(`Error deleting task: ${error}`)
+      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+    }
+  })
+
+  /**
+   * POST /tasks/:id/reorder
+   * Reorder a task in the manual sort order
+   *
+   * Uses fractional indexing (like Linear) to position tasks between others
+   * without needing to reindex.
+   */
+  app.post('/tasks/:id/reorder', async (c) => {
+    const taskId = c.req.param('id')
+    if (!taskId) {
+      return c.text('Missing task ID', 400)
+    }
+
+    try {
+      const body = await c.req.json()
+      const { afterTaskId, beforeTaskId } = body
+
+      const { reorderTask } = await import('./db/queries/tasks')
+      const task = await reorderTask({
+        taskId,
+        afterTaskId: afterTaskId ?? null,
+        beforeTaskId: beforeTaskId ?? null,
+      })
+
+      if (!task) {
+        return c.json({ error: 'Task not found' }, 404)
+      }
+
+      return c.json({ task })
+    } catch (error) {
+      log(`Error reordering task: ${error}`)
       return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
     }
   })

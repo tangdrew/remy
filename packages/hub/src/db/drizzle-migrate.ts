@@ -308,6 +308,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
       obsidian_synced_at TEXT,
       thread_id TEXT,
       agent_actionable INTEGER DEFAULT 0,
+      sort_order TEXT,
       completed_at TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
@@ -328,6 +329,56 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     CREATE INDEX IF NOT EXISTS idx_tasks_source
     ON tasks(source, source_id)
   `)
+
+  // Add sort_order column to existing tasks table (for existing databases)
+  if (verbose) {
+    console.log('[migrate] Adding sort_order column to tasks if missing...')
+  }
+
+  const tasksInfo = db.all(sql.raw(`PRAGMA table_info(tasks)`)) as Array<{ name: string }>
+  const tasksColumns = new Set(tasksInfo.map((col) => col.name))
+
+  if (!tasksColumns.has('sort_order')) {
+    db.run(sql.raw(`ALTER TABLE tasks ADD COLUMN sort_order TEXT`))
+    if (verbose) {
+      console.log('[migrate] Added column tasks.sort_order')
+    }
+  } else if (verbose) {
+    console.log('[migrate] Column tasks.sort_order already exists')
+  }
+
+  db.run(sql`
+    CREATE INDEX IF NOT EXISTS idx_tasks_sort_order
+    ON tasks(sort_order)
+  `)
+
+  // Backfill sort_order for existing tasks that don't have one
+  // This uses a simple incrementing pattern based on created_at order
+  const tasksWithoutSortOrder = db.all(
+    sql.raw(`SELECT id FROM tasks WHERE sort_order IS NULL ORDER BY created_at ASC`)
+  ) as Array<{ id: string }>
+
+  if (tasksWithoutSortOrder.length > 0) {
+    if (verbose) {
+      console.log(`[migrate] Backfilling sort_order for ${tasksWithoutSortOrder.length} tasks...`)
+    }
+
+    // Import fractional indexing for backfill
+    const { generateNKeysBetween } = await import('fractional-indexing')
+
+    // Generate sort keys for all tasks at once (more evenly distributed)
+    const sortKeys = generateNKeysBetween(null, null, tasksWithoutSortOrder.length)
+
+    // Update each task with its sort order
+    for (let i = 0; i < tasksWithoutSortOrder.length; i++) {
+      const task = tasksWithoutSortOrder[i]
+      db.run(sql.raw(`UPDATE tasks SET sort_order = '${sortKeys[i]}' WHERE id = '${task.id}'`))
+    }
+
+    if (verbose) {
+      console.log(`[migrate] Backfilled sort_order for ${tasksWithoutSortOrder.length} tasks`)
+    }
+  }
 
   // Create outbox table
   if (verbose) {
