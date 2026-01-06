@@ -19,7 +19,7 @@ export interface ObsidianConfig {
   dailyNotePattern?: string // default: "10 - Daily Notes/YYYY-MM-DD.md"
 
   /** Timezone for daily note date resolution */
-  timezone?: string // default: "America/Los_Angeles"
+  timezone?: string // default: "America/New_York"
 
   /** Enable git integration for change detection */
   enableGit?: boolean // default: true

@@ -88,7 +88,7 @@ export const schedules = sqliteTable(
     // Schedule type columns
     type: text('type').default('recurring').notNull(),
     run_at: text('run_at'), // For one-time schedules
-    timezone: text('timezone').default('UTC').notNull(),
+    timezone: text('timezone').default('America/New_York').notNull(),
     // Execution type columns
     execution: text('execution').default('agent').notNull(), // 'agent' | 'function'
     function: text('function'), // Registry key, e.g., 'obsidian.syncTasks'

@@ -200,7 +200,7 @@ export async function createSchedule(input: CreateScheduleInput): Promise<Schedu
     function: input.function ?? null,
     function_config: input.config ? JSON.stringify(input.config) : null,
     // Shared fields
-    timezone: input.timezone ?? 'UTC',
+    timezone: input.timezone ?? 'America/New_York',
     next_run_at: nextRunAt,
     last_run_at: null,
     retry_enabled: input.retryEnabled ?? false,

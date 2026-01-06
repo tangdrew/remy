@@ -156,12 +156,16 @@ export async function createWorkerTools(
         inputSchema: jsonSchemaToZod(workerTool.inputSchema),
         needsApproval,
         execute: async (args) => {
+          const startTime = Date.now()
           try {
             // Look up which worker provides this tool at execution time
             const workerId = toolToWorkerMap.get(toolName)
             if (!workerId) {
+              console.error(`[worker-tools] No worker available for tool: ${toolName}`)
               return { error: `No worker available for tool: ${toolName}` }
             }
+
+            console.log(`[worker-tools] Executing ${toolName} on worker ${workerId}`)
 
             const result = await executeOnWorker(
               streamManager,
@@ -171,14 +175,26 @@ export async function createWorkerTools(
               30000 // timeout
             )
 
+            const duration = Date.now() - startTime
             if (result.error) {
+              console.error(
+                `[worker-tools] Tool ${toolName} failed after ${duration}ms:`,
+                result.error.message
+              )
               return { error: result.error.message }
             }
 
+            console.log(`[worker-tools] Tool ${toolName} completed in ${duration}ms`)
             return result.result
           } catch (error) {
+            const duration = Date.now() - startTime
+            const errorMsg = error instanceof Error ? error.message : 'Tool execution failed'
+            console.error(
+              `[worker-tools] Tool ${toolName} threw error after ${duration}ms:`,
+              errorMsg
+            )
             return {
-              error: error instanceof Error ? error.message : 'Tool execution failed',
+              error: errorMsg,
             }
           }
         },
