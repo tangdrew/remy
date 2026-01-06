@@ -403,6 +403,96 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     WHERE published_at IS NULL
   `)
 
+  // Add epoch tracking columns to outbox (for compaction support)
+  if (verbose) {
+    console.log('[migrate] Adding epoch tracking columns to outbox if missing...')
+  }
+
+  const outboxInfo = db.all(sql.raw(`PRAGMA table_info(outbox)`)) as Array<{ name: string }>
+  const outboxColumns = new Set(outboxInfo.map((col) => col.name))
+
+  const addOutboxColumn = (column: string, definition: string) => {
+    if (outboxColumns.has(column)) {
+      if (verbose) {
+        console.log(`[migrate] Column outbox.${column} already exists`)
+      }
+      return
+    }
+    db.run(sql.raw(`ALTER TABLE outbox ADD COLUMN ${column} ${definition}`))
+    if (verbose) {
+      console.log(`[migrate] Added column outbox.${column}`)
+    }
+  }
+
+  addOutboxColumn('epoch', 'INTEGER NOT NULL DEFAULT 1')
+  addOutboxColumn('schema_version', 'INTEGER NOT NULL DEFAULT 1')
+  addOutboxColumn('compacted_at', 'TEXT')
+
+  // Create index for epoch-based queries
+  db.run(sql`
+    CREATE INDEX IF NOT EXISTS idx_outbox_epoch
+    ON outbox(stream_name, epoch, id)
+  `)
+
+  // Create stream_manifest table for compaction tracking
+  if (verbose) {
+    console.log('[migrate] Creating stream_manifest table...')
+  }
+
+  db.run(sql`
+    CREATE TABLE IF NOT EXISTS stream_manifest (
+      stream_name TEXT PRIMARY KEY,
+      current_epoch INTEGER NOT NULL DEFAULT 1,
+      earliest_offset TEXT NOT NULL DEFAULT '-1',
+      latest_offset TEXT,
+      latest_snapshot_offset TEXT,
+      latest_snapshot_epoch INTEGER,
+      latest_snapshot_event_count INTEGER,
+      retention_policy TEXT,
+      last_compacted_at TEXT,
+      compaction_count INTEGER NOT NULL DEFAULT 0,
+      total_events_published INTEGER NOT NULL DEFAULT 0,
+      total_events_compacted INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `)
+
+  db.run(sql`
+    CREATE INDEX IF NOT EXISTS idx_manifest_compaction
+    ON stream_manifest(last_compacted_at, current_epoch)
+  `)
+
+  // Create compaction_history table for audit logging
+  if (verbose) {
+    console.log('[migrate] Creating compaction_history table...')
+  }
+
+  db.run(sql`
+    CREATE TABLE IF NOT EXISTS compaction_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      stream_name TEXT NOT NULL,
+      from_epoch INTEGER NOT NULL,
+      to_epoch INTEGER NOT NULL,
+      from_offset TEXT NOT NULL,
+      to_offset TEXT NOT NULL,
+      snapshot_offset TEXT,
+      snapshot_event_count INTEGER,
+      events_removed INTEGER NOT NULL,
+      events_retained INTEGER NOT NULL,
+      duration_ms INTEGER,
+      status TEXT NOT NULL,
+      error_message TEXT,
+      started_at TEXT NOT NULL,
+      completed_at TEXT
+    )
+  `)
+
+  db.run(sql`
+    CREATE INDEX IF NOT EXISTS idx_compaction_history_stream
+    ON compaction_history(stream_name, started_at)
+  `)
+
   // Create settings table
   if (verbose) {
     console.log('[migrate] Creating settings table...')

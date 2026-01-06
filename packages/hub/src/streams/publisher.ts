@@ -13,13 +13,86 @@
 import { DurableStream } from '@durable-streams/client'
 import { asc, eq, isNull } from 'drizzle-orm'
 import type { HubDatabase } from '../db/drizzle-client'
-import { outbox } from '../db/drizzle-schema'
+import { outbox, streamManifest, type StreamManifest } from '../db/drizzle-schema'
 
 export interface OutboxPublisherOptions {
   /** Polling interval in milliseconds (default: 100ms) */
   pollIntervalMs?: number
   /** Batch size for publishing (default: 100) */
   batchSize?: number
+}
+
+/**
+ * Response payload for HTTP 410 Gone when offset is too old
+ */
+export interface Offset410Response {
+  error: string
+  code: 'OFFSET_TOO_OLD'
+  streamName: string
+  requestedOffset: string
+  earliestOffset: string
+  currentEpoch: number
+  message: string
+}
+
+/**
+ * Get stream manifest from database
+ *
+ * @param db - Database instance
+ * @param streamName - Name of the stream
+ * @returns StreamManifest or null if not found
+ */
+export function getStreamManifest(db: HubDatabase, streamName: string): StreamManifest | null {
+  const manifest = db
+    .select()
+    .from(streamManifest)
+    .where(eq(streamManifest.stream_name, streamName))
+    .get()
+
+  return manifest ?? null
+}
+
+/**
+ * Validate that requested offset is within valid range
+ *
+ * @param requestedOffset - Offset requested by client
+ * @param manifest - Stream manifest with offset boundaries
+ * @returns null if valid, or Offset410Response if stale
+ */
+export function validateOffset(
+  requestedOffset: string,
+  manifest: StreamManifest
+): Offset410Response | null {
+  // Special case: "-1" means "from beginning", always valid
+  if (requestedOffset === '-1') {
+    return null
+  }
+
+  // Parse offset as outbox row ID (we use ID as offset)
+  const offsetId = Number.parseInt(requestedOffset, 10)
+  const earliestId = Number.parseInt(manifest.earliest_offset, 10)
+
+  if (Number.isNaN(offsetId)) {
+    // Invalid offset format, but not a 410 case
+    return null
+  }
+
+  if (manifest.earliest_offset !== '-1' && offsetId < earliestId) {
+    // Offset is before earliest retained - return 410
+    return {
+      error: 'Offset is before earliest retained position',
+      code: 'OFFSET_TOO_OLD',
+      streamName: manifest.stream_name,
+      requestedOffset,
+      earliestOffset: manifest.earliest_offset,
+      currentEpoch: manifest.current_epoch,
+      message:
+        "Stream was compacted. Resume from 'earliestOffset' or use offset=-1 " +
+        'to restart from beginning.',
+    }
+  }
+
+  return null
 }
 
 /**

@@ -222,12 +222,113 @@ export const outbox = sqliteTable(
     stream_name: text('stream_name').notNull(),
     event_json: text('event_json').notNull(),
     txid: text('txid'),
+
+    // Epoch tracking for compaction
+    epoch: integer('epoch').notNull().default(1),
+
+    // Schema version for forward compatibility
+    schema_version: integer('schema_version').notNull().default(1),
+
     created_at: text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
     published_at: text('published_at'),
+
+    // Track when this row was involved in compaction
+    compacted_at: text('compacted_at'),
   },
   (table) => ({
     // Index for efficient queries: "get unpublished events for stream X"
     unpublishedIdx: index('idx_outbox_unpublished').on(table.stream_name, table.id),
+
+    // Index for epoch-based queries
+    epochIdx: index('idx_outbox_epoch').on(table.stream_name, table.epoch, table.id),
+  })
+)
+
+/**
+ * Stream manifest table for epoch-based compaction.
+ *
+ * Tracks metadata for each stream including current epoch, offset boundaries,
+ * snapshot tracking, retention policies, and compaction statistics.
+ */
+export const streamManifest = sqliteTable(
+  'stream_manifest',
+  {
+    stream_name: text('stream_name').primaryKey(),
+
+    // Epoch tracking
+    current_epoch: integer('current_epoch').notNull().default(1),
+
+    // Offset boundaries
+    earliest_offset: text('earliest_offset').notNull().default('-1'),
+    latest_offset: text('latest_offset'),
+
+    // Snapshot tracking
+    latest_snapshot_offset: text('latest_snapshot_offset'),
+    latest_snapshot_epoch: integer('latest_snapshot_epoch'),
+    latest_snapshot_event_count: integer('latest_snapshot_event_count'),
+
+    // Retention policy (JSON)
+    retention_policy: text('retention_policy'),
+
+    // Compaction history
+    last_compacted_at: text('last_compacted_at'),
+    compaction_count: integer('compaction_count').notNull().default(0),
+
+    // Stats
+    total_events_published: integer('total_events_published').notNull().default(0),
+    total_events_compacted: integer('total_events_compacted').notNull().default(0),
+
+    // Timestamps
+    created_at: text('created_at').notNull(),
+    updated_at: text('updated_at').notNull(),
+  },
+  (table) => ({
+    // Index for finding streams needing compaction
+    compactionIdx: index('idx_manifest_compaction').on(
+      table.last_compacted_at,
+      table.current_epoch
+    ),
+  })
+)
+
+/**
+ * Compaction history table for audit logging.
+ *
+ * Records all compaction operations including metrics, status, and errors.
+ */
+export const compactionHistory = sqliteTable(
+  'compaction_history',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    stream_name: text('stream_name').notNull(),
+
+    // Epoch transition
+    from_epoch: integer('from_epoch').notNull(),
+    to_epoch: integer('to_epoch').notNull(),
+
+    // Offset range compacted
+    from_offset: text('from_offset').notNull(),
+    to_offset: text('to_offset').notNull(),
+
+    // Snapshot info
+    snapshot_offset: text('snapshot_offset'),
+    snapshot_event_count: integer('snapshot_event_count'),
+
+    // Metrics
+    events_removed: integer('events_removed').notNull(),
+    events_retained: integer('events_retained').notNull(),
+    duration_ms: integer('duration_ms'),
+
+    // Status
+    status: text('status').notNull(), // 'success' | 'failed' | 'rolled_back'
+    error_message: text('error_message'),
+
+    // Timestamps
+    started_at: text('started_at').notNull(),
+    completed_at: text('completed_at'),
+  },
+  (table) => ({
+    streamNameIdx: index('idx_compaction_history_stream').on(table.stream_name, table.started_at),
   })
 )
 
@@ -273,3 +374,9 @@ export type NewSetting = typeof settings.$inferInsert
 
 export type OutboxEvent = typeof outbox.$inferSelect
 export type NewOutboxEvent = typeof outbox.$inferInsert
+
+export type StreamManifest = typeof streamManifest.$inferSelect
+export type NewStreamManifest = typeof streamManifest.$inferInsert
+
+export type CompactionHistory = typeof compactionHistory.$inferSelect
+export type NewCompactionHistory = typeof compactionHistory.$inferInsert

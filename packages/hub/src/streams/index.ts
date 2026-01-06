@@ -13,6 +13,34 @@ export { startStreamServer, type StreamServer, type StreamServerOptions } from '
 // Export outbox publisher
 export { OutboxPublisher, type OutboxPublisherOptions } from './publisher'
 
+// Export compaction workflow
+export {
+  compactStream,
+  CompactionError,
+  type CompactionResult,
+  type CompactionOptions,
+} from './compaction'
+
+// Export snapshot generation
+export {
+  generateSnapshot,
+  publishSnapshot,
+  waitForPublication,
+  type SnapshotEvent,
+  type SnapshotMetadata,
+} from './snapshots'
+
+// Export retention policies
+export {
+  shouldCompact,
+  DEFAULT_RETENTION_POLICY,
+  CONSERVATIVE_POLICY,
+  AGGRESSIVE_POLICY,
+  DEV_POLICY,
+  type RetentionPolicy,
+  type ShouldCompactResult,
+} from './retention'
+
 /**
  * StreamManager - SSE-based pub/sub for worker and client connections
  *
