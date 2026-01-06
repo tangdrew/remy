@@ -145,7 +145,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
       created_at TEXT NOT NULL,
       type TEXT DEFAULT 'recurring' NOT NULL,
       run_at TEXT,
-      timezone TEXT DEFAULT 'UTC' NOT NULL,
+      timezone TEXT DEFAULT 'America/New_York' NOT NULL,
       execution TEXT DEFAULT 'agent' NOT NULL,
       function TEXT,
       function_config TEXT,
@@ -214,7 +214,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
 
   addColumnIfNotExists('schedules', 'type', "TEXT DEFAULT 'recurring' NOT NULL")
   addColumnIfNotExists('schedules', 'run_at', 'TEXT')
-  addColumnIfNotExists('schedules', 'timezone', "TEXT DEFAULT 'UTC' NOT NULL")
+  addColumnIfNotExists('schedules', 'timezone', "TEXT DEFAULT 'America/New_York' NOT NULL")
   addColumnIfNotExists('schedules', 'execution', "TEXT DEFAULT 'agent' NOT NULL")
   addColumnIfNotExists('schedules', 'function', 'TEXT')
   addColumnIfNotExists('schedules', 'function_config', 'TEXT')

@@ -413,9 +413,10 @@ export function createThreadFromSchedule(schedule: Schedule): {
 // Re-export cron utilities
 export { expandTemplate, getNextRunTime } from './cron.js'
 
-// Re-export ScheduleExecutor
+// Re-export ScheduleExecutor and related types
 export {
   ScheduleExecutor,
+  MissingToolsError,
   type ScheduleExecutorOptions,
   type ExecuteOptions,
 } from './executor.js'

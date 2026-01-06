@@ -114,7 +114,7 @@ export const scheduleStateSchema = z.object({
   function: z.string().nullable(), // Required for function schedules, null for agent schedules
   function_config: z.string().nullable(), // JSON object string
   // Shared fields
-  timezone: z.string().default('UTC'),
+  timezone: z.string().default('America/New_York'),
   next_run_at: z.string().nullable(),
   last_run_at: z.string().nullable(),
   // Retry configuration

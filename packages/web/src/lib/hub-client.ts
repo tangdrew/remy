@@ -509,7 +509,7 @@ function parseScheduleResponse(json: unknown): Schedule {
     id: raw.id,
     name: raw.name,
     enabled: raw.enabled,
-    timezone: raw.timezone ?? "UTC",
+    timezone: raw.timezone ?? "America/New_York",
     nextRunAt: raw.nextRunAt ? new Date(raw.nextRunAt) : null,
     lastRunAt: raw.lastRunAt ? new Date(raw.lastRunAt) : null,
     createdAt: new Date(raw.createdAt),

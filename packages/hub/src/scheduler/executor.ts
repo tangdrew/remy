@@ -5,6 +5,7 @@
  * - Creating schedule runs and threads
  * - Expanding template variables in prompts
  * - Filtering tools based on schedule.allowedTools
+ * - Validating required tools are available before execution
  * - Running agent conversations
  * - Managing retry logic with exponential backoff
  *
@@ -22,6 +23,28 @@ import { createThread } from '../db/queries/threads.js'
 import type { StreamManager } from '../streams/index.js'
 import { expandTemplate } from './cron.js'
 import { functionRegistry } from './function-registry.js'
+
+/**
+ * Error thrown when required tools for a schedule are not available
+ *
+ * This is a retryable error - workers may come online later
+ */
+export class MissingToolsError extends Error {
+  readonly requiredPatterns: string[]
+  readonly availableTools: string[]
+  readonly missingPatterns: string[]
+
+  constructor(requiredPatterns: string[], availableTools: string[], missingPatterns: string[]) {
+    const msg =
+      `Required tools not available. Missing patterns: [${missingPatterns.join(', ')}]. ` +
+      `Available tools: [${availableTools.slice(0, 10).join(', ')}${availableTools.length > 10 ? '...' : ''}]`
+    super(msg)
+    this.name = 'MissingToolsError'
+    this.requiredPatterns = requiredPatterns
+    this.availableTools = availableTools
+    this.missingPatterns = missingPatterns
+  }
+}
 
 export interface ScheduleExecutorOptions {
   db: HubDatabase
@@ -231,11 +254,24 @@ export class ScheduleExecutor {
 
       // Step 5: Filter tools based on allowedTools (auto-approved for scheduled execution)
       const filteredTools = this.filterTools(schedule.allowedTools)
+      const toolNames = Object.keys(filteredTools)
       console.log(
-        `[scheduler] Executing schedule ${schedule.id} with ${Object.keys(filteredTools).length} auto-approved tools:`,
-        Object.keys(filteredTools).slice(0, 5).join(', ') +
-          (Object.keys(filteredTools).length > 5 ? '...' : '')
+        `[scheduler] Executing schedule ${schedule.id} with ${toolNames.length} auto-approved tools:`,
+        toolNames.slice(0, 5).join(', ') + (toolNames.length > 5 ? '...' : '')
       )
+
+      // Step 5b: Validate that required tools are available
+      // Check that each pattern in allowedTools matches at least one available tool
+      const missingPatterns = this.findMissingPatterns(schedule.allowedTools, toolNames)
+      if (missingPatterns.length > 0) {
+        console.error(
+          `[scheduler] Schedule ${schedule.id} is missing required tools!`,
+          `\n  Missing patterns: [${missingPatterns.join(', ')}]`,
+          `\n  Available tools: [${toolNames.join(', ')}]`,
+          `\n  This usually means no worker is online that provides these tools.`
+        )
+        throw new MissingToolsError(schedule.allowedTools, toolNames, missingPatterns)
+      }
 
       // Step 6: Run agent conversation with clientId='schedule:{id}'
       const messages = listMessages(thread.id).map((msg) => ({
@@ -286,8 +322,25 @@ export class ScheduleExecutor {
         })) || run
 
       // Schedule retry if enabled and attempts remaining
-      if (schedule.retryEnabled && attemptNumber < schedule.maxRetries) {
-        await this.scheduleRetry(run, schedule)
+      // For MissingToolsError, always retry (workers may come online)
+      const isMissingTools = error instanceof MissingToolsError
+      const shouldRetry = schedule.retryEnabled && attemptNumber < schedule.maxRetries
+
+      if (shouldRetry) {
+        if (isMissingTools) {
+          console.log(
+            `[scheduler] Missing tools for schedule ${schedule.id} - will retry when workers come online`,
+            `(attempt ${attemptNumber}/${schedule.maxRetries})`
+          )
+        }
+        await this.scheduleRetry(run, schedule, isMissingTools)
+      } else if (isMissingTools) {
+        // No more retries but this was a missing tools error - log prominently
+        console.error(
+          `[scheduler] ALERT: Schedule ${schedule.id} failed after ${attemptNumber} attempts due to missing tools.`,
+          `\n  Required: [${schedule.allowedTools?.join(', ')}]`,
+          `\n  Check that workers are running and the required plugins are loaded.`
+        )
       }
 
       // NOTE: next_run_at is now updated by the Scheduler BEFORE triggering,
@@ -375,6 +428,35 @@ export class ScheduleExecutor {
   }
 
   /**
+   * Find patterns from allowedTools that don't match any available tool
+   *
+   * This is used to detect when a schedule requires tools that aren't available
+   * (e.g., worker is offline, plugin not loaded).
+   *
+   * @param patterns - Tool patterns from schedule.allowedTools
+   * @param availableTools - Currently available tool names
+   * @returns Patterns that don't match any available tool
+   */
+  private findMissingPatterns(patterns: string[], availableTools: string[]): string[] {
+    if (!patterns || patterns.length === 0) {
+      // No patterns specified = no requirements
+      return []
+    }
+
+    const missing: string[] = []
+
+    for (const pattern of patterns) {
+      // Check if any available tool matches this pattern
+      const hasMatch = availableTools.some((toolName) => this.matchesPattern(toolName, pattern))
+      if (!hasMatch) {
+        missing.push(pattern)
+      }
+    }
+
+    return missing
+  }
+
+  /**
    * Schedule a retry with exponential backoff
    *
    * Uses schedule's retry configuration:
@@ -382,13 +464,37 @@ export class ScheduleExecutor {
    * - retryBackoffMultiplier: multiplier for each attempt
    *
    * Retry delay = retryDelayMs * (retryBackoffMultiplier ^ (attemptNumber - 1))
+   *
+   * For missing tools errors, we use a longer base delay (5 minutes minimum)
+   * since we're waiting for workers to come online.
+   *
+   * @param run - The failed schedule run
+   * @param schedule - The schedule configuration
+   * @param isMissingTools - Whether this retry is due to missing tools
    */
-  private async scheduleRetry(run: ScheduleRun, schedule: Schedule): Promise<void> {
+  private async scheduleRetry(
+    run: ScheduleRun,
+    schedule: Schedule,
+    isMissingTools = false
+  ): Promise<void> {
     const nextAttempt = run.attemptNumber + 1
-    const delay = this.calculateRetryDelay(run.attemptNumber, schedule)
+
+    // For missing tools, use a longer base delay (5 minutes) since we're waiting for workers
+    const baseDelay = isMissingTools
+      ? Math.max(schedule.retryDelayMs, 5 * 60 * 1000) // At least 5 minutes
+      : schedule.retryDelayMs
+
+    const delay = this.calculateRetryDelay(run.attemptNumber, {
+      ...schedule,
+      retryDelayMs: baseDelay,
+    })
+
+    const delayFormatted =
+      delay >= 60000 ? `${Math.round(delay / 60000)}m` : `${Math.round(delay / 1000)}s`
 
     console.log(
-      `[scheduler] Scheduling retry for run ${run.id} (attempt ${nextAttempt}/${schedule.maxRetries}) in ${delay}ms`
+      `[scheduler] Scheduling retry for run ${run.id} (attempt ${nextAttempt}/${schedule.maxRetries}) in ${delayFormatted}`,
+      isMissingTools ? '(waiting for workers)' : ''
     )
 
     // Schedule retry by updating schedule's nextRunAt

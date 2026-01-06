@@ -12,7 +12,7 @@
  * enabled: true
  * config:
  *   vaultPath: ~/my-vault
- *   timezone: America/Los_Angeles
+ *   timezone: America/New_York
  * ---
  *
  * # Optional description/notes about this plugin config

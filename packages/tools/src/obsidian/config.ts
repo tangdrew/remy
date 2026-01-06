@@ -13,7 +13,7 @@ import type { ObsidianConfig } from './types'
  */
 export const DEFAULT_CONFIG = {
   dailyNotePattern: '10 - Daily Notes/YYYY-MM-DD.md',
-  timezone: 'America/Los_Angeles',
+  timezone: 'America/New_York',
   enableGit: true,
   cacheDir: '.obsidian-agent-cache',
 } as const
@@ -126,12 +126,20 @@ export function resolvePattern(
   date: Date = new Date(),
   timezone: string = DEFAULT_CONFIG.timezone
 ): string {
-  // Simple implementation - would use luxon for proper timezone support
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
+  // Use Intl.DateTimeFormat to get date parts in the specified timezone
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  })
 
-  return pattern.replace('YYYY', String(year)).replace('MM', month).replace('DD', day)
+  const parts = formatter.formatToParts(date)
+  const year = parts.find((p) => p.type === 'year')?.value || ''
+  const month = parts.find((p) => p.type === 'month')?.value || ''
+  const day = parts.find((p) => p.type === 'day')?.value || ''
+
+  return pattern.replace('YYYY', year).replace('MM', month).replace('DD', day)
 }
 
 /**

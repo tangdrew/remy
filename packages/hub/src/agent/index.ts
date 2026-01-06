@@ -3,7 +3,12 @@ import type { CoreMessage, LanguageModel, Tool } from 'ai'
 import { stepCountIs, streamText } from 'ai'
 
 import { createMessage } from '../db/queries/messages.js'
-import { createToolCall, completeToolCall, failToolCall } from '../db/queries/tool-calls.js'
+import {
+  createToolCall,
+  completeToolCall,
+  failToolCall,
+  cancelThreadToolCalls,
+} from '../db/queries/tool-calls.js'
 import type { StreamManager } from '../streams/index.js'
 import { calculateCost, formatCost, type AuthMode } from './cost.js'
 
@@ -85,13 +90,26 @@ export async function runAgentConversation(
         // Notify about tool calls and save to database
         if (toolCalls && toolCalls.length > 0) {
           for (const toolCall of toolCalls) {
+            // Normalize arguments - AI SDK may provide them in different formats
+            // Ensure we have a proper object for storage
+            // Note: AI SDK ToolCallPart has 'args' property containing the parsed arguments
+            const args = toolCall.args && typeof toolCall.args === 'object' ? toolCall.args : {}
+
+            // Debug log for argument tracking
+            if (Object.keys(args).length === 0) {
+              console.log(
+                `[agent] Tool call ${toolCall.toolName} has empty args. Raw toolCall:`,
+                JSON.stringify(toolCall, null, 2)
+              )
+            }
+
             // Save tool call to database
             try {
               await createToolCall({
                 id: toolCall.toolCallId,
                 threadId,
                 tool: toolCall.toolName,
-                arguments: toolCall.args ?? {},
+                arguments: args,
               })
             } catch (error) {
               console.error('[agent] Failed to save tool call:', error)
@@ -101,7 +119,7 @@ export async function runAgentConversation(
               type: 'tool.calling',
               callId: toolCall.toolCallId,
               tool: toolCall.toolName,
-              arguments: toolCall.args,
+              arguments: args,
             })
           }
         }
@@ -220,6 +238,16 @@ export async function runAgentConversation(
       threadId,
     })
 
+    // Clean up any pending tool calls that weren't completed
+    // This can happen if the AI decides to end the conversation mid-tool-call
+    // or if there's an error during tool execution
+    const cancelledCount = await cancelThreadToolCalls(threadId)
+    if (cancelledCount > 0) {
+      console.log(
+        `[agent] Cancelled ${cancelledCount} pending tool calls for thread ${threadId} on completion`
+      )
+    }
+
     // Notify thread completed
     streamManager.publish('client', clientId, {
       type: 'thread.completed',
@@ -232,6 +260,18 @@ export async function runAgentConversation(
       usage: finalResult.usage,
     }
   } catch (error) {
+    // Clean up pending tool calls on error
+    try {
+      const cancelledCount = await cancelThreadToolCalls(threadId)
+      if (cancelledCount > 0) {
+        console.log(
+          `[agent] Cancelled ${cancelledCount} pending tool calls for thread ${threadId} on error`
+        )
+      }
+    } catch (cleanupError) {
+      console.error('[agent] Failed to cancel pending tool calls on error:', cleanupError)
+    }
+
     // Notify streaming end
     streamManager.publish('client', clientId, {
       type: 'assistant.streaming.end',

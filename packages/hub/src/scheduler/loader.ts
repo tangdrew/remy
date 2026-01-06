@@ -9,7 +9,7 @@
  * ---
  * name: My Schedule
  * cron: "0 5 * * *"
- * timezone: America/Los_Angeles
+ * timezone: America/New_York
  * enabled: true
  * allowed_tools:
  *   - shell_exec
@@ -188,7 +188,7 @@ export async function parseScheduleFile(filePath: string): Promise<ScheduleFile>
     config: frontmatter.config,
     cron: frontmatter.cron,
     runAt: frontmatter.run_at ? new Date(frontmatter.run_at) : undefined,
-    timezone: frontmatter.timezone || 'UTC',
+    timezone: frontmatter.timezone || 'America/New_York',
     enabled: frontmatter.enabled ?? true,
     prompt: body,
     threadTitleTemplate: frontmatter.thread_title_template,

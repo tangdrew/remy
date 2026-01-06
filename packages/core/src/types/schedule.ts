@@ -9,7 +9,7 @@ export interface ScheduleBase {
   id: string
   name: string
   enabled: boolean
-  timezone: string // IANA timezone string (default: 'UTC')
+  timezone: string // IANA timezone string (default: 'America/New_York')
   nextRunAt: Date | null
   lastRunAt: Date | null
   createdAt: Date
