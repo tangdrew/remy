@@ -21,6 +21,11 @@ export type RemyStreamDB = StreamDB<typeof stateSchema>;
 // Singleton StreamDB instance (created lazily)
 let _db: RemyStreamDB | null = null;
 let _preloadPromise: Promise<void> | null = null;
+let _status: "idle" | "loading" | "ready" | "error" = "idle";
+let _error: Error | null = null;
+
+// Subscribers for status changes
+const listeners = new Set<() => void>();
 
 /**
  * Get the StreamDB instance
@@ -30,6 +35,9 @@ let _preloadPromise: Promise<void> | null = null;
  */
 export function getDB(): RemyStreamDB {
 	if (!_db) {
+		_status = "loading";
+		notifyListeners();
+
 		const streamUrl = getStreamUrl();
 		console.log("[StreamDB] Creating StreamDB with URL:", streamUrl);
 
@@ -37,6 +45,17 @@ export function getDB(): RemyStreamDB {
 			streamOptions: {
 				url: streamUrl,
 				contentType: "application/json",
+				onError: async (error) => {
+					// Check if this is a 410 Gone error (offset too old)
+					if ("status" in error && error.status === 410) {
+						console.warn(
+							"[StreamDB] Offset stale (410), restarting from beginning",
+						);
+						// Restart from beginning by passing offset=-1 as a query param
+						return { params: { offset: "-1" } };
+					}
+					throw error; // Let other errors propagate
+				},
 			},
 			state: stateSchema,
 		});
@@ -71,9 +90,14 @@ export async function preloadDB(): Promise<void> {
 					"[StreamDB] Messages collection size:",
 					db.collections.messages.size,
 				);
+				_status = "ready";
+				notifyListeners();
 			})
 			.catch((err) => {
 				console.error("[StreamDB] Preload failed:", err);
+				_status = "error";
+				_error = err;
+				notifyListeners();
 				throw err;
 			});
 	}
@@ -92,6 +116,38 @@ export function closeDB(): void {
 		_db.close();
 		_db = null;
 		_preloadPromise = null;
+		_status = "idle";
+		_error = null;
+		notifyListeners();
+	}
+}
+
+/**
+ * Get the current stream loading status
+ *
+ * @returns Current status and error (if any)
+ */
+export function getStreamStatus() {
+	return { status: _status, error: _error };
+}
+
+/**
+ * Subscribe to stream status changes
+ *
+ * @param listener Callback to invoke when status changes
+ * @returns Unsubscribe function
+ */
+export function subscribeToStatus(listener: () => void): () => void {
+	listeners.add(listener);
+	return () => listeners.delete(listener);
+}
+
+/**
+ * Notify all status listeners of a change
+ */
+function notifyListeners() {
+	for (const fn of listeners) {
+		fn();
 	}
 }
 

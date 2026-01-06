@@ -3,6 +3,14 @@
  *
  * Provides a simple wrapper around @durable-streams/server's DurableStreamTestServer
  * to start and manage the stream server for real-time state sync.
+ *
+ * OFFSET VALIDATION (HTTP 410):
+ * The DurableStreamTestServer handles HTTP requests internally. To add offset validation:
+ * 1. Import validateOffset and getStreamManifest from './publisher'
+ * 2. Add middleware/hooks to DurableStreamTestServer if available, or
+ * 3. Implement custom HTTP layer that validates before proxying to stream server
+ *
+ * See docs/epoch-compaction-design.md section "410 Gone Implementation" for details.
  */
 
 import { DurableStreamTestServer } from '@durable-streams/server'

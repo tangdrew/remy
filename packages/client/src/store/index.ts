@@ -45,6 +45,15 @@ async function createAppDB(streamUrl: string) {
     streamOptions: {
       url: streamUrl,
       contentType: 'application/json',
+      onError: async (error) => {
+        // Check if this is a 410 Gone error (offset too old)
+        if ('status' in error && error.status === 410) {
+          console.warn('[StreamDB] Offset stale (410), restarting from beginning')
+          // Restart from beginning by passing offset=-1 as a query param
+          return { params: { offset: '-1' } }
+        }
+        throw error // Let other errors propagate
+      },
     },
     state: stateSchema,
   })
