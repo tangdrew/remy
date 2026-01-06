@@ -34,6 +34,7 @@
     "cron-parser": "5.4.0",
     "drizzle-orm": "0.45.1",
     "effect": "3.19.14",
+    "fractional-indexing": "3.2.0",
     "hono": "4.11.1",
     "nanoid": "5.1.6",
     "picomatch": "^4.0.2",

@@ -59,12 +59,16 @@ export {
 
 // Task queries
 export {
+  backfillSortOrders,
   createTask,
   deleteTask,
   deriveQuadrant,
   getTask,
+  getSortOrderBounds,
   getTodayView,
   listTasks,
+  listTasksByManualOrder,
+  reorderTask,
   setTasksDatabase,
   updateTask,
   type TaskFilters,

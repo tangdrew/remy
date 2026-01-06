@@ -701,6 +701,7 @@ export class ObsidianTasksSyncEngine {
       obsidianSyncedAt: row.obsidian_synced_at ? new Date(row.obsidian_synced_at) : null,
       threadId: row.thread_id,
       agentActionable: row.agent_actionable === 1,
+      sortOrder: row.sort_order ?? null,
       completedAt: row.completed_at ? new Date(row.completed_at) : null,
       createdAt: new Date(row.created_at),
       updatedAt: new Date(row.updated_at),

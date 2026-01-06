@@ -63,6 +63,9 @@ export function TaskView({
 	// Extract all available tags from tasks for the filter UI
 	const availableTags = useMemo(() => extractAllTags(tasks), [tasks]);
 
+	// Check if manual sort mode is enabled
+	const isManualSort = sort.length > 0 && sort[0].field === "sort_order";
+
 	// Apply sorting and filtering
 	const processedTasks = useMemo(
 		() => sortAndFilterTasks(tasks, sort, filters),
@@ -143,6 +146,7 @@ export function TaskView({
 					onTaskClick={handleTaskClick}
 					showCreatedDate={showCreatedDate}
 					showCompletedDate={showCompletedDate}
+					sortable={isManualSort}
 				/>
 			</div>
 

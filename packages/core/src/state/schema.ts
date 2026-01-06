@@ -170,6 +170,7 @@ export const taskStateSchema = z.object({
   obsidian_synced_at: z.string().nullable(),
   thread_id: z.string().nullable(),
   agent_actionable: z.number().int(), // SQLite boolean (0 or 1)
+  sort_order: z.string().nullable(), // Fractional index for manual sorting
   completed_at: z.string().nullable(),
   created_at: z.string(),
   updated_at: z.string(),

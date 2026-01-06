@@ -29,6 +29,8 @@ export interface Task {
   // Agent integration
   threadId: string | null // Linked conversation
   agentActionable: boolean // Can agent execute?
+  // Manual ordering (fractional indexing)
+  sortOrder: string | null // Fractional index for manual sorting
   // Timestamps
   completedAt: Date | null
   createdAt: Date
@@ -59,6 +61,9 @@ export interface CreateTaskInput {
   // Agent integration
   threadId?: string
   agentActionable?: boolean
+  // Manual ordering - position hints
+  afterTaskId?: string // Insert after this task
+  beforeTaskId?: string // Insert before this task
 }
 
 export interface UpdateTaskInput {
@@ -76,4 +81,17 @@ export interface UpdateTaskInput {
   obsidianSyncedAt?: Date | null
   threadId?: string | null
   agentActionable?: boolean
+  sortOrder?: string | null
+}
+
+/**
+ * Input for reordering a task in the manual sort order
+ */
+export interface ReorderTaskInput {
+  /** Task ID to reorder */
+  taskId: string
+  /** Place after this task (null = beginning) */
+  afterTaskId?: string | null
+  /** Place before this task (null = end) */
+  beforeTaskId?: string | null
 }

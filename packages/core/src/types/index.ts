@@ -47,6 +47,7 @@ export { SETTING_KEYS } from './settings'
 // Task types
 export type {
   CreateTaskInput,
+  ReorderTaskInput,
   Task,
   TaskSource,
   TaskStatus,

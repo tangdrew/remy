@@ -11,7 +11,7 @@ import type { TaskState } from '@remy/core/state/schema'
 // Sorting and Filtering Types
 // ============================================================================
 
-export type SortField = "due_at" | "created_at" | "completed_at" | "priority" | "title";
+export type SortField = "due_at" | "created_at" | "completed_at" | "priority" | "title" | "sort_order";
 export type SortDirection = "asc" | "desc";
 export type FilterField = "priority" | "tags" | "has_due_date";
 
@@ -58,6 +58,12 @@ function createFieldComparator(field: SortField, direction: SortDirection) {
       case "title":
         aVal = a.title.toLowerCase();
         bVal = b.title.toLowerCase();
+        break;
+      case "sort_order":
+        // Fractional indexing uses string comparison (case-sensitive)
+        // Normalize undefined to null for consistent null handling below
+        aVal = a.sort_order === undefined ? null : a.sort_order;
+        bVal = b.sort_order === undefined ? null : b.sort_order;
         break;
       default:
         return 0;

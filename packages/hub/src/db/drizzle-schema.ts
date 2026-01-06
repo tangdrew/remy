@@ -180,6 +180,8 @@ export const tasks = sqliteTable(
     // Agent integration
     thread_id: text('thread_id'),
     agent_actionable: integer('agent_actionable').default(0),
+    // Manual ordering (fractional indexing)
+    sort_order: text('sort_order'),
     // Timestamps
     completed_at: text('completed_at'),
     created_at: text('created_at').notNull(),
@@ -189,6 +191,7 @@ export const tasks = sqliteTable(
     statusIdx: index('idx_tasks_status').on(table.status),
     dueIdx: index('idx_tasks_due').on(table.due_at),
     sourceIdx: index('idx_tasks_source').on(table.source, table.source_id),
+    sortOrderIdx: index('idx_tasks_sort_order').on(table.sort_order),
   })
 )
 
