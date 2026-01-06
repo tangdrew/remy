@@ -3,10 +3,13 @@
  *
  * Orchestrates the epoch-based compaction workflow:
  * 1. Validate - Check if compaction is safe and beneficial
- * 2. Snapshot - Generate and publish current state snapshot
- * 3. Reset - Publish control message to signal clients
- * 4. Compact - Delete old events atomically
- * 5. Update - Increment epoch and update manifest
+ * 2. Snapshot - Generate and publish current state snapshot (uses upsert operations)
+ * 3. Compact - Delete old events atomically
+ * 4. Update - Increment epoch and update manifest
+ *
+ * NOTE: We intentionally do NOT publish a reset control message.
+ * The @durable-streams/state library handles snapshots via upsert operations,
+ * so clients correctly rebuild state from the snapshot without needing a reset signal.
  *
  * IMPORTANT: Since @durable-streams/server doesn't support truncating stream files,
  * compaction includes an optional `resetStreamFiles` step that:
@@ -156,9 +159,11 @@ export async function compactStream(
     console.log(`[compaction] Generating snapshot (epoch ${fromEpoch} → ${toEpoch})`)
     const snapshot = await publishSnapshot(db, streamName, toEpoch)
 
-    // STEP 3: Publish reset control message
-    console.log(`[compaction] Publishing reset control message`)
-    await publishResetMessage(db, streamName, toEpoch, snapshot.snapshotOffset)
+    // STEP 3: Skip reset control message
+    // The @durable-streams/state library handles snapshots via upsert operations,
+    // so clients will correctly rebuild state from the snapshot without needing
+    // a reset signal. The reset control message was causing errors because
+    // dispatchControl() tries to truncate collections outside a sync transaction.
 
     // STEP 4: Delete old events (in a transaction for atomicity)
     console.log(`[compaction] Deleting old events (epoch < ${toEpoch})`)
