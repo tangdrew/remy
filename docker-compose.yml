@@ -1,0 +1,75 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: remy-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-remy}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    # CRITICAL: wal_level=logical required for Zero replication
+    command: postgres -c wal_level=logical
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  zero-cache:
+    image: rocicorp/zero:0.25.7
+    container_name: remy-zero-cache
+    ports:
+      - "${ZERO_PORT:-4848}:4848"
+    environment:
+      ZERO_UPSTREAM_DB: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-remy}
+      ZERO_REPLICA_FILE: /data/zero.db
+      ZERO_ADMIN_PASSWORD: ${ZERO_ADMIN_PASSWORD:-changeme}
+      ZERO_QUERY_URL: http://hub:3000/api/zero/query
+      ZERO_MUTATE_URL: http://hub:3000/api/zero/mutate
+      ZERO_QUERY_FORWARD_COOKIES: "true"
+      ZERO_MUTATE_FORWARD_COOKIES: "true"
+    volumes:
+      - zero-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      hub:
+        condition: service_started
+
+  hub:
+    build:
+      context: .
+      dockerfile: packages/hub/Dockerfile
+    container_name: remy-hub
+    ports:
+      - "${HUB_PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-remy}
+      JWT_SECRET: ${JWT_SECRET:-change-me}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: packages/web/Dockerfile
+    container_name: remy-web
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    environment:
+      VITE_HUB_URL: http://localhost:3000
+      VITE_ZERO_CACHE_URL: http://localhost:4848
+    depends_on:
+      - hub
+      - zero-cache
+
+volumes:
+  postgres-data:
+  zero-data:
