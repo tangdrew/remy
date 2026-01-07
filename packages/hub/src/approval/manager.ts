@@ -59,7 +59,7 @@ export class ApprovalManager {
     input: unknown
   ): Promise<boolean> {
     // Step 1: Resolve tool access level based on thread/global config
-    const resolution = resolveToolAccess(threadId, toolName)
+    const resolution = await resolveToolAccess(threadId, toolName)
 
     // Step 2: Handle based on access level
     switch (resolution.accessLevel) {

@@ -17,7 +17,7 @@ import { settings } from '../drizzle-schema'
  */
 interface SettingRow {
   key: string
-  value: string // JSON string
+  value: unknown // jsonb column returns unknown in Postgres
   updated_at: string
 }
 
@@ -27,7 +27,7 @@ interface SettingRow {
 function rowToSetting(row: SettingRow): Setting {
   return {
     key: row.key,
-    value: JSON.parse(row.value),
+    value: row.value, // jsonb is already parsed by Postgres driver
     updatedAt: new Date(row.updated_at),
   }
 }
@@ -56,9 +56,9 @@ function getDb(): HubDatabase {
 /**
  * Get a setting by key
  */
-export function getSetting(key: string): Setting | null {
+export async function getSetting(key: string): Promise<Setting | null> {
   const db = getDb()
-  const row = db.select().from(settings).where(eq(settings.key, key)).get()
+  const [row] = await db.select().from(settings).where(eq(settings.key, key)).limit(1)
   return row ? rowToSetting(row) : null
 }
 
@@ -70,23 +70,22 @@ export function getSetting(key: string): Setting | null {
 export async function setSetting(key: string, value: unknown): Promise<Setting> {
   const db = getDb()
   const now = new Date().toISOString()
-  const valueJson = JSON.stringify(value)
 
   const settingData = {
     key,
-    value: valueJson,
+    value, // jsonb columns accept objects directly in Postgres
     updated_at: now,
   }
 
   // Check if setting exists and upsert
-  const current = db.select().from(settings).where(eq(settings.key, key)).get()
+  const [current] = await db.select().from(settings).where(eq(settings.key, key)).limit(1)
 
   if (current) {
     // Update existing setting
-    db.update(settings).set(settingData).where(eq(settings.key, key)).run()
+    await db.update(settings).set(settingData).where(eq(settings.key, key))
   } else {
     // Insert new setting
-    db.insert(settings).values(settingData).run()
+    await db.insert(settings).values(settingData)
   }
 
   return rowToSetting(settingData)
@@ -97,8 +96,8 @@ export async function setSetting(key: string, value: unknown): Promise<Setting> 
  *
  * Returns the global default tool access levels, or null if not configured.
  */
-export function getToolDefaults(): ToolConfig | null {
-  const setting = getSetting(SETTING_KEYS.TOOL_DEFAULTS)
+export async function getToolDefaults(): Promise<ToolConfig | null> {
+  const setting = await getSetting(SETTING_KEYS.TOOL_DEFAULTS)
   return setting ? (setting.value as ToolConfig) : null
 }
 

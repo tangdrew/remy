@@ -15,7 +15,6 @@ import { runMigrations } from '@remy/hub/db/drizzle-migrate'
 import { compactStream, CompactionError } from '@remy/hub/streams/compaction'
 import { compactStreamsFunction } from '@remy/hub/scheduler/functions/compact-streams'
 import { shouldCompact, DEFAULT_RETENTION_POLICY } from '@remy/hub/streams/retention'
-import { streamManifest } from '@remy/hub/db/drizzle-schema'
 
 interface CompactOptions {
   dataDir?: string
@@ -142,64 +141,13 @@ async function compactStreamCommand(streamName: string, options: CompactOptions)
 
 /**
  * Show compaction status for all streams
+ *
+ * @deprecated Stream manifest removed as part of Zero Sync migration
  */
 async function showStatus(options: CompactOptions): Promise<void> {
-  const dataDir = options.dataDir ?? join(process.cwd(), '.data')
-
-  console.log('📊 Stream Compaction Status\n')
-
-  const db = getDatabase(dataDir)
-
-  try {
-    const manifests = db.select().from(streamManifest).all()
-
-    if (manifests.length === 0) {
-      console.log('No streams found.')
-      return
-    }
-
-    console.log('━'.repeat(80))
-    console.log(
-      'Stream'.padEnd(30) +
-        'Epoch'.padEnd(8) +
-        'Events'.padEnd(12) +
-        'Last Compacted'.padEnd(20) +
-        'Should Compact'
-    )
-    console.log('━'.repeat(80))
-
-    for (const manifest of manifests) {
-      const eventCount = manifest.total_events_published - manifest.total_events_compacted
-      const lastCompacted = manifest.last_compacted_at
-        ? new Date(manifest.last_compacted_at).toLocaleDateString()
-        : 'Never'
-
-      // Parse retention policy or use default
-      let policy = DEFAULT_RETENTION_POLICY
-      if (manifest.retention_policy) {
-        try {
-          policy = { ...DEFAULT_RETENTION_POLICY, ...JSON.parse(manifest.retention_policy) }
-        } catch {
-          // Use default
-        }
-      }
-
-      const check = shouldCompact(manifest, policy)
-
-      console.log(
-        manifest.stream_name.padEnd(30) +
-          String(manifest.current_epoch).padEnd(8) +
-          String(eventCount).padEnd(12) +
-          lastCompacted.padEnd(20) +
-          (check.should ? `Yes (${check.reason})` : 'No')
-      )
-    }
-
-    console.log('━'.repeat(80))
-  } catch (error) {
-    console.error('❌ Failed to get status:', error)
-    process.exit(1)
-  }
+  console.log('⚠️  Stream compaction status is no longer available.')
+  console.log('   The stream manifest table was removed as part of the Zero Sync migration.')
+  console.log('   Use `remy compact run --dry-run` to see what would be compacted.')
 }
 
 /**

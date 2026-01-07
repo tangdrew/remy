@@ -37,14 +37,17 @@ export interface ToolAccessResolution {
  * @param toolName - Name of the tool being called
  * @returns Tool access resolution with access level and derived flags
  */
-export function resolveToolAccess(threadId: string, toolName: string): ToolAccessResolution {
+export async function resolveToolAccess(
+  threadId: string,
+  toolName: string
+): Promise<ToolAccessResolution> {
   // Step 1 & 2: Get thread's toolConfig
-  const thread = getThread(threadId)
+  const thread = await getThread(threadId)
   let toolConfig: ToolConfig | null = thread?.toolConfig ?? null
 
   // Step 3: If no thread config, get global defaults
   if (!toolConfig) {
-    toolConfig = getToolDefaults()
+    toolConfig = await getToolDefaults()
   }
 
   // Step 4 & 5: Look up tool in config, default to 'approval'
@@ -59,7 +62,7 @@ export function resolveToolAccess(threadId: string, toolName: string): ToolAcces
 }
 
 /**
- * Check if a tool should be blocked (disabled)
+ * Check if a tool is disabled
  *
  * Convenience function for quick checks before executing a tool.
  *
@@ -67,8 +70,9 @@ export function resolveToolAccess(threadId: string, toolName: string): ToolAcces
  * @param toolName - Name of the tool being called
  * @returns true if tool is disabled and should be blocked
  */
-export function isToolDisabled(threadId: string, toolName: string): boolean {
-  return resolveToolAccess(threadId, toolName).isDisabled
+export async function isToolDisabled(threadId: string, toolName: string): Promise<boolean> {
+  const resolution = await resolveToolAccess(threadId, toolName)
+  return resolution.isDisabled
 }
 
 /**
@@ -80,6 +84,7 @@ export function isToolDisabled(threadId: string, toolName: string): boolean {
  * @param toolName - Name of the tool being called
  * @returns true if tool needs approval
  */
-export function doesToolNeedApproval(threadId: string, toolName: string): boolean {
-  return resolveToolAccess(threadId, toolName).needsApproval
+export async function doesToolNeedApproval(threadId: string, toolName: string): Promise<boolean> {
+  const resolution = await resolveToolAccess(threadId, toolName)
+  return resolution.needsApproval
 }

@@ -85,7 +85,7 @@ export async function registerClient(name?: string): Promise<ClientRegistration>
   }
 
   // Insert client (no outbox event - clients are internal hub state, not synced to StreamDB)
-  db.insert(clients).values(clientData).run()
+  await db.insert(clients).values(clientData)
 
   const client: Client = {
     id,
@@ -110,11 +110,11 @@ export async function registerClient(name?: string): Promise<ClientRegistration>
  * @param secret - Plaintext secret to validate
  * @returns true if valid, false otherwise
  */
-export function validateClient(id: string, secret: string): boolean {
+export async function validateClient(id: string, secret: string): Promise<boolean> {
   const db = getDb()
 
   // Fetch client record
-  const row = db.select().from(clients).where(eq(clients.id, id)).get()
+  const [row] = await db.select().from(clients).where(eq(clients.id, id)).limit(1)
 
   if (!row) {
     // Client not found - still hash the secret to prevent timing attacks
@@ -143,10 +143,10 @@ export function validateClient(id: string, secret: string): boolean {
  * @param id - Client ID
  * @returns Client record or null if not found
  */
-export function getClient(id: string): Client | null {
+export async function getClient(id: string): Promise<Client | null> {
   const db = getDb()
 
-  const row = db.select().from(clients).where(eq(clients.id, id)).get()
+  const [row] = await db.select().from(clients).where(eq(clients.id, id)).limit(1)
 
   if (!row) {
     return null
@@ -165,10 +165,10 @@ export function getClient(id: string): Client | null {
  *
  * @returns Array of client records (without secret hashes)
  */
-export function listClients(): Omit<Client, 'secretHash'>[] {
+export async function listClients(): Promise<Omit<Client, 'secretHash'>[]> {
   const db = getDb()
 
-  const rows = db.select().from(clients).orderBy(desc(clients.created_at)).all()
+  const rows = await db.select().from(clients).orderBy(desc(clients.created_at))
 
   return rows.map((row) => ({
     id: row.id,
@@ -189,14 +189,14 @@ export async function deleteClient(id: string): Promise<boolean> {
   const db = getDb()
 
   // Check if client exists
-  const existing = db.select().from(clients).where(eq(clients.id, id)).get()
+  const [existing] = await db.select().from(clients).where(eq(clients.id, id)).limit(1)
 
   if (!existing) {
     return false
   }
 
   // Delete client (no outbox event - clients are internal hub state, not synced to StreamDB)
-  db.delete(clients).where(eq(clients.id, id)).run()
+  await db.delete(clients).where(eq(clients.id, id))
 
   return true
 }
@@ -214,13 +214,13 @@ export async function subscribeToThread(clientId: string, threadId: string): Pro
   const db = getDb()
 
   // Check if already subscribed
-  const existing = db
+  const [existing] = await db
     .select()
     .from(clientSubscriptions)
     .where(
       and(eq(clientSubscriptions.client_id, clientId), eq(clientSubscriptions.thread_id, threadId))
     )
-    .get()
+    .limit(1)
 
   if (existing) {
     // Already subscribed, nothing to do
@@ -230,13 +230,11 @@ export async function subscribeToThread(clientId: string, threadId: string): Pro
   const now = new Date().toISOString()
 
   // Insert subscription (no outbox event - subscriptions are internal hub state, not synced to StreamDB)
-  db.insert(clientSubscriptions)
-    .values({
-      client_id: clientId,
-      thread_id: threadId,
-      subscribed_at: now,
-    })
-    .run()
+  await db.insert(clientSubscriptions).values({
+    client_id: clientId,
+    thread_id: threadId,
+    subscribed_at: now,
+  })
 }
 
 /**
@@ -252,24 +250,24 @@ export async function unsubscribeFromThread(clientId: string, threadId: string):
   const db = getDb()
 
   // Check if subscription exists
-  const existing = db
+  const [existing] = await db
     .select()
     .from(clientSubscriptions)
     .where(
       and(eq(clientSubscriptions.client_id, clientId), eq(clientSubscriptions.thread_id, threadId))
     )
-    .get()
+    .limit(1)
 
   if (!existing) {
     return false
   }
 
   // Delete subscription (no outbox event - subscriptions are internal hub state, not synced to StreamDB)
-  db.delete(clientSubscriptions)
+  await db
+    .delete(clientSubscriptions)
     .where(
       and(eq(clientSubscriptions.client_id, clientId), eq(clientSubscriptions.thread_id, threadId))
     )
-    .run()
 
   return true
 }
@@ -283,14 +281,13 @@ export async function unsubscribeFromThread(clientId: string, threadId: string):
  * @param threadId - Thread ID
  * @returns Array of client IDs
  */
-export function getClientsForThread(threadId: string): string[] {
+export async function getClientsForThread(threadId: string): Promise<string[]> {
   const db = getDb()
 
-  const rows = db
+  const rows = await db
     .select()
     .from(clientSubscriptions)
     .where(eq(clientSubscriptions.thread_id, threadId))
-    .all()
 
   return rows.map((row) => row.client_id)
 }
@@ -301,14 +298,13 @@ export function getClientsForThread(threadId: string): string[] {
  * @param clientId - Client ID
  * @returns Array of thread IDs
  */
-export function getThreadsForClient(clientId: string): string[] {
+export async function getThreadsForClient(clientId: string): Promise<string[]> {
   const db = getDb()
 
-  const rows = db
+  const rows = await db
     .select()
     .from(clientSubscriptions)
     .where(eq(clientSubscriptions.client_id, clientId))
-    .all()
 
   return rows.map((row) => row.thread_id)
 }
@@ -324,11 +320,10 @@ export function getThreadsForClient(clientId: string): string[] {
 export async function unsubscribeFromAllThreads(clientId: string): Promise<number> {
   const db = getDb()
 
-  const rows = db
+  const rows = await db
     .select()
     .from(clientSubscriptions)
     .where(eq(clientSubscriptions.client_id, clientId))
-    .all()
 
   for (const row of rows) {
     await unsubscribeFromThread(row.client_id, row.thread_id)

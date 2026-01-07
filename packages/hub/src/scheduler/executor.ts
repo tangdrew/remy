@@ -274,7 +274,8 @@ export class ScheduleExecutor {
       }
 
       // Step 6: Run agent conversation with clientId='schedule:{id}'
-      const messages = listMessages(thread.id).map((msg) => ({
+      const messageList = await listMessages(thread.id)
+      const messages = messageList.map((msg) => ({
         role: msg.role,
         content: msg.content,
       })) as CoreMessage[]
