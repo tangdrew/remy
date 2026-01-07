@@ -3,6 +3,12 @@
   "version": "0.1.0",
   "module": "src/index.ts",
   "type": "module",
+  "scripts": {
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:push": "drizzle-kit push",
+    "db:studio": "drizzle-kit studio"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./db": "./src/db/index.ts",
@@ -17,6 +23,7 @@
     "@types/bun": "latest",
     "@types/picomatch": "4.0.2",
     "drizzle-kit": "0.31.8",
+    "drizzle-zero": "0.17.0",
     "typescript": "^5"
   },
   "dependencies": {
@@ -29,6 +36,7 @@
     "@effect/platform-bun": "0.87.0",
     "@modelcontextprotocol/sdk": "^1.0.4",
     "@remy/core": "workspace:*",
+    "@rocicorp/zero": "0.25.7",
     "ai": "^6.0.0",
     "better-sqlite3": "12.5.0",
     "cron-parser": "5.4.0",
@@ -38,6 +46,7 @@
     "hono": "4.11.1",
     "nanoid": "5.1.6",
     "picomatch": "^4.0.2",
+    "postgres": "3.4.8",
     "yaml": "2.8.2",
     "zod": "^3.23.0"
   }
