@@ -1170,6 +1170,24 @@ docker-compose logs zero-cache
 - 16 non-test errors remain (pre-existing AI SDK and crypto issues, NOT migration-related)
 - 61 test file errors (tests need Postgres test infrastructure)
 
+**Key Files Modified/Created:**
+```
+packages/hub/src/db/drizzle-schema.ts       # Converted SQLite → Postgres
+packages/hub/src/db/drizzle-client.ts       # Postgres connection
+packages/hub/src/db/zero-schema.generated.ts # NEW - Zero client schema
+packages/hub/src/api/zero.ts                # NEW - Zero API endpoints
+packages/hub/src/server.ts                  # Added Zero routes, removed outbox
+packages/hub/src/registry/workers.ts        # Rewritten for Postgres async
+packages/hub/src/scheduler/index.ts         # Converted to Postgres async
+packages/hub/src/scheduler/sync.ts          # Converted to Postgres async
+packages/hub/src/streams/publisher.ts       # Stubbed (deprecated)
+packages/hub/src/streams/retention.ts       # Stubbed (deprecated)
+packages/hub/src/streams/snapshots.ts       # Stubbed (deprecated)
+packages/hub/src/streams/compaction.ts      # Stubbed (deprecated)
+packages/hub/src/db/queries/*.ts            # All converted to Postgres async
+docker-compose.yml                          # Updated for local dev
+```
+
 ### Phase 3: Web Client Migration (Week 3-5)
 
 - [ ] Add Zero dependencies
