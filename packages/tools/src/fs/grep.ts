@@ -11,6 +11,7 @@ interface GrepArgs {
   pattern: string
   path?: string
   include?: string
+  limit?: number
 }
 
 interface GrepMatch {
@@ -19,10 +20,16 @@ interface GrepMatch {
   lineNumber: number
 }
 
+/** Default and maximum limits for grep results */
+const DEFAULT_GREP_LIMIT = 200
+const MAX_GREP_LIMIT = 1000
+
 interface GrepResult extends ToolResult {
   matches: GrepMatch[]
   pattern: string
   basePath: string
+  truncated?: boolean
+  note?: string
 }
 
 /**
@@ -49,6 +56,10 @@ export const grepTool: ToolDefinition & {
         type: 'string',
         description: 'File pattern filter (e.g., "*.ts", "*.{js,jsx}")',
       },
+      limit: {
+        type: 'number',
+        description: `Maximum number of matches to return (default: ${DEFAULT_GREP_LIMIT}, max: ${MAX_GREP_LIMIT})`,
+      },
     },
     required: ['pattern'],
   },
@@ -74,6 +85,7 @@ export const grepTool: ToolDefinition & {
 
     // Resolve base path
     const basePath = args.path ? resolve(args.path) : process.cwd()
+    const effectiveLimit = Math.min(args.limit ?? DEFAULT_GREP_LIMIT, MAX_GREP_LIMIT)
 
     // Verify directory exists
     try {
@@ -89,14 +101,22 @@ export const grepTool: ToolDefinition & {
 
     // Try ripgrep first, fallback to manual search
     const useRipgrep = await checkRipgrepAvailable()
-    const matches = useRipgrep
+    const allMatches = useRipgrep
       ? await searchWithRipgrep(basePath, args.pattern, args.include)
       : await searchManually(basePath, args.pattern, args.include)
+
+    // Apply limit
+    const truncated = allMatches.length > effectiveLimit
+    const matches = allMatches.slice(0, effectiveLimit)
 
     return {
       matches,
       pattern: args.pattern,
       basePath,
+      truncated,
+      ...(truncated && {
+        note: `Results truncated from ${allMatches.length} to ${effectiveLimit}. Use a more specific pattern or increase limit (max: ${MAX_GREP_LIMIT}).`,
+      }),
     }
   },
 }

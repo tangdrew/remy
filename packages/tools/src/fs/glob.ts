@@ -7,15 +7,22 @@ import { readFile, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { ToolDefinition, ToolResult } from '@remy/core/types'
 
+/** Default and maximum limits for glob results */
+const DEFAULT_GLOB_LIMIT = 200
+const MAX_GLOB_LIMIT = 1000
+
 interface GlobArgs {
   pattern: string
   path?: string
+  limit?: number
 }
 
 interface GlobResult extends ToolResult {
   matches: string[]
   pattern: string
   basePath: string
+  truncated?: boolean
+  note?: string
 }
 
 /**
@@ -38,6 +45,10 @@ export const globTool: ToolDefinition & {
         type: 'string',
         description: 'Directory to search in (defaults to current directory)',
       },
+      limit: {
+        type: 'number',
+        description: `Maximum number of results to return (default: ${DEFAULT_GLOB_LIMIT}, max: ${MAX_GLOB_LIMIT})`,
+      },
     },
     required: ['pattern'],
   },
@@ -54,6 +65,7 @@ export const globTool: ToolDefinition & {
 
     // Resolve base path
     const basePath = args.path ? resolve(args.path) : process.cwd()
+    const effectiveLimit = Math.min(args.limit ?? DEFAULT_GLOB_LIMIT, MAX_GLOB_LIMIT)
 
     // Verify directory exists
     try {
@@ -73,6 +85,7 @@ export const globTool: ToolDefinition & {
     // Use Bun.Glob for pattern matching
     const glob = new Bun.Glob(args.pattern)
     const matches: Array<{ path: string; mtime: number }> = []
+    let totalFound = 0
 
     try {
       // Scan directory with glob pattern
@@ -86,29 +99,43 @@ export const globTool: ToolDefinition & {
           continue
         }
 
-        // Get file stats for sorting by modification time
-        try {
-          const fullPath = resolve(basePath, file)
-          const stats = await stat(fullPath)
-          matches.push({
-            path: file,
-            mtime: stats.mtimeMs,
-          })
-        } catch {
-          // Skip files we can't stat
+        totalFound++
+
+        // Only process up to a reasonable internal limit for sorting
+        // (we need more than effectiveLimit to know if we should truncate)
+        if (matches.length < effectiveLimit + 1) {
+          // Get file stats for sorting by modification time
+          try {
+            const fullPath = resolve(basePath, file)
+            const fileStats = await stat(fullPath)
+            matches.push({
+              path: file,
+              mtime: fileStats.mtimeMs,
+            })
+          } catch {
+            // Skip files we can't stat
+          }
         }
       }
 
       // Sort by modification time (most recent first)
       matches.sort((a, b) => b.mtime - a.mtime)
 
+      // Apply limit and detect truncation
+      const truncated = matches.length > effectiveLimit
+      const limitedMatches = matches.slice(0, effectiveLimit)
+
       // Extract just the paths as relative strings
-      const sortedPaths = matches.map((m) => m.path)
+      const sortedPaths = limitedMatches.map((m) => m.path)
 
       return {
         matches: sortedPaths,
         pattern: args.pattern,
         basePath,
+        truncated,
+        ...(truncated && {
+          note: `Results truncated to ${effectiveLimit}. Use a more specific pattern or increase limit (max: ${MAX_GLOB_LIMIT}).`,
+        }),
       }
     } catch (error) {
       throw new Error(

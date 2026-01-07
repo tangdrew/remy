@@ -17,6 +17,8 @@ interface FsConfig {
 
 interface ReadArgs {
   path: string
+  offset?: number
+  limit?: number
 }
 
 interface WriteArgs {
@@ -27,12 +29,14 @@ interface WriteArgs {
 interface ListArgs {
   path?: string
   recursive?: boolean
+  limit?: number
 }
 
 interface SearchArgs {
   path?: string
   pattern: string
   contentSearch?: boolean
+  limit?: number
 }
 
 interface EditArgs {
@@ -58,25 +62,69 @@ function validatePath(targetPath: string, rootPath: string): string {
   return resolvedTarget
 }
 
+/** Directories to skip during recursive operations */
+const IGNORED_DIRS = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'build',
+  '.next',
+  '.nuxt',
+  'coverage',
+  '.cache',
+  '__pycache__',
+  'venv',
+  '.venv',
+])
+
 /**
  * Recursively lists directory contents
  */
-async function listRecursive(dirPath: string): Promise<string[]> {
+async function listRecursive(dirPath: string, limit?: number): Promise<string[]> {
   const results: string[] = []
-  const entries = await readdir(dirPath, { withFileTypes: true })
 
-  for (const entry of entries) {
-    const fullPath = join(dirPath, entry.name)
-    results.push(fullPath)
+  async function walk(dir: string): Promise<boolean> {
+    const entries = await readdir(dir, { withFileTypes: true })
 
-    if (entry.isDirectory()) {
-      const nested = await listRecursive(fullPath)
-      results.push(...nested)
+    for (const entry of entries) {
+      // Check limit
+      if (limit && results.length >= limit) {
+        return false // Signal to stop
+      }
+
+      const fullPath = join(dir, entry.name)
+
+      // Skip ignored directories
+      if (entry.isDirectory() && IGNORED_DIRS.has(entry.name)) {
+        continue
+      }
+
+      results.push(fullPath)
+
+      if (entry.isDirectory()) {
+        const shouldContinue = await walk(fullPath)
+        if (!shouldContinue) return false
+      }
     }
+    return true
   }
 
+  await walk(dirPath)
   return results
 }
+
+/** Default and maximum limits for search results */
+const DEFAULT_SEARCH_LIMIT = 100
+const MAX_SEARCH_LIMIT = 500
+
+/** Default and maximum limits for recursive list */
+const DEFAULT_LIST_LIMIT = 500
+const MAX_LIST_LIMIT = 2000
+
+/** Default and maximum limits for file reading */
+const DEFAULT_READ_LINES = 2000
+const MAX_READ_LINES = 10000
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024 // 5MB
 
 /**
  * Search for files by name pattern or content
@@ -84,13 +132,21 @@ async function listRecursive(dirPath: string): Promise<string[]> {
 async function searchFiles(
   basePath: string,
   pattern: string,
-  contentSearch: boolean
-): Promise<string[]> {
+  contentSearch: boolean,
+  limit?: number
+): Promise<{ results: string[]; truncated: boolean }> {
   const regex = new RegExp(pattern, 'i')
   const results: string[] = []
-  const allPaths = await listRecursive(basePath)
+  const effectiveLimit = Math.min(limit ?? DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT)
+
+  // Get paths - pass a higher limit since we filter afterward
+  const allPaths = await listRecursive(basePath, contentSearch ? undefined : effectiveLimit * 10)
 
   for (const path of allPaths) {
+    if (results.length >= effectiveLimit) {
+      return { results, truncated: true }
+    }
+
     // Name search
     if (regex.test(path)) {
       results.push(path)
@@ -102,6 +158,9 @@ async function searchFiles(
       try {
         const stats = await stat(path)
         if (stats.isFile()) {
+          // Skip large files (>1MB) for content search
+          if (stats.size > 1024 * 1024) continue
+
           const file = Bun.file(path)
           const content = await file.text()
           if (regex.test(content)) {
@@ -114,7 +173,7 @@ async function searchFiles(
     }
   }
 
-  return results
+  return { results, truncated: false }
 }
 
 export class FsPlugin implements ToolPlugin {
@@ -124,13 +183,22 @@ export class FsPlugin implements ToolPlugin {
   tools: ToolDefinition[] = [
     {
       name: 'read',
-      description: 'Read file contents',
+      description:
+        'Read file contents with optional line range. Large files are automatically truncated.',
       inputSchema: {
         type: 'object',
         properties: {
           path: {
             type: 'string',
             description: 'Path to file (relative to rootPath)',
+          },
+          offset: {
+            type: 'number',
+            description: 'Line number to start reading from (0-based, default: 0)',
+          },
+          limit: {
+            type: 'number',
+            description: `Maximum number of lines to return (default: ${DEFAULT_READ_LINES}, max: ${MAX_READ_LINES})`,
           },
         },
         required: ['path'],
@@ -164,7 +232,8 @@ export class FsPlugin implements ToolPlugin {
     },
     {
       name: 'list',
-      description: 'List directory contents',
+      description:
+        'List directory contents. When recursive=true, results are limited to prevent context overflow.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -176,6 +245,11 @@ export class FsPlugin implements ToolPlugin {
             type: 'boolean',
             description: 'List recursively',
           },
+          limit: {
+            type: 'number',
+            description:
+              'Maximum number of entries to return when recursive (default: 500, max: 2000)',
+          },
         },
       },
       annotations: {
@@ -185,7 +259,8 @@ export class FsPlugin implements ToolPlugin {
     },
     {
       name: 'search',
-      description: 'Search for files by name or content',
+      description:
+        'Search for files by name or content. Results are limited to prevent context overflow. Use the limit parameter to adjust (default: 100, max: 500).',
       inputSchema: {
         type: 'object',
         properties: {
@@ -200,6 +275,10 @@ export class FsPlugin implements ToolPlugin {
           contentSearch: {
             type: 'boolean',
             description: 'Search file contents (not just names)',
+          },
+          limit: {
+            type: 'number',
+            description: 'Maximum number of results to return (default: 100, max: 500)',
           },
         },
         required: ['pattern'],
@@ -298,8 +377,38 @@ export class FsPlugin implements ToolPlugin {
 
     try {
       const file = Bun.file(fullPath)
+
+      // Check file size first
+      const size = file.size
+      if (size > MAX_FILE_SIZE_BYTES) {
+        throw new Error(
+          `File too large: ${(size / (1024 * 1024)).toFixed(1)}MB exceeds ${MAX_FILE_SIZE_BYTES / (1024 * 1024)}MB limit. Consider reading specific line ranges.`
+        )
+      }
+
       const content = await file.text()
-      return { content, path: fullPath }
+      const lines = content.split('\n')
+      const totalLines = lines.length
+
+      // Apply offset and limit
+      const offset = args.offset ?? 0
+      const limit = Math.min(args.limit ?? DEFAULT_READ_LINES, MAX_READ_LINES)
+      const endLine = Math.min(offset + limit, totalLines)
+
+      const selectedLines = lines.slice(offset, endLine)
+      const truncated = endLine < totalLines
+
+      return {
+        content: selectedLines.join('\n'),
+        path: fullPath,
+        totalLines,
+        startLine: offset,
+        endLine: endLine - 1,
+        truncated,
+        ...(truncated && {
+          note: `Showing lines ${offset}-${endLine - 1} of ${totalLines}. Use offset/limit to read more.`,
+        }),
+      }
     } catch (error) {
       throw new Error(
         `Failed to read file: ${error instanceof Error ? error.message : String(error)}`
@@ -335,8 +444,17 @@ export class FsPlugin implements ToolPlugin {
 
     try {
       if (args.recursive) {
-        const paths = await listRecursive(basePath)
-        return { paths, basePath }
+        const effectiveLimit = Math.min(args.limit ?? DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT)
+        const paths = await listRecursive(basePath, effectiveLimit)
+        const truncated = paths.length >= effectiveLimit
+        return {
+          paths,
+          basePath,
+          truncated,
+          ...(truncated && {
+            note: `Results truncated to ${effectiveLimit}. Use limit parameter to adjust (max: ${MAX_LIST_LIMIT}).`,
+          }),
+        }
       } else {
         const entries = await readdir(basePath, { withFileTypes: true })
         const paths = entries.map((e) => ({
@@ -361,8 +479,21 @@ export class FsPlugin implements ToolPlugin {
       : this.config.rootPath
 
     try {
-      const matches = await searchFiles(basePath, args.pattern, args.contentSearch ?? false)
-      return { matches, basePath, pattern: args.pattern }
+      const { results: matches, truncated } = await searchFiles(
+        basePath,
+        args.pattern,
+        args.contentSearch ?? false,
+        args.limit
+      )
+      return {
+        matches,
+        basePath,
+        pattern: args.pattern,
+        truncated,
+        ...(truncated && {
+          note: `Results truncated. Use a more specific pattern or increase limit (max: ${MAX_SEARCH_LIMIT}).`,
+        }),
+      }
     } catch (error) {
       throw new Error(`Search failed: ${error instanceof Error ? error.message : String(error)}`)
     }
