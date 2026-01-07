@@ -1,425 +1,185 @@
 /**
- * Store for threads and messages
+ * Store for threads, messages, tasks, and approvals
  *
- * Uses TanStack DB via @durable-streams/state for reactive state management.
- * The StreamDB connects to the hub's Durable Streams server and syncs state
- * automatically using the State Protocol.
+ * Uses Zero for reactive state management with real-time sync.
+ * The Zero client connects to the hub's Zero cache server and syncs state
+ * automatically.
  */
 
 import type { Message, Thread } from "@remy/core";
-import type { MessageState, ThreadState, TaskState } from "@remy/core/state/schema";
-import {
-	useCallback,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-	useSyncExternalStore,
-} from "react";
-import { getDB, preloadDB } from "./db";
-
-// ============================================================================
-// Database initialization
-// ============================================================================
-
-/**
- * Initialize the StreamDB connection
- * Call this early in the app lifecycle to start syncing
- */
-export async function initializeStore(): Promise<void> {
-	await preloadDB();
-}
+import type { Task } from "@remy/core/types/task";
+import { zql } from "../../../hub/src/db/zero-schema.generated";
+import { useMemo } from "react";
+import { useQuery } from "./zero";
 
 // ============================================================================
 // Type conversion helpers
 // ============================================================================
 
 /**
- * Convert ThreadState (snake_case, string dates) to Thread (camelCase, Date objects)
- *
- * The StreamDB stores values from the State Protocol, which should have snake_case fields.
- * However, we check for both formats defensively.
+ * Convert Zero thread row (snake_case, number timestamps) to Thread (camelCase, Date objects)
  */
-function threadStateToThread(state: ThreadState): Thread {
-	// Handle case where data might not have expected structure
-	if (!state || typeof state !== "object") {
-		console.error("[Store] Invalid thread state:", state);
-		throw new Error("Invalid thread state");
-	}
-
-	// Cast to any to access properties flexibly
-	const raw = state as Record<string, unknown>;
-
-	// Get ID - should always be present
-	const id = (state.id || raw.id || "unknown") as string;
-
-	// Get title - can be null
-	const title = (state.title ?? raw.title ?? null) as string | null;
-
-	// Get status
-	const status = (state.status || raw.status || "active") as Thread["status"];
-
-	// Get sourceType - try both snake_case and camelCase
-	const sourceType = (state.source_type ||
-		raw.sourceType ||
-		raw.source_type ||
-		"user") as Thread["sourceType"];
-
-	// Get sourceId - try both snake_case and camelCase
-	const sourceId = (state.source_id ?? raw.sourceId ?? raw.source_id ?? null) as
-		| string
-		| null;
-
-	// Get dates - try snake_case first, then camelCase
-	const createdAtRaw = state.created_at ?? raw.createdAt ?? raw.created_at;
-	const updatedAtRaw = state.updated_at ?? raw.updatedAt ?? raw.updated_at;
-
-	// Parse dates, defaulting to now if not available
-	let createdAt: Date;
-	let updatedAt: Date;
-
-	if (createdAtRaw) {
-		createdAt = new Date(createdAtRaw as string);
-		if (isNaN(createdAt.getTime())) {
-			console.warn("[Store] Invalid created_at date:", createdAtRaw);
-			createdAt = new Date();
-		}
-	} else {
-		console.warn("[Store] Missing created_at for thread:", id);
-		createdAt = new Date();
-	}
-
-	if (updatedAtRaw) {
-		updatedAt = new Date(updatedAtRaw as string);
-		if (isNaN(updatedAt.getTime())) {
-			console.warn("[Store] Invalid updated_at date:", updatedAtRaw);
-			updatedAt = new Date();
-		}
-	} else {
-		updatedAt = new Date();
-	}
-
+function convertThread(row: any): Thread {
 	return {
-		id,
-		title,
-		status,
-		sourceType,
-		sourceId,
-		createdAt,
-		updatedAt,
+		id: row.id,
+		title: row.title ?? null,
+		status: row.status ?? "active",
+		sourceType: row.source_type ?? "user",
+		sourceId: row.source_id ?? null,
+		isTitleGenerated: row.is_title_generated ?? false,
+		toolConfig: row.tool_config ?? null,
+		createdAt: row.created_at ? new Date(row.created_at) : new Date(),
+		updatedAt: row.updated_at ? new Date(row.updated_at) : new Date(),
 	};
 }
 
 /**
- * Convert MessageState (snake_case, string dates) to Message (camelCase, Date objects)
+ * Convert Zero message row (snake_case, number timestamps) to Message (camelCase, Date objects)
  */
-function messageStateToMessage(state: MessageState): Message {
+function convertMessage(row: any): Message {
 	return {
-		id: state.id,
-		threadId: state.thread_id,
-		role: state.role as Message["role"],
-		content: state.content,
-		createdAt: new Date(state.created_at),
+		id: row.id,
+		threadId: row.thread_id,
+		role: row.role as Message["role"],
+		content: row.content,
+		createdAt: row.created_at ? new Date(row.created_at) : new Date(),
+	};
+}
+
+/**
+ * Convert Zero task row (snake_case, number timestamps) to Task (camelCase, Date objects)
+ */
+function convertTask(row: any): Task {
+	return {
+		id: row.id,
+		source: row.source ?? "web",
+		sourceId: row.source_id ?? null,
+		title: row.title,
+		description: row.description ?? null,
+		status: row.status ?? "inbox",
+		priority: row.priority ?? 0,
+		dueAt: row.due_at ? new Date(row.due_at) : null,
+		scheduledAt: row.scheduled_at ? new Date(row.scheduled_at) : null,
+		project: row.project ?? null,
+		tags: row.tags ?? [],
+		obsidianFile: row.obsidian_file ?? null,
+		obsidianLine: row.obsidian_line ?? null,
+		obsidianChecksum: row.obsidian_checksum ?? null,
+		obsidianSyncedAt: row.obsidian_synced_at ? new Date(row.obsidian_synced_at) : null,
+		threadId: row.thread_id ?? null,
+		agentActionable: row.agent_actionable === 1,
+		sortOrder: row.sort_order ?? null,
+		completedAt: row.completed_at ? new Date(row.completed_at) : null,
+		createdAt: row.created_at ? new Date(row.created_at) : new Date(),
+		updatedAt: row.updated_at ? new Date(row.updated_at) : new Date(),
 	};
 }
 
 // ============================================================================
-// Threads Store - Cached snapshot pattern
-// ============================================================================
-
-// Cache for threads snapshot
-let threadsSnapshot: Thread[] = [];
-let threadsVersion = 0;
-
-function getThreadsSnapshot(): Thread[] {
-	return threadsSnapshot;
-}
-
-function updateThreadsSnapshot() {
-	const db = getDB();
-	const collection = db.collections.threads;
-	const items: Thread[] = [];
-
-	console.log(
-		"[Store] updateThreadsSnapshot - collection size:",
-		collection.size,
-	);
-
-	for (const [key, value] of collection.entries()) {
-		// Log the raw value to see exact structure
-		console.log("[Store] Raw thread - key:", key);
-		console.log("[Store] Raw thread - typeof value:", typeof value);
-		console.log(
-			"[Store] Raw thread - value keys:",
-			value ? Object.keys(value) : "null",
-		);
-		console.log(
-			"[Store] Raw thread - full value:",
-			JSON.stringify(value, null, 2),
-		);
-
-		try {
-			const converted = threadStateToThread(value as unknown as ThreadState);
-			items.push(converted);
-		} catch (err) {
-			console.error("[Store] Error converting thread:", err, value);
-		}
-	}
-
-	threadsSnapshot = items;
-	threadsVersion++;
-	console.log(
-		"[Store] Updated threads snapshot:",
-		items.length,
-		"threads, version:",
-		threadsVersion,
-	);
-}
-
-// ============================================================================
-// Messages Store - Cached snapshot pattern
-// ============================================================================
-
-// Cache for messages snapshot
-let messagesSnapshot: Message[] = [];
-let messagesVersion = 0;
-
-function getMessagesSnapshot(): Message[] {
-	return messagesSnapshot;
-}
-
-function updateMessagesSnapshot() {
-	const db = getDB();
-	const collection = db.collections.messages;
-	const items: Message[] = [];
-
-	for (const [, value] of collection.entries()) {
-		try {
-			items.push(messageStateToMessage(value as unknown as MessageState));
-		} catch (err) {
-			console.error("[Store] Error converting message:", err, value);
-		}
-	}
-
-	messagesSnapshot = items;
-	messagesVersion++;
-	console.log(
-		"[Store] Updated messages snapshot:",
-		items.length,
-		"messages, version:",
-		messagesVersion,
-	);
-}
-
-// ============================================================================
-// Initialize subscriptions
-// ============================================================================
-
-let subscriptionsInitialized = false;
-
-function initializeSubscriptions() {
-	if (subscriptionsInitialized) return;
-	subscriptionsInitialized = true;
-
-	const db = getDB();
-
-	// Subscribe to threads changes
-	db.collections.threads.subscribeChanges(
-		() => {
-			console.log("[Store] Threads collection changed");
-			updateThreadsSnapshot();
-		},
-		{ includeInitialState: true },
-	);
-
-	// Subscribe to messages changes
-	db.collections.messages.subscribeChanges(
-		() => {
-			console.log("[Store] Messages collection changed");
-			updateMessagesSnapshot();
-		},
-		{ includeInitialState: true },
-	);
-
-	console.log("[Store] Subscriptions initialized");
-}
-
-// ============================================================================
-// Threads - Using StreamDB
+// Thread Hooks
 // ============================================================================
 
 /**
  * Hook to get all threads with automatic reactivity
+ * Threads are ordered by updatedAt descending (most recent first)
  */
 export function useThreads(): Thread[] {
-	// Initialize subscriptions on first use
-	useEffect(() => {
-		initializeSubscriptions();
-		preloadDB();
-	}, []);
+	const [rows] = useQuery(zql.threads.orderBy("updated_at", "desc"));
 
-	const [, forceUpdate] = useState(0);
-	const versionRef = useRef(threadsVersion);
-
-	// Re-render when version changes
-	useEffect(() => {
-		const db = getDB();
-		const subscription = db.collections.threads.subscribeChanges(() => {
-			if (threadsVersion !== versionRef.current) {
-				versionRef.current = threadsVersion;
-				forceUpdate((v) => v + 1);
-			}
-		});
-		return () => subscription.unsubscribe();
-	}, []);
-
-	return threadsSnapshot;
+	return useMemo(() => {
+		return rows.map(convertThread);
+	}, [rows]);
 }
 
 /**
  * Hook to get a single thread by ID
  */
 export function useThread(threadId: string): Thread | undefined {
-	const threads = useThreads();
+	const [rows] = useQuery(zql.threads.where("id", threadId).limit(1));
 
 	return useMemo(() => {
-		return threads.find((t) => t.id === threadId);
-	}, [threads, threadId]);
+		if (rows.length === 0) return undefined;
+		return convertThread(rows[0]);
+	}, [rows]);
 }
 
 // ============================================================================
-// Messages - Using StreamDB
+// Message Hooks
 // ============================================================================
 
 /**
  * Hook to get messages for a specific thread
+ * Messages are ordered by createdAt ascending (oldest first)
  */
 export function useThreadMessages(threadId: string) {
-	const [isLoading, setIsLoading] = useState(true);
-	const [updateCounter, forceUpdate] = useState(0);
-	const versionRef = useRef(messagesVersion);
-
-	// Initialize subscriptions on first use
-	useEffect(() => {
-		initializeSubscriptions();
-		preloadDB().then(() => setIsLoading(false));
-	}, []);
-
-	// Re-render when version changes
-	useEffect(() => {
-		const db = getDB();
-		const subscription = db.collections.messages.subscribeChanges(() => {
-			if (messagesVersion !== versionRef.current) {
-				versionRef.current = messagesVersion;
-				forceUpdate((v) => v + 1);
-			}
-		});
-		return () => subscription.unsubscribe();
-	}, []);
-
-	// Filter messages for this thread
-	// Note: We depend on updateCounter to re-run when messagesSnapshot changes
-	const messages = useMemo(() => {
-		if (!threadId) return [];
-		return messagesSnapshot.filter((msg) => msg.threadId === threadId);
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [threadId, updateCounter]);
-
-	// Refetch is a no-op since we're using real-time sync
-	const refetch = useCallback(() => {
-		console.log(
-			"[Store] refetch() called - data is already synced via Durable Streams",
-		);
-	}, []);
-
-	// addMessage is handled via hub commands
-	const addMessage = useCallback((_message: Message) => {
-		console.log("[Store] addMessage() - messages should be added via hub API");
-	}, []);
-
-	return { messages, isLoading, refetch, addMessage };
-}
-
-// ============================================================================
-// Tasks - Using StreamDB
-// ============================================================================
-
-// Cache for tasks snapshot
-let tasksSnapshot: TaskState[] = [];
-let tasksVersion = 0;
-
-function getTasksSnapshot(): TaskState[] {
-	return tasksSnapshot;
-}
-
-function updateTasksSnapshot() {
-	const db = getDB();
-	const collection = db.collections.tasks;
-	const items: TaskState[] = [];
-
-	for (const [, value] of collection.entries()) {
-		try {
-			items.push(value as unknown as TaskState);
-		} catch (err) {
-			console.error("[Store] Error converting task:", err, value);
-		}
-	}
-
-	tasksSnapshot = items;
-	tasksVersion++;
-	console.log(
-		"[Store] Updated tasks snapshot:",
-		items.length,
-		"tasks, version:",
-		tasksVersion,
+	const [rows] = useQuery(
+		zql.messages
+			.where("thread_id", threadId)
+			.orderBy("created_at", "asc")
 	);
+
+	const messages = useMemo(() => {
+		return rows.map(convertMessage);
+	}, [rows]);
+
+	// Return object matching the old interface for compatibility
+	return {
+		messages,
+		isLoading: false, // Zero queries are always "loaded" (may be empty initially)
+		refetch: () => {
+			// No-op - Zero handles real-time sync automatically
+			console.log("[Store] refetch() called - data is already synced via Zero");
+		},
+		addMessage: (_message: Message) => {
+			// No-op - mutations should go through hub API
+			console.log("[Store] addMessage() - messages should be added via hub API");
+		},
+	};
 }
+
+// ============================================================================
+// Task Hooks
+// ============================================================================
 
 /**
  * Hook to get all tasks with automatic reactivity
+ * Tasks are ordered by sortOrder (for manual ordering)
  */
-export function useTasks(): TaskState[] {
-	// Initialize subscriptions on first use
-	useEffect(() => {
-		initializeSubscriptions();
-		preloadDB();
-	}, []);
+export function useTasks(): Task[] {
+	const [rows] = useQuery(zql.tasks.orderBy("sort_order", "asc"));
 
-	const [, forceUpdate] = useState(0);
-	const versionRef = useRef(tasksVersion);
-
-	// Subscribe to tasks collection changes
-	useEffect(() => {
-		const db = getDB();
-
-		// Initialize tasks subscription if not already done
-		const subscription = db.collections.tasks.subscribeChanges(
-			() => {
-				console.log("[Store] Tasks collection changed");
-				updateTasksSnapshot();
-				if (tasksVersion !== versionRef.current) {
-					versionRef.current = tasksVersion;
-					forceUpdate((v) => v + 1);
-				}
-			},
-			{ includeInitialState: true },
-		);
-
-		return () => subscription.unsubscribe();
-	}, []);
-
-	return tasksSnapshot;
+	return useMemo(() => {
+		return rows.map(convertTask);
+	}, [rows]);
 }
 
 /**
  * Hook to get a single task by ID
  */
-export function useTask(taskId: string): TaskState | undefined {
-	const tasks = useTasks();
+export function useTask(taskId: string): Task | undefined {
+	const [rows] = useQuery(zql.tasks.where("id", taskId).limit(1));
 
 	return useMemo(() => {
-		return tasks.find((t) => t.id === taskId);
-	}, [tasks, taskId]);
+		if (rows.length === 0) return undefined;
+		return convertTask(rows[0]);
+	}, [rows]);
+}
+
+// ============================================================================
+// Approval Hooks
+// ============================================================================
+
+/**
+ * Hook to get all pending approvals
+ */
+export function useApprovals() {
+	const [rows] = useQuery(
+		zql.approvals.where("status", "pending").orderBy("created_at", "desc")
+	);
+
+	return useMemo(() => {
+		return rows;
+	}, [rows]);
 }
 
 // ============================================================================
@@ -427,12 +187,20 @@ export function useTask(taskId: string): TaskState | undefined {
 // ============================================================================
 
 /**
+ * Initialize the store connection
+ * @deprecated No longer needed - Zero client initializes automatically
+ */
+export async function initializeStore(): Promise<void> {
+	console.log("[Store] initializeStore() is deprecated - Zero handles initialization");
+}
+
+/**
  * Insert a thread (legacy - now handled via hub)
  * @deprecated Use hub API to create threads
  */
 export function insertThread(_thread: Thread) {
 	console.warn(
-		"[Store] insertThread() is deprecated - threads are synced via Durable Streams",
+		"[Store] insertThread() is deprecated - threads are synced via Zero",
 	);
 }
 
@@ -442,7 +210,7 @@ export function insertThread(_thread: Thread) {
  */
 export function updateThread(_threadId: string, _updates: Partial<Thread>) {
 	console.warn(
-		"[Store] updateThread() is deprecated - threads are synced via Durable Streams",
+		"[Store] updateThread() is deprecated - threads are synced via Zero",
 	);
 }
 
@@ -452,7 +220,7 @@ export function updateThread(_threadId: string, _updates: Partial<Thread>) {
  */
 export function deleteThread(_threadId: string) {
 	console.warn(
-		"[Store] deleteThread() is deprecated - threads are synced via Durable Streams",
+		"[Store] deleteThread() is deprecated - threads are synced via Zero",
 	);
 }
 
@@ -462,13 +230,13 @@ export function deleteThread(_threadId: string) {
  */
 export function insertMessage(_message: Message) {
 	console.warn(
-		"[Store] insertMessage() is deprecated - messages are synced via Durable Streams",
+		"[Store] insertMessage() is deprecated - messages are synced via Zero",
 	);
 }
 
 /**
  * Add a message to the local state (for optimistic updates)
- * @deprecated Optimistic updates are handled by TanStack DB transactions
+ * @deprecated Optimistic updates are handled by Zero
  */
 export function addMessageToState(
 	_setMessages: React.Dispatch<React.SetStateAction<Message[]>>,
