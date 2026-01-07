@@ -1,16 +1,12 @@
 /**
  * Database queries for messages
- *
- * Updated to use Drizzle ORM with outbox pattern for reliable event publication.
- * Phase 4 of migration plan: Hub Outbox Publisher
  */
 
 import type { CreateMessageInput, Message, MessageRole } from '@remy/core'
 import { generateMessageId } from '@remy/core'
-import { stateSchema } from '@remy/core/state/schema'
 import { asc, eq } from 'drizzle-orm'
 import type { HubDatabase } from '../drizzle-client'
-import { messages, outbox } from '../drizzle-schema'
+import { messages } from '../drizzle-schema'
 
 /**
  * Database row type for messages (snake_case)
@@ -60,8 +56,6 @@ function getDb(): HubDatabase {
 
 /**
  * Create a new message
- *
- * Uses transactional outbox pattern to ensure reliable event publication.
  */
 export async function createMessage(input: CreateMessageInput): Promise<Message> {
   const db = getDb()
@@ -76,51 +70,31 @@ export async function createMessage(input: CreateMessageInput): Promise<Message>
     created_at: now,
   }
 
-  // Transaction: insert message + outbox event
-  const result = db.transaction((tx) => {
-    // Insert message
-    tx.insert(messages).values(messageData).run()
+  await db.insert(messages).values(messageData)
 
-    // Create State Protocol event using the schema helpers
-    const event = stateSchema.messages.insert({
-      value: messageData,
-    })
-
-    // Insert outbox event
-    tx.insert(outbox)
-      .values({
-        stream_name: 'state:default',
-        event_json: JSON.stringify(event),
-      })
-      .run()
-
-    return messageData
-  })
-
-  return rowToMessage(result)
+  return rowToMessage(messageData)
 }
 
 /**
  * Get a message by ID
  */
-export function getMessage(id: string): Message | null {
+export async function getMessage(id: string): Promise<Message | null> {
   const db = getDb()
-  const row = db.select().from(messages).where(eq(messages.id, id)).get()
+  const [row] = await db.select().from(messages).where(eq(messages.id, id)).limit(1)
   return row ? rowToMessage(row) : null
 }
 
 /**
  * List messages in a thread
  */
-export function listMessages(threadId: string): Message[] {
+export async function listMessages(threadId: string): Promise<Message[]> {
   const db = getDb()
 
-  const rows = db
+  const rows = await db
     .select()
     .from(messages)
     .where(eq(messages.thread_id, threadId))
     .orderBy(asc(messages.created_at))
-    .all()
 
   return rows.map(rowToMessage)
 }
@@ -128,61 +102,39 @@ export function listMessages(threadId: string): Message[] {
 /**
  * List messages with pagination
  */
-export function listMessagesPaginated(
+export async function listMessagesPaginated(
   threadId: string,
   options?: { limit?: number; offset?: number }
-): Message[] {
+): Promise<Message[]> {
   const db = getDb()
   const limit = options?.limit ?? 50
   const offset = options?.offset ?? 0
 
-  const rows = db
+  const rows = await db
     .select()
     .from(messages)
     .where(eq(messages.thread_id, threadId))
     .orderBy(asc(messages.created_at))
     .limit(limit)
     .offset(offset)
-    .all()
 
   return rows.map(rowToMessage)
 }
 
 /**
  * Delete a message
- *
- * Uses transactional outbox pattern to ensure reliable event publication.
  */
 export async function deleteMessage(id: string): Promise<boolean> {
   const db = getDb()
 
-  const result = db.transaction((tx) => {
-    // Get current message
-    const current = tx.select().from(messages).where(eq(messages.id, id)).get()
-    if (!current) {
-      return false
-    }
+  const [current] = await db.select().from(messages).where(eq(messages.id, id)).limit(1)
+  if (!current) {
+    return false
+  }
 
-    // Delete message
-    tx.delete(messages).where(eq(messages.id, id)).run()
+  await db.delete(messages).where(eq(messages.id, id))
 
-    // Create State Protocol event
-    const event = stateSchema.messages.delete({
-      oldValue: current,
-    })
-
-    // Insert outbox event
-    tx.insert(outbox)
-      .values({
-        stream_name: 'state:default',
-        event_json: JSON.stringify(event),
-      })
-      .run()
-
-    return true
-  })
-
-  return result
+  return true
 }
 
 /**
@@ -191,44 +143,24 @@ export async function deleteMessage(id: string): Promise<boolean> {
 export async function deleteThreadMessages(threadId: string): Promise<number> {
   const db = getDb()
 
-  const result = db.transaction((tx) => {
-    // Get all messages for the thread
-    const threadMessages = tx.select().from(messages).where(eq(messages.thread_id, threadId)).all()
+  const threadMessages = await db.select().from(messages).where(eq(messages.thread_id, threadId))
 
-    if (threadMessages.length === 0) {
-      return 0
-    }
+  if (threadMessages.length === 0) {
+    return 0
+  }
 
-    // Delete all messages
-    tx.delete(messages).where(eq(messages.thread_id, threadId)).run()
+  await db.delete(messages).where(eq(messages.thread_id, threadId))
 
-    // Create State Protocol events for each message
-    for (const msg of threadMessages) {
-      const event = stateSchema.messages.delete({
-        oldValue: msg,
-      })
-
-      tx.insert(outbox)
-        .values({
-          stream_name: 'state:default',
-          event_json: JSON.stringify(event),
-        })
-        .run()
-    }
-
-    return threadMessages.length
-  })
-
-  return result
+  return threadMessages.length
 }
 
 /**
  * Get message count for a thread
  */
-export function getMessageCount(threadId: string): number {
+export async function getMessageCount(threadId: string): Promise<number> {
   const db = getDb()
 
-  const rows = db.select().from(messages).where(eq(messages.thread_id, threadId)).all()
+  const rows = await db.select().from(messages).where(eq(messages.thread_id, threadId))
 
   return rows.length
 }

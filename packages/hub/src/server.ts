@@ -15,9 +15,10 @@
 
 import type { Message, ToolConfig, ToolAccessLevel } from '@remy/core'
 import type { ClientCommand, WorkerEvent } from '@remy/core/protocol'
-import { stateSchema, type ToolCallState, type WorkerState } from '@remy/core/state/schema'
+// WorkerState and ToolCallState were used for outbox pattern, now deprecated
 import { createTracingLayerFromEnv } from '@remy/core/tracing'
-import type { CoreMessage } from 'ai'
+// CoreMessage type from AI SDK - using inline type for compatibility
+type CoreMessage = { role: 'user' | 'assistant' | 'system'; content: string }
 import { eq } from 'drizzle-orm'
 import { Effect } from 'effect'
 import { Hono } from 'hono'
@@ -28,10 +29,9 @@ import { generateThreadTitle } from './agent/title-generator'
 import { createWorkerTools } from './agent/worker-tools'
 import { ApprovalManager } from './approval/manager'
 import type { HubDatabase } from './db/drizzle-client'
-import { outbox, toolCalls, workers } from './db/drizzle-schema'
+import { toolCalls, workers } from './db/drizzle-schema'
 
-/** Stream name for state events */
-const STATE_STREAM = 'state:default'
+// STATE_STREAM was used for outbox pattern, now deprecated with Zero Sync migration
 
 import {
   cancelThreadToolCalls,
@@ -503,10 +503,10 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       }
 
       // Update worker name in database
-      db.update(workers).set({ name }).where(eq(workers.id, workerId)).run()
+      await db.update(workers).set({ name }).where(eq(workers.id, workerId))
 
       // Get updated worker
-      const updated = db.select().from(workers).where(eq(workers.id, workerId)).get()
+      const [updated] = await db.select().from(workers).where(eq(workers.id, workerId)).limit(1)
 
       if (!updated) {
         return c.json({ error: 'Worker not found' }, 404)
@@ -757,7 +757,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
 
     try {
       const { getSchedule } = await import('./db/queries/schedules')
-      const schedule = getSchedule(scheduleId)
+      const schedule = await getSchedule(scheduleId)
 
       if (!schedule) {
         return c.json({ error: 'Schedule not found' }, 404)
@@ -813,6 +813,34 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     }))
 
     return c.json({ functions })
+  })
+
+  // ============================================================
+  // Zero Sync API Endpoints
+  // ============================================================
+
+  /**
+   * POST /api/zero/query
+   * Handles query requests from zero-cache
+   *
+   * Called BY zero-cache when web clients execute ZQL queries.
+   * In the future, this will handle permission filtering and query authorization.
+   */
+  app.post('/api/zero/query', async (c) => {
+    const { zeroQueryHandler } = await import('./api/zero')
+    return zeroQueryHandler(c)
+  })
+
+  /**
+   * POST /api/zero/mutate
+   * Handles mutation requests from zero-cache
+   *
+   * Called BY zero-cache when web clients execute mutations.
+   * In the future, this will handle permission checks and validation.
+   */
+  app.post('/api/zero/mutate', async (c) => {
+    const { zeroMutateHandler } = await import('./api/zero')
+    return zeroMutateHandler(c)
   })
 
   // ============================================================
@@ -1073,6 +1101,8 @@ export async function createServer(options: ServerOptions): Promise<Server> {
 
 /**
  * Handle worker events (internal - complexity hidden)
+ *
+ * Updated for Postgres/Zero Sync migration - no longer uses outbox pattern.
  */
 async function handleWorkerEvent(
   db: HubDatabase,
@@ -1089,97 +1119,34 @@ async function handleWorkerEvent(
 
       try {
         // Check if worker already exists
-        const existing = db.select().from(workers).where(eq(workers.id, workerId)).get()
+        const [existing] = await db.select().from(workers).where(eq(workers.id, workerId)).limit(1)
 
-        db.transaction((tx) => {
-          if (existing) {
-            // Build old state for update event
-            const oldWorkerState: WorkerState = {
-              id: existing.id,
-              name: existing.name,
-              secret_hash: existing.secret_hash,
-              platform: existing.platform,
-              capabilities: existing.capabilities,
-              tools: existing.tools,
-              status: existing.status,
-              last_heartbeat: existing.last_heartbeat,
-              created_at: existing.created_at,
-            }
-
-            // Update existing worker
-            tx.update(workers)
-              .set({
-                platform: event.platform ? JSON.stringify(event.platform) : null,
-                capabilities: event.capabilities ? JSON.stringify(event.capabilities) : null,
-                tools: event.tools ? JSON.stringify(event.tools) : null,
-                status: 'online',
-                last_heartbeat: now,
-              })
-              .where(eq(workers.id, workerId))
-              .run()
-
-            // Create State Protocol update event
-            const newWorkerState: WorkerState = {
-              ...oldWorkerState,
-              platform: event.platform ? JSON.stringify(event.platform) : null,
-              capabilities: event.capabilities ? JSON.stringify(event.capabilities) : null,
-              tools: event.tools ? JSON.stringify(event.tools) : null,
+        if (existing) {
+          // Update existing worker
+          await db
+            .update(workers)
+            .set({
+              platform: event.platform ?? null,
+              capabilities: event.capabilities ?? null,
+              tools: event.tools ?? null,
               status: 'online',
               last_heartbeat: now,
-            }
-
-            const stateEvent = stateSchema.workers.update({
-              value: newWorkerState,
-              oldValue: oldWorkerState,
             })
-
-            tx.insert(outbox)
-              .values({
-                stream_name: STATE_STREAM,
-                event_json: JSON.stringify(stateEvent),
-              })
-              .run()
-          } else {
-            // Register new worker
-            const workerData = {
-              id: workerId,
-              name: null,
-              secret_hash: secretHash,
-              platform: event.platform ? JSON.stringify(event.platform) : null,
-              capabilities: event.capabilities ? JSON.stringify(event.capabilities) : null,
-              tools: event.tools ? JSON.stringify(event.tools) : null,
-              status: 'online',
-              last_heartbeat: now,
-              created_at: now,
-            }
-
-            tx.insert(workers).values(workerData).run()
-
-            // Create State Protocol insert event
-            const workerState: WorkerState = {
-              id: workerData.id,
-              name: workerData.name,
-              secret_hash: workerData.secret_hash,
-              platform: workerData.platform,
-              capabilities: workerData.capabilities,
-              tools: workerData.tools,
-              status: workerData.status,
-              last_heartbeat: workerData.last_heartbeat,
-              created_at: workerData.created_at,
-            }
-
-            const stateEvent = stateSchema.workers.insert({
-              value: workerState,
-            })
-
-            tx.insert(outbox)
-              .values({
-                stream_name: STATE_STREAM,
-                event_json: JSON.stringify(stateEvent),
-              })
-              .run()
-          }
-        })
+            .where(eq(workers.id, workerId))
+        } else {
+          // Register new worker
+          await db.insert(workers).values({
+            id: workerId,
+            name: null,
+            secret_hash: secretHash,
+            platform: event.platform ?? null,
+            capabilities: event.capabilities ?? null,
+            tools: event.tools ?? null,
+            status: 'online',
+            last_heartbeat: now,
+            created_at: now,
+          })
+        }
       } catch (err) {
         console.error('Worker registration error:', err)
         throw err
@@ -1195,13 +1162,13 @@ async function handleWorkerEvent(
     case 'heartbeat': {
       // Update worker heartbeat
       const now = new Date().toISOString()
-      db.update(workers)
+      await db
+        .update(workers)
         .set({
           status: 'online',
           last_heartbeat: now,
         })
         .where(eq(workers.id, workerId))
-        .run()
       break
     }
 
@@ -1213,60 +1180,24 @@ async function handleWorkerEvent(
       // Update tool call with result
       const now = new Date().toISOString()
 
-      // Get existing tool call for State Protocol event
-      const existingToolCall = db
+      // Get existing tool call
+      const [existingToolCall] = await db
         .select()
         .from(toolCalls)
         .where(eq(toolCalls.id, event.callId))
-        .get()
+        .limit(1)
 
       if (existingToolCall) {
-        const oldToolCallState: ToolCallState = {
-          id: existingToolCall.id,
-          thread_id: existingToolCall.thread_id,
-          tool: existingToolCall.tool,
-          arguments: existingToolCall.arguments,
-          worker_id: existingToolCall.worker_id,
-          status: existingToolCall.status,
-          result: existingToolCall.result,
-          error: existingToolCall.error,
-          started_at: existingToolCall.started_at,
-          completed_at: existingToolCall.completed_at,
-          created_at: existingToolCall.created_at,
-        }
-
-        db.transaction((tx) => {
-          tx.update(toolCalls)
-            .set({
-              status: event.error ? 'failed' : 'completed',
-              result: event.result ? JSON.stringify(event.result) : null,
-              error: event.error ? JSON.stringify(event.error) : null,
-              completed_at: now,
-            })
-            .where(eq(toolCalls.id, event.callId))
-            .run()
-
-          // Create State Protocol update event
-          const newToolCallState: ToolCallState = {
-            ...oldToolCallState,
+        // Update tool call status
+        await db
+          .update(toolCalls)
+          .set({
             status: event.error ? 'failed' : 'completed',
-            result: event.result ? JSON.stringify(event.result) : null,
-            error: event.error ? JSON.stringify(event.error) : null,
+            result: event.result ?? null,
+            error: event.error ?? null,
             completed_at: now,
-          }
-
-          const stateEvent = stateSchema.toolCalls.update({
-            value: newToolCallState,
-            oldValue: oldToolCallState,
           })
-
-          tx.insert(outbox)
-            .values({
-              stream_name: STATE_STREAM,
-              event_json: JSON.stringify(stateEvent),
-            })
-            .run()
-        })
+          .where(eq(toolCalls.id, event.callId))
 
         // Notify clients about tool completion
         const threadId = existingToolCall.thread_id
@@ -1361,7 +1292,7 @@ async function handleClientCommand(
 
         // Trigger async title generation for threads without titles
         // This is fire-and-forget to avoid blocking message processing
-        const currentThread = getThread(threadId)
+        const currentThread = await getThread(threadId)
         if (currentThread && !currentThread.title) {
           // Thread has no title - generate one asynchronously
           generateThreadTitle(content)
@@ -1389,14 +1320,14 @@ async function handleClientCommand(
           console.log('[DEBUG] Triggering AI SDK agent for thread:', threadId)
 
           // Fetch full conversation history for multi-turn support
-          const conversationHistory = listMessages(threadId)
+          const conversationHistory = await listMessages(threadId)
           let coreMessages = messagesToCoreMessages(conversationHistory)
           console.log(`[DEBUG] Loaded ${coreMessages.length} messages from conversation history`)
 
           // Parse task mentions from content and inject task context if found
           let taskContext = ''
           if (content.includes('@task[')) {
-            const parsed = parseTaskMentions(content)
+            const parsed = await parseTaskMentions(content)
             taskContext = formatTaskContext(parsed.tasks)
 
             if (taskContext) {
@@ -1597,14 +1528,14 @@ async function handleClientCommand(
       console.log('[DEBUG] Handling tools.list command:', command)
 
       // Get all available tools from workers
-      const availableTools = getAvailableTools()
+      const availableTools = await getAvailableTools()
 
       // Get tool configuration (thread-specific or global defaults)
       let toolConfig: ToolConfig = {}
 
       if (command.threadId) {
         // Get thread's tool config
-        const thread = getThread(command.threadId)
+        const thread = await getThread(command.threadId)
         if (thread && (thread as any).toolConfig) {
           toolConfig = (thread as any).toolConfig as ToolConfig
         } else {

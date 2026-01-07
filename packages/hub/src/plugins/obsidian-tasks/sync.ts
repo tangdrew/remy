@@ -324,7 +324,7 @@ export class ObsidianTasksSyncEngine {
     }
 
     // Look up the task to get file path and line number
-    const task = getTask(taskId)
+    const task = await getTask(taskId)
     if (!task) {
       console.error(`[ObsidianTasksSync] Task not found: ${taskId}`)
       return false
@@ -563,7 +563,7 @@ export class ObsidianTasksSyncEngine {
     const checksum = this.calculateChecksum(parsedTask.source.rawText)
 
     // Check if task exists in database by source_id (not by id)
-    const existingTask = this.findTaskBySourceId(sourceId)
+    const existingTask = await this.findTaskBySourceId(sourceId)
 
     if (!existingTask) {
       // Create new task
@@ -666,17 +666,17 @@ export class ObsidianTasksSyncEngine {
    * Also checks the id field for backward compatibility with tasks
    * created before the fix that used filepath:linenum as the id.
    */
-  private findTaskBySourceId(sourceId: string): Task | null {
+  private async findTaskBySourceId(sourceId: string): Promise<Task | null> {
     // Query the database for a task with matching source_id
     const { tasks } = require('../../db/drizzle-schema')
     const { eq, or } = require('drizzle-orm')
 
     // Search by source_id first, then by id for backward compatibility
-    const row = this.db
+    const [row] = await this.db
       .select()
       .from(tasks)
       .where(or(eq(tasks.source_id, sourceId), eq(tasks.id, sourceId)))
-      .get()
+      .limit(1)
 
     if (!row) {
       return null
@@ -694,13 +694,13 @@ export class ObsidianTasksSyncEngine {
       dueAt: row.due_at ? new Date(row.due_at) : null,
       scheduledAt: row.scheduled_at ? new Date(row.scheduled_at) : null,
       project: row.project,
-      tags: row.tags ? JSON.parse(row.tags) : [],
+      tags: Array.isArray(row.tags) ? row.tags : [],
       obsidianFile: row.obsidian_file,
       obsidianLine: row.obsidian_line,
       obsidianChecksum: row.obsidian_checksum,
       obsidianSyncedAt: row.obsidian_synced_at ? new Date(row.obsidian_synced_at) : null,
       threadId: row.thread_id,
-      agentActionable: row.agent_actionable === 1,
+      agentActionable: row.agent_actionable === true,
       sortOrder: row.sort_order ?? null,
       completedAt: row.completed_at ? new Date(row.completed_at) : null,
       createdAt: new Date(row.created_at),

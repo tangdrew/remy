@@ -38,8 +38,8 @@ export interface McpTool {
  *
  * @returns Array of MCP-formatted tools
  */
-export function getAvailableTools(): McpTool[] {
-  const workers = getOnlineWorkers()
+export async function getAvailableTools(): Promise<McpTool[]> {
+  const workers = await getOnlineWorkers()
   const tools: McpTool[] = []
 
   for (const worker of workers) {

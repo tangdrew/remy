@@ -1,17 +1,14 @@
 /**
  * Scheduled function: check all streams and compact if needed
  *
- * Run this on a schedule (e.g., every hour) to automatically compact
- * streams based on their retention policies.
+ * NOTE: This function is DEPRECATED and disabled.
+ * Stream compaction was part of the SQLite/outbox architecture.
+ * With Zero Sync migration, compaction is handled by Postgres and zero-cache.
  *
  * Reference: docs/epoch-compaction-design.md - Scheduled Compaction section
  */
 
 import type { HubDatabase } from '../../db/drizzle-client'
-import { compactStream } from '../../streams/compaction'
-import { shouldCompact, DEFAULT_RETENTION_POLICY } from '../../streams/retention'
-import type { RetentionPolicy } from '../../streams/retention'
-import * as schema from '../../db/drizzle-schema'
 
 /**
  * Report of compaction run
@@ -54,19 +51,21 @@ export interface CompactStreamsConfig {
 /**
  * Scheduled function: check all streams and compact if needed
  *
- * Iterates through all stream manifests, evaluates retention policies,
- * and compacts streams that meet policy thresholds.
+ * DEPRECATED: This function is disabled after Zero Sync migration.
+ * Stream compaction is now handled by Postgres and zero-cache.
  *
- * @param db - Database instance
- * @param config - Optional configuration (dryRun, etc.)
- * @returns Compaction report with metrics and details
+ * @param _db - Database instance (unused)
+ * @param _config - Optional configuration (unused)
+ * @returns Empty compaction report
  */
 export async function compactStreamsFunction(
-  db: HubDatabase,
-  config?: CompactStreamsConfig
+  _db: HubDatabase,
+  _config?: CompactStreamsConfig
 ): Promise<CompactionReport> {
-  const startTime = Date.now()
-  const report: CompactionReport = {
+  console.warn('[scheduler/functions] compactStreamsFunction is DEPRECATED and disabled')
+  console.warn('[scheduler/functions] Stream compaction is now handled by Postgres/zero-cache')
+
+  return {
     streamsChecked: 0,
     streamsCompacted: 0,
     streamsFailed: 0,
@@ -74,101 +73,4 @@ export async function compactStreamsFunction(
     totalDurationMs: 0,
     details: [],
   }
-
-  console.log('[scheduler/functions] compactStreamsFunction starting', {
-    dryRun: config?.dryRun ?? false,
-  })
-
-  // Get all stream manifests
-  const manifests = db.select().from(schema.streamManifest).all()
-  report.streamsChecked = manifests.length
-
-  console.log(`[scheduler/functions] Checking ${manifests.length} stream(s)`)
-
-  for (const manifest of manifests) {
-    // Parse retention policy (if custom one set), otherwise use default
-    let policy: RetentionPolicy = DEFAULT_RETENTION_POLICY
-    if (manifest.retention_policy) {
-      try {
-        policy = JSON.parse(manifest.retention_policy) as RetentionPolicy
-      } catch (error) {
-        console.warn(
-          `[scheduler/functions] Failed to parse retention_policy for ${manifest.stream_name}:`,
-          error
-        )
-        // Fall back to default policy
-      }
-    }
-
-    // Check if compaction is needed
-    const check = shouldCompact(manifest, policy)
-
-    if (!check.should) {
-      report.details.push({
-        streamName: manifest.stream_name,
-        action: 'skipped',
-        reason: check.reason,
-      })
-      continue
-    }
-
-    // Compact (unless dry run)
-    if (config?.dryRun) {
-      console.log(`[scheduler/functions] Would compact ${manifest.stream_name}: ${check.reason}`)
-      report.details.push({
-        streamName: manifest.stream_name,
-        action: 'would_compact',
-        reason: check.reason,
-      })
-      continue
-    }
-
-    // Perform actual compaction
-    try {
-      console.log(`[scheduler/functions] Compacting ${manifest.stream_name}: ${check.reason}`)
-      const result = await compactStream(db, manifest.stream_name)
-      report.streamsCompacted++
-      report.totalEventsRemoved += result.eventsRemoved
-
-      report.details.push({
-        streamName: manifest.stream_name,
-        action: 'compacted',
-        reason: check.reason,
-        eventsRemoved: result.eventsRemoved,
-        durationMs: result.durationMs,
-      })
-
-      console.log(
-        `[scheduler/functions] Compacted ${manifest.stream_name}: ` +
-          `${result.eventsRemoved} events removed in ${result.durationMs}ms`
-      )
-    } catch (error) {
-      report.streamsFailed++
-      const errorMessage = error instanceof Error ? error.message : String(error)
-
-      report.details.push({
-        streamName: manifest.stream_name,
-        action: 'failed',
-        reason: check.reason,
-        error: errorMessage,
-      })
-
-      console.error(
-        `[scheduler/functions] Failed to compact ${manifest.stream_name}:`,
-        errorMessage
-      )
-    }
-  }
-
-  report.totalDurationMs = Date.now() - startTime
-
-  console.log('[scheduler/functions] compactStreamsFunction completed:', {
-    streamsChecked: report.streamsChecked,
-    streamsCompacted: report.streamsCompacted,
-    streamsFailed: report.streamsFailed,
-    totalEventsRemoved: report.totalEventsRemoved,
-    totalDurationMs: report.totalDurationMs,
-  })
-
-  return report
 }
