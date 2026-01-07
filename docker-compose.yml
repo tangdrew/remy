@@ -26,11 +26,14 @@ services:
     ports:
       - "${ZERO_PORT:-4848}:4848"
     environment:
+      # Connect to Postgres for replication
       ZERO_UPSTREAM_DB: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-remy}
       ZERO_REPLICA_FILE: /data/zero.db
       ZERO_ADMIN_PASSWORD: ${ZERO_ADMIN_PASSWORD:-changeme}
-      ZERO_QUERY_URL: http://hub:3000/api/zero/query
-      ZERO_MUTATE_URL: http://hub:3000/api/zero/mutate
+      # For development, hub runs on host - use host.docker.internal
+      # In production, these would point to the hub container
+      ZERO_QUERY_URL: ${ZERO_QUERY_URL:-http://host.docker.internal:3000/api/zero/query}
+      ZERO_MUTATE_URL: ${ZERO_MUTATE_URL:-http://host.docker.internal:3000/api/zero/mutate}
       ZERO_QUERY_FORWARD_COOKIES: "true"
       ZERO_MUTATE_FORWARD_COOKIES: "true"
     volumes:
@@ -38,8 +41,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      hub:
-        condition: service_started
+    # Add extra_hosts for macOS Docker Desktop to resolve host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   hub:
     build:
