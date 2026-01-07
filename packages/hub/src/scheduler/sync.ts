@@ -112,7 +112,11 @@ export async function syncSchedulesToDatabase(
       fileScheduleIds.add(scheduleId)
 
       // Check if schedule exists
-      const existing = db.select().from(schedules).where(eq(schedules.id, scheduleId)).get()
+      const [existing] = await db
+        .select()
+        .from(schedules)
+        .where(eq(schedules.id, scheduleId))
+        .limit(1)
 
       const now = new Date()
       const nowIso = now.toISOString()
@@ -132,13 +136,13 @@ export async function syncSchedulesToDatabase(
         type: file.type,
         execution: file.execution,
         function: file.function ?? null,
-        function_config: file.config ? JSON.stringify(file.config) : null,
+        function_config: file.config ?? null,
         cron: file.cron || '',
         run_at: file.runAt?.toISOString() ?? null,
         enabled: file.enabled,
         prompt: file.prompt,
         thread_title_template: file.threadTitleTemplate ?? null,
-        allowed_tools: JSON.stringify(file.allowedTools),
+        allowed_tools: file.allowedTools,
         timezone: file.timezone,
         next_run_at: nextRunAt,
         retry_enabled: file.retry.enabled,
@@ -148,19 +152,24 @@ export async function syncSchedulesToDatabase(
       }
 
       if (existing) {
-        // Check if anything changed
+        // Check if anything changed (comparing jsonb fields as serialized)
+        const existingAllowedTools = JSON.stringify(existing.allowed_tools)
+        const newAllowedTools = JSON.stringify(scheduleData.allowed_tools)
+        const existingFunctionConfig = JSON.stringify(existing.function_config)
+        const newFunctionConfig = JSON.stringify(scheduleData.function_config)
+
         const hasChanges =
           existing.name !== scheduleData.name ||
           existing.type !== scheduleData.type ||
           existing.execution !== scheduleData.execution ||
           existing.function !== scheduleData.function ||
-          existing.function_config !== scheduleData.function_config ||
+          existingFunctionConfig !== newFunctionConfig ||
           existing.cron !== scheduleData.cron ||
           existing.run_at !== scheduleData.run_at ||
           existing.enabled !== scheduleData.enabled ||
           existing.prompt !== scheduleData.prompt ||
           existing.thread_title_template !== scheduleData.thread_title_template ||
-          existing.allowed_tools !== scheduleData.allowed_tools ||
+          existingAllowedTools !== newAllowedTools ||
           existing.timezone !== scheduleData.timezone ||
           existing.retry_enabled !== scheduleData.retry_enabled ||
           existing.max_retries !== scheduleData.max_retries ||
@@ -169,14 +178,14 @@ export async function syncSchedulesToDatabase(
 
         if (hasChanges) {
           // Update existing schedule
-          db.update(schedules)
+          await db
+            .update(schedules)
             .set({
               ...scheduleData,
               // Preserve last_run_at from existing schedule
               last_run_at: existing.last_run_at,
             })
             .where(eq(schedules.id, scheduleId))
-            .run()
 
           log(`Updated schedule: ${file.name} (${file.key})`)
           result.updated++
@@ -186,12 +195,10 @@ export async function syncSchedulesToDatabase(
         }
       } else {
         // Create new schedule
-        db.insert(schedules)
-          .values({
-            ...scheduleData,
-            created_at: nowIso,
-          })
-          .run()
+        await db.insert(schedules).values({
+          ...scheduleData,
+          created_at: nowIso,
+        })
 
         log(`Created schedule: ${file.name} (${file.key})`)
         result.created++
@@ -206,12 +213,12 @@ export async function syncSchedulesToDatabase(
   // Handle orphans (schedules in DB but not in files)
   if (disableOrphans) {
     // Find file-sourced schedules that are no longer in files
-    const allFileSchedules = db.select().from(schedules).where(like(schedules.id, 'file:%')).all()
+    const allFileSchedules = await db.select().from(schedules).where(like(schedules.id, 'file:%'))
 
     for (const schedule of allFileSchedules) {
       if (!fileScheduleIds.has(schedule.id) && schedule.enabled) {
         // Disable orphaned schedule
-        db.update(schedules).set({ enabled: false }).where(eq(schedules.id, schedule.id)).run()
+        await db.update(schedules).set({ enabled: false }).where(eq(schedules.id, schedule.id))
 
         log(`Disabled orphan schedule: ${schedule.name} (${schedule.id})`)
         result.disabled++

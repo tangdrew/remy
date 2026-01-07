@@ -1,12 +1,26 @@
 /**
  * Retention policies and compaction decision logic
  *
- * This module defines retention policies for stream compaction and implements
- * the shouldCompact function that evaluates whether a stream should be compacted
- * based on policy thresholds.
+ * DEPRECATED: This module is disabled after Zero Sync migration.
+ * Stream retention is now handled by Postgres and zero-cache.
+ *
+ * This file provides stub implementations for backward compatibility.
  */
 
-import type { StreamManifest } from '../db/drizzle-schema'
+/**
+ * Stream manifest type (for backward compatibility)
+ */
+export interface StreamManifest {
+  stream_name: string
+  current_epoch: number
+  earliest_offset: string
+  latest_offset: string
+  total_events_published: number
+  total_events_compacted: number
+  created_at?: string
+  last_compacted_at?: string
+  retention_policy?: string
+}
 
 /**
  * Retention policy configuration
@@ -85,61 +99,18 @@ export interface ShouldCompactResult {
 /**
  * Check if a stream should be compacted based on policy
  *
- * Evaluates retention policy constraints in order:
- * 1. minEpochs - Don't compact if minimum epoch not reached
- * 2. minCompactionIntervalMs - Don't compact if we just compacted recently
- * 3. maxEvents - Compact if event count exceeds threshold
- * 4. maxAgeMs - Compact if stream age exceeds threshold
+ * DEPRECATED: Always returns { should: false } as compaction is handled by Postgres/zero-cache.
  *
- * Returns early with should=false if constraints not met.
- *
- * @param manifest - Stream manifest with current state
- * @param policy - Retention policy to evaluate (defaults to DEFAULT_RETENTION_POLICY)
- * @returns Object with should boolean and optional reason string
+ * @param _manifest - Stream manifest with current state (unused)
+ * @param _policy - Retention policy to evaluate (unused)
+ * @returns Object with should: false
  */
 export function shouldCompact(
-  manifest: StreamManifest,
-  policy: RetentionPolicy = DEFAULT_RETENTION_POLICY
+  _manifest: StreamManifest,
+  _policy: RetentionPolicy = DEFAULT_RETENTION_POLICY
 ): ShouldCompactResult {
-  // Don't compact if minimum epoch not reached
-  if (policy.minEpochs && manifest.current_epoch < policy.minEpochs) {
-    return { should: false, reason: 'Minimum epochs not reached' }
+  return {
+    should: false,
+    reason: 'Stream compaction is deprecated - handled by Postgres/zero-cache',
   }
-
-  // Don't compact if we just compacted recently
-  if (policy.minCompactionIntervalMs && manifest.last_compacted_at) {
-    const timeSinceCompaction = Date.now() - new Date(manifest.last_compacted_at).getTime()
-
-    if (timeSinceCompaction < policy.minCompactionIntervalMs) {
-      return {
-        should: false,
-        reason: `Compacted ${Math.round(timeSinceCompaction / 1000 / 60)}m ago`,
-      }
-    }
-  }
-
-  // Check event count threshold
-  if (policy.maxEvents) {
-    const currentEventCount = manifest.total_events_published - manifest.total_events_compacted
-
-    if (currentEventCount >= policy.maxEvents) {
-      return {
-        should: true,
-        reason: `Event count ${currentEventCount} >= ${policy.maxEvents}`,
-      }
-    }
-  }
-
-  // Check age threshold
-  if (policy.maxAgeMs && manifest.created_at) {
-    const age = Date.now() - new Date(manifest.created_at).getTime()
-    if (age >= policy.maxAgeMs) {
-      return {
-        should: true,
-        reason: `Age ${Math.round(age / 1000 / 60 / 60)}h >= ${Math.round(policy.maxAgeMs / 1000 / 60 / 60)}h`,
-      }
-    }
-  }
-
-  return { should: false, reason: 'No policy threshold exceeded' }
 }

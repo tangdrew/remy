@@ -37,7 +37,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     console.log('[migrate] Creating tables...')
   }
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE TABLE IF NOT EXISTS threads (
       id TEXT PRIMARY KEY,
       title TEXT,
@@ -56,26 +56,28 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     console.log('[migrate] Adding new threads columns if missing...')
   }
 
-  const threadsInfo = db.all(sql.raw(`PRAGMA table_info(threads)`)) as Array<{ name: string }>
+  const threadsInfo = (await db.execute(
+    sql.raw(`PRAGMA table_info(threads)`)
+  )) as unknown as Array<{ name: string }>
   const threadsColumns = new Set(threadsInfo.map((col) => col.name))
 
-  const addThreadsColumn = (column: string, definition: string) => {
+  const addThreadsColumn = async (column: string, definition: string) => {
     if (threadsColumns.has(column)) {
       if (verbose) {
         console.log(`[migrate] Column threads.${column} already exists`)
       }
       return
     }
-    db.run(sql.raw(`ALTER TABLE threads ADD COLUMN ${column} ${definition}`))
+    await db.execute(sql.raw(`ALTER TABLE threads ADD COLUMN ${column} ${definition}`))
     if (verbose) {
       console.log(`[migrate] Added column threads.${column}`)
     }
   }
 
-  addThreadsColumn('is_title_generated', 'INTEGER DEFAULT 0 NOT NULL')
-  addThreadsColumn('tool_config', 'TEXT')
+  await addThreadsColumn('is_title_generated', 'INTEGER DEFAULT 0 NOT NULL')
+  await addThreadsColumn('tool_config', 'TEXT')
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE TABLE IF NOT EXISTS messages (
       id TEXT PRIMARY KEY,
       thread_id TEXT NOT NULL,
@@ -85,7 +87,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     )
   `)
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE TABLE IF NOT EXISTS tool_calls (
       id TEXT PRIMARY KEY,
       thread_id TEXT NOT NULL,
@@ -101,7 +103,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     )
   `)
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE TABLE IF NOT EXISTS approvals (
       id TEXT PRIMARY KEY,
       thread_id TEXT NOT NULL,
@@ -117,7 +119,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     )
   `)
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE TABLE IF NOT EXISTS workers (
       id TEXT PRIMARY KEY,
       name TEXT,
@@ -131,7 +133,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     )
   `)
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE TABLE IF NOT EXISTS schedules (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -158,7 +160,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     )
   `)
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE TABLE IF NOT EXISTS schedule_runs (
       id TEXT PRIMARY KEY,
       schedule_id TEXT NOT NULL,
@@ -179,12 +181,12 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     )
   `)
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE INDEX IF NOT EXISTS idx_schedule_runs_schedule_id
     ON schedule_runs(schedule_id, started_at)
   `)
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE INDEX IF NOT EXISTS idx_schedule_runs_status
     ON schedule_runs(status, started_at)
   `)
@@ -196,68 +198,72 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
   }
 
   // Get existing columns for schedules table
-  const tableInfo = db.all(sql.raw(`PRAGMA table_info(schedules)`)) as Array<{ name: string }>
+  const tableInfo = (await db.execute(
+    sql.raw(`PRAGMA table_info(schedules)`)
+  )) as unknown as Array<{ name: string }>
   const existingColumns = new Set(tableInfo.map((col) => col.name))
 
-  const addColumnIfNotExists = (table: string, column: string, definition: string) => {
+  const addColumnIfNotExists = async (table: string, column: string, definition: string) => {
     if (existingColumns.has(column)) {
       if (verbose) {
         console.log(`[migrate] Column ${table}.${column} already exists`)
       }
       return
     }
-    db.run(sql.raw(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`))
+    await db.execute(sql.raw(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`))
     if (verbose) {
       console.log(`[migrate] Added column ${table}.${column}`)
     }
   }
 
-  addColumnIfNotExists('schedules', 'type', "TEXT DEFAULT 'recurring' NOT NULL")
-  addColumnIfNotExists('schedules', 'run_at', 'TEXT')
-  addColumnIfNotExists('schedules', 'timezone', "TEXT DEFAULT 'America/New_York' NOT NULL")
-  addColumnIfNotExists('schedules', 'execution', "TEXT DEFAULT 'agent' NOT NULL")
-  addColumnIfNotExists('schedules', 'function', 'TEXT')
-  addColumnIfNotExists('schedules', 'function_config', 'TEXT')
-  addColumnIfNotExists('schedules', 'retry_enabled', 'INTEGER DEFAULT 0 NOT NULL')
-  addColumnIfNotExists('schedules', 'max_retries', 'INTEGER DEFAULT 3 NOT NULL')
-  addColumnIfNotExists('schedules', 'retry_delay_ms', 'INTEGER DEFAULT 60000 NOT NULL')
-  addColumnIfNotExists('schedules', 'retry_backoff_multiplier', 'REAL DEFAULT 2.0 NOT NULL')
-  addColumnIfNotExists('schedules', 'locked_by', 'TEXT')
-  addColumnIfNotExists('schedules', 'locked_at', 'TEXT')
+  await addColumnIfNotExists('schedules', 'type', "TEXT DEFAULT 'recurring' NOT NULL")
+  await addColumnIfNotExists('schedules', 'run_at', 'TEXT')
+  await addColumnIfNotExists('schedules', 'timezone', "TEXT DEFAULT 'America/New_York' NOT NULL")
+  await addColumnIfNotExists('schedules', 'execution', "TEXT DEFAULT 'agent' NOT NULL")
+  await addColumnIfNotExists('schedules', 'function', 'TEXT')
+  await addColumnIfNotExists('schedules', 'function_config', 'TEXT')
+  await addColumnIfNotExists('schedules', 'retry_enabled', 'INTEGER DEFAULT 0 NOT NULL')
+  await addColumnIfNotExists('schedules', 'max_retries', 'INTEGER DEFAULT 3 NOT NULL')
+  await addColumnIfNotExists('schedules', 'retry_delay_ms', 'INTEGER DEFAULT 60000 NOT NULL')
+  await addColumnIfNotExists('schedules', 'retry_backoff_multiplier', 'REAL DEFAULT 2.0 NOT NULL')
+  await addColumnIfNotExists('schedules', 'locked_by', 'TEXT')
+  await addColumnIfNotExists('schedules', 'locked_at', 'TEXT')
 
   // Add new columns to existing schedule_runs table (for existing databases)
   if (verbose) {
     console.log('[migrate] Adding new schedule_runs columns if missing...')
   }
 
-  const scheduleRunsInfo = db.all(sql.raw(`PRAGMA table_info(schedule_runs)`)) as Array<{
+  const scheduleRunsInfo = (await db.execute(
+    sql.raw(`PRAGMA table_info(schedule_runs)`)
+  )) as unknown as Array<{
     name: string
   }>
   const scheduleRunsColumns = new Set(scheduleRunsInfo.map((col) => col.name))
 
-  const addScheduleRunsColumn = (column: string, definition: string) => {
+  const addScheduleRunsColumn = async (column: string, definition: string) => {
     if (scheduleRunsColumns.has(column)) {
       if (verbose) {
         console.log(`[migrate] Column schedule_runs.${column} already exists`)
       }
       return
     }
-    db.run(sql.raw(`ALTER TABLE schedule_runs ADD COLUMN ${column} ${definition}`))
+    await db.execute(sql.raw(`ALTER TABLE schedule_runs ADD COLUMN ${column} ${definition}`))
     if (verbose) {
       console.log(`[migrate] Added column schedule_runs.${column}`)
     }
   }
 
-  addScheduleRunsColumn('execution', "TEXT DEFAULT 'agent' NOT NULL")
-  addScheduleRunsColumn('result', 'TEXT')
+  await addScheduleRunsColumn('execution', "TEXT DEFAULT 'agent' NOT NULL")
+  await addScheduleRunsColumn('result', 'TEXT')
 
   // Create index for efficient lock queries
-  db.run(sql`
+  await db.execute(sql`
     CREATE INDEX IF NOT EXISTS idx_schedules_lock
     ON schedules(enabled, next_run_at, locked_by)
   `)
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE TABLE IF NOT EXISTS clients (
       id TEXT PRIMARY KEY,
       name TEXT,
@@ -266,7 +272,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     )
   `)
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE TABLE IF NOT EXISTS client_subscriptions (
       client_id TEXT PRIMARY KEY,
       thread_id TEXT NOT NULL,
@@ -274,7 +280,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     )
   `)
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE TABLE IF NOT EXISTS session_mappings (
       id TEXT PRIMARY KEY,
       thread_id TEXT NOT NULL,
@@ -289,7 +295,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     console.log('[migrate] Creating tasks table...')
   }
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE TABLE IF NOT EXISTS tasks (
       id TEXT PRIMARY KEY,
       source TEXT NOT NULL,
@@ -315,17 +321,17 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     )
   `)
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE INDEX IF NOT EXISTS idx_tasks_status
     ON tasks(status)
   `)
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE INDEX IF NOT EXISTS idx_tasks_due
     ON tasks(due_at)
   `)
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE INDEX IF NOT EXISTS idx_tasks_source
     ON tasks(source, source_id)
   `)
@@ -335,11 +341,13 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     console.log('[migrate] Adding sort_order column to tasks if missing...')
   }
 
-  const tasksInfo = db.all(sql.raw(`PRAGMA table_info(tasks)`)) as Array<{ name: string }>
+  const tasksInfo = (await db.execute(sql.raw(`PRAGMA table_info(tasks)`))) as unknown as Array<{
+    name: string
+  }>
   const tasksColumns = new Set(tasksInfo.map((col) => col.name))
 
   if (!tasksColumns.has('sort_order')) {
-    db.run(sql.raw(`ALTER TABLE tasks ADD COLUMN sort_order TEXT`))
+    await db.execute(sql.raw(`ALTER TABLE tasks ADD COLUMN sort_order TEXT`))
     if (verbose) {
       console.log('[migrate] Added column tasks.sort_order')
     }
@@ -347,16 +355,16 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     console.log('[migrate] Column tasks.sort_order already exists')
   }
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE INDEX IF NOT EXISTS idx_tasks_sort_order
     ON tasks(sort_order)
   `)
 
   // Backfill sort_order for existing tasks that don't have one
   // This uses a simple incrementing pattern based on created_at order
-  const tasksWithoutSortOrder = db.all(
+  const tasksWithoutSortOrder = (await db.execute(
     sql.raw(`SELECT id FROM tasks WHERE sort_order IS NULL ORDER BY created_at ASC`)
-  ) as Array<{ id: string }>
+  )) as unknown as Array<{ id: string }>
 
   if (tasksWithoutSortOrder.length > 0) {
     if (verbose) {
@@ -372,7 +380,10 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     // Update each task with its sort order
     for (let i = 0; i < tasksWithoutSortOrder.length; i++) {
       const task = tasksWithoutSortOrder[i]
-      db.run(sql.raw(`UPDATE tasks SET sort_order = '${sortKeys[i]}' WHERE id = '${task.id}'`))
+      if (!task) continue
+      await db.execute(
+        sql.raw(`UPDATE tasks SET sort_order = '${sortKeys[i]}' WHERE id = '${task.id}'`)
+      )
     }
 
     if (verbose) {
@@ -385,7 +396,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     console.log('[migrate] Creating outbox table...')
   }
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE TABLE IF NOT EXISTS outbox (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       stream_name TEXT NOT NULL,
@@ -397,7 +408,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
   `)
 
   // Create index for efficient unpublished event queries
-  db.run(sql`
+  await db.execute(sql`
     CREATE INDEX IF NOT EXISTS idx_outbox_unpublished 
     ON outbox(stream_name, id) 
     WHERE published_at IS NULL
@@ -408,28 +419,30 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     console.log('[migrate] Adding epoch tracking columns to outbox if missing...')
   }
 
-  const outboxInfo = db.all(sql.raw(`PRAGMA table_info(outbox)`)) as Array<{ name: string }>
+  const outboxInfo = (await db.execute(sql.raw(`PRAGMA table_info(outbox)`))) as unknown as Array<{
+    name: string
+  }>
   const outboxColumns = new Set(outboxInfo.map((col) => col.name))
 
-  const addOutboxColumn = (column: string, definition: string) => {
+  const addOutboxColumn = async (column: string, definition: string) => {
     if (outboxColumns.has(column)) {
       if (verbose) {
         console.log(`[migrate] Column outbox.${column} already exists`)
       }
       return
     }
-    db.run(sql.raw(`ALTER TABLE outbox ADD COLUMN ${column} ${definition}`))
+    await db.execute(sql.raw(`ALTER TABLE outbox ADD COLUMN ${column} ${definition}`))
     if (verbose) {
       console.log(`[migrate] Added column outbox.${column}`)
     }
   }
 
-  addOutboxColumn('epoch', 'INTEGER NOT NULL DEFAULT 1')
-  addOutboxColumn('schema_version', 'INTEGER NOT NULL DEFAULT 1')
-  addOutboxColumn('compacted_at', 'TEXT')
+  await addOutboxColumn('epoch', 'INTEGER NOT NULL DEFAULT 1')
+  await addOutboxColumn('schema_version', 'INTEGER NOT NULL DEFAULT 1')
+  await addOutboxColumn('compacted_at', 'TEXT')
 
   // Create index for epoch-based queries
-  db.run(sql`
+  await db.execute(sql`
     CREATE INDEX IF NOT EXISTS idx_outbox_epoch
     ON outbox(stream_name, epoch, id)
   `)
@@ -439,7 +452,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     console.log('[migrate] Creating stream_manifest table...')
   }
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE TABLE IF NOT EXISTS stream_manifest (
       stream_name TEXT PRIMARY KEY,
       current_epoch INTEGER NOT NULL DEFAULT 1,
@@ -458,7 +471,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     )
   `)
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE INDEX IF NOT EXISTS idx_manifest_compaction
     ON stream_manifest(last_compacted_at, current_epoch)
   `)
@@ -468,7 +481,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     console.log('[migrate] Creating compaction_history table...')
   }
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE TABLE IF NOT EXISTS compaction_history (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       stream_name TEXT NOT NULL,
@@ -488,7 +501,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     )
   `)
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE INDEX IF NOT EXISTS idx_compaction_history_stream
     ON compaction_history(stream_name, started_at)
   `)
@@ -498,7 +511,7 @@ export async function runMigrations(options: MigrateOptions = {}): Promise<void>
     console.log('[migrate] Creating settings table...')
   }
 
-  db.run(sql`
+  await db.execute(sql`
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL,

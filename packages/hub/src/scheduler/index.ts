@@ -1,20 +1,15 @@
 /**
  * Scheduler - manages cron-based scheduled tasks
  *
- * Uses Drizzle ORM with outbox pattern for reliable event publication.
- * Events are published using State Protocol format via stateSchema helpers.
+ * Uses Drizzle ORM with Postgres.
  */
 
-import { stateSchema, type ScheduleState } from '@remy/core/state/schema'
 import type { Schedule } from '@remy/core/types'
 import { and, eq, isNotNull, isNull, lt, lte } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import type { HubDatabase } from '../db/drizzle-client.js'
-import { outbox, schedules } from '../db/drizzle-schema.js'
+import { schedules } from '../db/drizzle-schema.js'
 import { expandTemplate, getNextRunTime } from './cron.js'
-
-/** Stream name for state events */
-const STATE_STREAM = 'state:default'
 
 export interface SchedulerOptions {
   /**
@@ -46,9 +41,9 @@ function mapScheduleRow(row: {
   readonly execution: string | null
   readonly prompt: string
   readonly thread_title_template: string | null
-  readonly allowed_tools: string | null
+  readonly allowed_tools: unknown
   readonly function: string | null
-  readonly function_config: string | null
+  readonly function_config: unknown
   readonly timezone: string
   readonly next_run_at: string | null
   readonly last_run_at: string | null
@@ -81,13 +76,13 @@ function mapScheduleRow(row: {
       ? {
           execution: 'function' as const,
           function: row.function!,
-          config: row.function_config ? JSON.parse(row.function_config) : undefined,
+          config: row.function_config as Record<string, unknown> | undefined,
         }
       : {
           execution: 'agent' as const,
           prompt: row.prompt,
           threadTitleTemplate: row.thread_title_template,
-          allowedTools: row.allowed_tools ? JSON.parse(row.allowed_tools) : [],
+          allowedTools: Array.isArray(row.allowed_tools) ? row.allowed_tools : [],
         }
 
   // Type-specific fields (timing)
@@ -179,7 +174,9 @@ export class Scheduler {
     }
 
     // Release any locks held by this instance
-    this.releaseAllLocks()
+    this.releaseAllLocks().catch((error) => {
+      console.error('[scheduler] Failed to release locks on shutdown:', error)
+    })
     console.log(`[scheduler] Stopped`)
   }
 
@@ -217,9 +214,9 @@ export class Scheduler {
     const now = new Date()
     const nowIso = now.toISOString()
 
-    return this.db.transaction((tx) => {
+    return await this.db.transaction(async (tx) => {
       // Find a due, unlocked schedule
-      const due = tx
+      const [due] = await tx
         .select()
         .from(schedules)
         .where(
@@ -231,7 +228,6 @@ export class Scheduler {
         )
         .orderBy(schedules.next_run_at) // Oldest first
         .limit(1)
-        .get()
 
       if (!due) return null
 
@@ -240,32 +236,9 @@ export class Scheduler {
       const nextRunAt =
         schedule.type === 'recurring' ? getNextRunTime(schedule.cron, now, schedule.timezone) : null
 
-      // Build old state for update event
-      const oldScheduleState: ScheduleState = {
-        id: due.id,
-        name: due.name,
-        type: due.type as 'recurring' | 'once',
-        cron: due.cron || null,
-        run_at: due.run_at,
-        enabled: due.enabled,
-        execution: (due.execution as 'agent' | 'function') || 'agent',
-        prompt: due.prompt,
-        thread_title_template: due.thread_title_template,
-        allowed_tools: due.allowed_tools,
-        function: due.function,
-        function_config: due.function_config,
-        timezone: due.timezone,
-        next_run_at: due.next_run_at,
-        last_run_at: due.last_run_at,
-        retry_enabled: due.retry_enabled,
-        max_retries: due.max_retries,
-        retry_delay_ms: due.retry_delay_ms,
-        retry_backoff_multiplier: due.retry_backoff_multiplier,
-        created_at: due.created_at,
-      }
-
       // Atomically claim it and update next_run_at
-      tx.update(schedules)
+      await tx
+        .update(schedules)
         .set({
           locked_by: this.instanceId,
           locked_at: nowIso,
@@ -275,29 +248,6 @@ export class Scheduler {
           enabled: schedule.type === 'recurring' ? true : false,
         })
         .where(eq(schedules.id, due.id))
-        .run()
-
-      // Create State Protocol update event
-      const newScheduleState: ScheduleState = {
-        ...oldScheduleState,
-        locked_by: this.instanceId,
-        locked_at: nowIso,
-        next_run_at: nextRunAt?.toISOString() ?? null,
-        last_run_at: nowIso,
-        enabled: schedule.type === 'recurring',
-      }
-
-      const stateEvent = stateSchema.schedules.update({
-        value: newScheduleState,
-        oldValue: oldScheduleState,
-      })
-
-      tx.insert(outbox)
-        .values({
-          stream_name: STATE_STREAM,
-          event_json: JSON.stringify(stateEvent),
-        })
-        .run()
 
       return schedule
     })
@@ -309,7 +259,9 @@ export class Scheduler {
    */
   private executeSchedule(schedule: Schedule): void {
     if (!this.onScheduleTrigger) {
-      this.releaseLock(schedule.id)
+      this.releaseLock(schedule.id).catch((error) => {
+        console.error(`[scheduler] Failed to release lock for ${schedule.id}:`, error)
+      })
       return
     }
 
@@ -319,43 +271,35 @@ export class Scheduler {
         console.error(`[scheduler] Execution failed for ${schedule.id}:`, error)
       })
       .finally(() => {
-        this.releaseLock(schedule.id)
+        this.releaseLock(schedule.id).catch((error) => {
+          console.error(`[scheduler] Failed to release lock for ${schedule.id}:`, error)
+        })
       })
   }
 
   /**
    * Release lock on a specific schedule
    */
-  private releaseLock(scheduleId: string): void {
-    try {
-      this.db
-        .update(schedules)
-        .set({ locked_by: null, locked_at: null })
-        .where(
-          and(
-            eq(schedules.id, scheduleId),
-            eq(schedules.locked_by, this.instanceId) // Only release our own lock
-          )
+  private async releaseLock(scheduleId: string): Promise<void> {
+    await this.db
+      .update(schedules)
+      .set({ locked_by: null, locked_at: null })
+      .where(
+        and(
+          eq(schedules.id, scheduleId),
+          eq(schedules.locked_by, this.instanceId) // Only release our own lock
         )
-        .run()
-    } catch (error) {
-      console.error(`[scheduler] Failed to release lock for ${scheduleId}:`, error)
-    }
+      )
   }
 
   /**
    * Release all locks held by this instance (on shutdown)
    */
-  private releaseAllLocks(): void {
-    try {
-      this.db
-        .update(schedules)
-        .set({ locked_by: null, locked_at: null })
-        .where(eq(schedules.locked_by, this.instanceId))
-        .run()
-    } catch (error) {
-      console.error('[scheduler] Failed to release locks on shutdown:', error)
-    }
+  private async releaseAllLocks(): Promise<void> {
+    await this.db
+      .update(schedules)
+      .set({ locked_by: null, locked_at: null })
+      .where(eq(schedules.locked_by, this.instanceId))
   }
 
   /**
@@ -365,14 +309,14 @@ export class Scheduler {
   private async cleanupStaleLocks(): Promise<void> {
     const staleThreshold = new Date(Date.now() - this.lockTimeout).toISOString()
 
-    const stale = this.db
+    const result = await this.db
       .update(schedules)
       .set({ locked_by: null, locked_at: null })
       .where(and(isNotNull(schedules.locked_by), lt(schedules.locked_at, staleThreshold)))
-      .run()
+      .returning({ id: schedules.id })
 
-    if (stale.changes > 0) {
-      console.log(`[scheduler] Cleaned up ${stale.changes} stale lock(s)`)
+    if (result.length > 0) {
+      console.log(`[scheduler] Cleaned up ${result.length} stale lock(s)`)
     }
   }
 

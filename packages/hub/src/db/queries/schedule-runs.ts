@@ -1,15 +1,12 @@
 /**
  * Database queries for schedule runs
- *
- * Uses Drizzle ORM with outbox pattern for reliable event publication.
  */
 
 import type { CreateScheduleRunInput, ScheduleRun, UpdateScheduleRunInput } from '@remy/core'
-import { stateSchema, type ScheduleRunState } from '@remy/core/state/schema'
 import { generateId, ID_PREFIXES } from '@remy/core/utils'
 import { and, desc, eq, gte, sql } from 'drizzle-orm'
 import type { HubDatabase } from '../drizzle-client'
-import { outbox, scheduleRuns } from '../drizzle-schema'
+import { scheduleRuns } from '../drizzle-schema'
 
 /**
  * Database row type for schedule runs (snake_case)
@@ -19,7 +16,7 @@ interface ScheduleRunRow {
   schedule_id: string
   execution: string
   thread_id: string | null
-  result: string | null
+  result: unknown // jsonb column returns unknown in Postgres
   started_at: string
   completed_at: string | null
   duration_ms: number | null
@@ -42,7 +39,7 @@ function rowToScheduleRun(row: ScheduleRunRow): ScheduleRun {
     scheduleId: row.schedule_id,
     execution: row.execution as 'agent' | 'function',
     threadId: row.thread_id,
-    result: row.result,
+    result: row.result as string | null, // jsonb is already parsed by Postgres driver
     startedAt: new Date(row.started_at),
     completedAt: row.completed_at ? new Date(row.completed_at) : null,
     durationMs: row.duration_ms,
@@ -85,8 +82,6 @@ function generateScheduleRunId(): string {
 
 /**
  * Create a new schedule run
- *
- * Uses transactional outbox pattern to ensure reliable event publication.
  */
 export async function createScheduleRun(input: CreateScheduleRunInput): Promise<ScheduleRun> {
   const db = getDb()
@@ -112,62 +107,22 @@ export async function createScheduleRun(input: CreateScheduleRunInput): Promise<
     scheduled_time: input.scheduledTime.toISOString(),
   }
 
-  // Transaction: insert run + outbox event
-  const result = db.transaction((tx) => {
-    // Insert schedule run
-    tx.insert(scheduleRuns).values(runData).run()
+  await db.insert(scheduleRuns).values(runData)
 
-    // Create State Protocol event
-    const stateData: ScheduleRunState = {
-      id: runData.id,
-      schedule_id: runData.schedule_id,
-      execution: runData.execution as 'agent' | 'function',
-      thread_id: runData.thread_id,
-      result: runData.result,
-      started_at: runData.started_at,
-      completed_at: runData.completed_at,
-      duration_ms: runData.duration_ms,
-      status: runData.status as ScheduleRunState['status'],
-      error_type: runData.error_type,
-      error_message: runData.error_message,
-      error_stack: runData.error_stack,
-      attempt_number: runData.attempt_number,
-      retry_of_run_id: runData.retry_of_run_id,
-      triggered_by: runData.triggered_by as ScheduleRunState['triggered_by'],
-      scheduled_time: runData.scheduled_time,
-    }
-
-    const event = stateSchema.scheduleRuns.insert({
-      value: stateData,
-    })
-
-    // Insert outbox event
-    tx.insert(outbox)
-      .values({
-        stream_name: 'state:default',
-        event_json: JSON.stringify(event),
-      })
-      .run()
-
-    return runData
-  })
-
-  return rowToScheduleRun(result)
+  return rowToScheduleRun(runData)
 }
 
 /**
  * Get a schedule run by ID
  */
-export function getScheduleRun(id: string): ScheduleRun | null {
+export async function getScheduleRun(id: string): Promise<ScheduleRun | null> {
   const db = getDb()
-  const row = db.select().from(scheduleRuns).where(eq(scheduleRuns.id, id)).get()
+  const [row] = await db.select().from(scheduleRuns).where(eq(scheduleRuns.id, id)).limit(1)
   return row ? rowToScheduleRun(row) : null
 }
 
 /**
  * Update a schedule run
- *
- * Uses transactional outbox pattern to ensure reliable event publication.
  */
 export async function updateScheduleRun(
   id: string,
@@ -177,106 +132,52 @@ export async function updateScheduleRun(
 
   if (Object.keys(input).length === 0) {
     // No updates, just return the existing run
-    return getScheduleRun(id)
+    return await getScheduleRun(id)
   }
 
-  // Transaction: update run + outbox event
-  const result = db.transaction((tx) => {
-    // Get current run
-    const current = tx.select().from(scheduleRuns).where(eq(scheduleRuns.id, id)).get()
-    if (!current) {
-      return null
-    }
+  const [current] = await db.select().from(scheduleRuns).where(eq(scheduleRuns.id, id)).limit(1)
+  if (!current) {
+    return null
+  }
 
-    // Build update object
-    const updates: Partial<ScheduleRunRow> = {}
-    if (input.threadId !== undefined) updates.thread_id = input.threadId
-    if (input.result !== undefined) updates.result = input.result
-    if (input.completedAt !== undefined)
-      updates.completed_at = input.completedAt ? input.completedAt.toISOString() : null
-    if (input.durationMs !== undefined) updates.duration_ms = input.durationMs
-    if (input.status !== undefined) updates.status = input.status
-    if (input.errorType !== undefined) updates.error_type = input.errorType
-    if (input.errorMessage !== undefined) updates.error_message = input.errorMessage
-    if (input.errorStack !== undefined) updates.error_stack = input.errorStack
+  // Build update object
+  const updates: Partial<ScheduleRunRow> = {}
+  if (input.threadId !== undefined) updates.thread_id = input.threadId
+  if (input.result !== undefined) updates.result = input.result
+  if (input.completedAt !== undefined)
+    updates.completed_at = input.completedAt ? input.completedAt.toISOString() : null
+  if (input.durationMs !== undefined) updates.duration_ms = input.durationMs
+  if (input.status !== undefined) updates.status = input.status
+  if (input.errorType !== undefined) updates.error_type = input.errorType
+  if (input.errorMessage !== undefined) updates.error_message = input.errorMessage
+  if (input.errorStack !== undefined) updates.error_stack = input.errorStack
 
-    // Update run
-    tx.update(scheduleRuns).set(updates).where(eq(scheduleRuns.id, id)).run()
+  // Update run
+  await db.update(scheduleRuns).set(updates).where(eq(scheduleRuns.id, id))
 
-    // Get updated run
-    const updated = tx.select().from(scheduleRuns).where(eq(scheduleRuns.id, id)).get()
-    if (!updated) {
-      throw new Error('Failed to retrieve updated schedule run')
-    }
+  // Get updated run
+  const [updated] = await db.select().from(scheduleRuns).where(eq(scheduleRuns.id, id)).limit(1)
+  if (!updated) {
+    throw new Error('Failed to retrieve updated schedule run')
+  }
 
-    // Create State Protocol event
-    const stateValue: ScheduleRunState = {
-      id: updated.id,
-      schedule_id: updated.schedule_id,
-      execution: updated.execution as 'agent' | 'function',
-      thread_id: updated.thread_id,
-      result: updated.result,
-      started_at: updated.started_at,
-      completed_at: updated.completed_at,
-      duration_ms: updated.duration_ms,
-      status: updated.status as ScheduleRunState['status'],
-      error_type: updated.error_type,
-      error_message: updated.error_message,
-      error_stack: updated.error_stack,
-      attempt_number: updated.attempt_number,
-      retry_of_run_id: updated.retry_of_run_id,
-      triggered_by: updated.triggered_by as ScheduleRunState['triggered_by'],
-      scheduled_time: updated.scheduled_time,
-    }
-    const stateOldValue: ScheduleRunState = {
-      id: current.id,
-      schedule_id: current.schedule_id,
-      execution: current.execution as 'agent' | 'function',
-      thread_id: current.thread_id,
-      result: current.result,
-      started_at: current.started_at,
-      completed_at: current.completed_at,
-      duration_ms: current.duration_ms,
-      status: current.status as ScheduleRunState['status'],
-      error_type: current.error_type,
-      error_message: current.error_message,
-      error_stack: current.error_stack,
-      attempt_number: current.attempt_number,
-      retry_of_run_id: current.retry_of_run_id,
-      triggered_by: current.triggered_by as ScheduleRunState['triggered_by'],
-      scheduled_time: current.scheduled_time,
-    }
-    const event = stateSchema.scheduleRuns.update({
-      value: stateValue,
-      oldValue: stateOldValue,
-    })
-
-    // Insert outbox event
-    tx.insert(outbox)
-      .values({
-        stream_name: 'state:default',
-        event_json: JSON.stringify(event),
-      })
-      .run()
-
-    return updated
-  })
-
-  return result ? rowToScheduleRun(result) : null
+  return rowToScheduleRun(updated)
 }
 
 /**
  * List schedule runs for a specific schedule
  */
-export function listScheduleRunsForSchedule(scheduleId: string, limit = 50): ScheduleRun[] {
+export async function listScheduleRunsForSchedule(
+  scheduleId: string,
+  limit = 50
+): Promise<ScheduleRun[]> {
   const db = getDb()
-  const rows = db
+  const rows = await db
     .select()
     .from(scheduleRuns)
     .where(eq(scheduleRuns.schedule_id, scheduleId))
     .orderBy(desc(scheduleRuns.started_at))
     .limit(limit)
-    .all()
 
   return rows.map(rowToScheduleRun)
 }
@@ -284,15 +185,14 @@ export function listScheduleRunsForSchedule(scheduleId: string, limit = 50): Sch
 /**
  * Get the latest run for a schedule
  */
-export function getLatestRunForSchedule(scheduleId: string): ScheduleRun | null {
+export async function getLatestRunForSchedule(scheduleId: string): Promise<ScheduleRun | null> {
   const db = getDb()
-  const row = db
+  const [row] = await db
     .select()
     .from(scheduleRuns)
     .where(eq(scheduleRuns.schedule_id, scheduleId))
     .orderBy(desc(scheduleRuns.started_at))
     .limit(1)
-    .get()
 
   return row ? rowToScheduleRun(row) : null
 }
@@ -302,39 +202,43 @@ export function getLatestRunForSchedule(scheduleId: string): ScheduleRun | null 
  *
  * Returns success rate and average duration for the last N days
  */
-export function getRunStatistics(
+export async function getRunStatistics(
   scheduleId: string,
   lastNDays = 30
-): {
+): Promise<{
   totalRuns: number
   successfulRuns: number
   failedRuns: number
   successRate: number
   avgDurationMs: number | null
-} {
+}> {
   const db = getDb()
   const cutoffDate = new Date()
   cutoffDate.setDate(cutoffDate.getDate() - lastNDays)
   const cutoffDateStr = cutoffDate.toISOString()
 
-  const runs = db
+  const runs = await db
     .select()
     .from(scheduleRuns)
     .where(
       and(eq(scheduleRuns.schedule_id, scheduleId), gte(scheduleRuns.started_at, cutoffDateStr))
     )
-    .all()
 
   const totalRuns = runs.length
-  const successfulRuns = runs.filter((r) => r.status === 'completed').length
-  const failedRuns = runs.filter((r) => r.status === 'failed' || r.status === 'timed_out').length
+  const successfulRuns = runs.filter((r: ScheduleRunRow) => r.status === 'completed').length
+  const failedRuns = runs.filter(
+    (r: ScheduleRunRow) => r.status === 'failed' || r.status === 'timed_out'
+  ).length
   const successRate = totalRuns > 0 ? (successfulRuns / totalRuns) * 100 : 0
 
   // Calculate average duration only for completed runs
-  const completedRuns = runs.filter((r) => r.status === 'completed' && r.duration_ms !== null)
+  const completedRuns = runs.filter(
+    (r: ScheduleRunRow) => r.status === 'completed' && r.duration_ms !== null
+  )
   const avgDurationMs =
     completedRuns.length > 0
-      ? completedRuns.reduce((sum, r) => sum + (r.duration_ms || 0), 0) / completedRuns.length
+      ? completedRuns.reduce((sum: number, r: ScheduleRunRow) => sum + (r.duration_ms || 0), 0) /
+        completedRuns.length
       : null
 
   return {

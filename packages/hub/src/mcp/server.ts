@@ -54,7 +54,7 @@ export async function createRemyMcpServer(config: RemyMcpServerConfig): Promise<
    * Tools are dynamically queried from the worker registry.
    */
   server.setRequestHandler(ListToolsRequestSchema, async (_request) => {
-    const tools = getAvailableTools()
+    const tools = await getAvailableTools()
 
     return {
       tools: tools.map((tool) => ({
@@ -96,7 +96,7 @@ export async function createRemyMcpServer(config: RemyMcpServerConfig): Promise<
     const { workerId, toolName } = parsed
 
     // Get worker to find tool definition
-    const worker = getWorker(workerId)
+    const worker = await getWorker(workerId)
     if (!worker || worker.status !== 'online') {
       return {
         content: [

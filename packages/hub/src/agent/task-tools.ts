@@ -58,7 +58,7 @@ export function createTaskTools(): Record<string, Tool> {
           limit: args.limit ?? 20,
         }
 
-        const tasks = listTasks(filters)
+        const tasks = await listTasks(filters)
 
         return {
           count: tasks.length,
