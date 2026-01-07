@@ -19,7 +19,7 @@ const TASK_MENTION_PATTERN = /@task\[([^\]]+)\](?:\([^)]*\))?/g
 /**
  * Extract task mentions from content and fetch full task data
  */
-export function parseTaskMentions(content: string): ParsedMentions {
+export async function parseTaskMentions(content: string): Promise<ParsedMentions> {
   const taskIds = new Set<string>()
 
   // Extract all task IDs
@@ -36,7 +36,7 @@ export function parseTaskMentions(content: string): ParsedMentions {
   // Fetch full task data
   const tasks: Task[] = []
   for (const id of taskIds) {
-    const task = getTask(id)
+    const task = await getTask(id)
     if (task) tasks.push(task)
   }
 

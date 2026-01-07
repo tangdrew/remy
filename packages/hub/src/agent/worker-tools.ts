@@ -107,7 +107,7 @@ export async function createWorkerTools(
 ): Promise<Record<string, Tool>> {
   const tools: Record<string, Tool> = {}
 
-  const workers = getOnlineWorkers()
+  const workers = await getOnlineWorkers()
 
   // Clear the routing map and rebuild it (preserves hub-native tools)
   toolToWorkerMap.clear()

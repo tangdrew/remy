@@ -29,19 +29,19 @@ export interface DigestTaskContext {
  * - Recently completed tasks (completed since yesterday)
  * - Inbox count (status = 'inbox')
  */
-export function getDigestTaskContext(): DigestTaskContext {
+export async function getDigestTaskContext(): Promise<DigestTaskContext> {
   // Get today's view (overdue, today, high priority no date)
-  const { overdue, today, highPriorityNoDate } = getTodayView()
+  const { overdue, today, highPriorityNoDate } = await getTodayView()
 
   // Get inbox tasks
-  const inboxTasks = listTasks({ status: 'inbox', limit: 1000 })
+  const inboxTasks = await listTasks({ status: 'inbox', limit: 1000 })
 
   // Get recently completed tasks (completed since yesterday)
   const yesterday = new Date()
   yesterday.setDate(yesterday.getDate() - 1)
   yesterday.setHours(0, 0, 0, 0)
 
-  const allTasks = listTasks({ status: 'done', limit: 1000 })
+  const allTasks = await listTasks({ status: 'done', limit: 1000 })
   const recentlyCompleted = allTasks.filter(
     (task) => task.completedAt && new Date(task.completedAt) >= yesterday
   )

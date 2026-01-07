@@ -13,14 +13,13 @@ import type {
   UpdateThreadInput,
 } from '@remy/core'
 import { generateThreadId } from '@remy/core'
-import { stateSchema } from '@remy/core/state/schema'
 import { and, eq } from 'drizzle-orm'
 import type { HubDatabase } from '../drizzle-client'
-import { outbox, threads } from '../drizzle-schema'
+import { threads } from '../drizzle-schema'
 
 /**
  * Database row type for threads (snake_case)
- * Drizzle stores dates as ISO strings in SQLite text columns
+ * Drizzle stores dates as ISO strings in text/timestamp columns
  */
 interface ThreadRow {
   id: string
@@ -29,7 +28,7 @@ interface ThreadRow {
   source_type: string
   source_id: string | null
   is_title_generated: boolean | null
-  tool_config: string | null // JSON string
+  tool_config: unknown // JSON (jsonb in Postgres, JSON string in SQLite)
   created_at: string
   updated_at: string
 }
@@ -45,7 +44,7 @@ function rowToThread(row: ThreadRow): Thread {
     sourceType: row.source_type as Thread['sourceType'],
     sourceId: row.source_id,
     isTitleGenerated: row.is_title_generated ?? false,
-    toolConfig: row.tool_config ? (JSON.parse(row.tool_config) as ToolConfig) : null,
+    toolConfig: row.tool_config ? (row.tool_config as ToolConfig) : null,
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
   }
@@ -95,22 +94,22 @@ export async function createThread(input: CreateThreadInput): Promise<Thread> {
   }
 
   // Transaction: insert thread + outbox event
-  const result = db.transaction((tx) => {
+  const result = await db.transaction(async (tx) => {
     // Insert thread
-    tx.insert(threads).values(threadData).run()
+    await tx.insert(threads).values(threadData)
 
+    // TODO: Restore outbox pattern after migrating to Postgres
     // Create State Protocol event using the schema helpers
-    const event = stateSchema.threads.insert({
-      value: threadData,
-    })
+    // const event = stateSchema.threads.insert({
+    //   value: threadData,
+    // })
 
     // Insert outbox event
-    tx.insert(outbox)
-      .values({
-        stream_name: 'state:default',
-        event_json: JSON.stringify(event),
-      })
-      .run()
+    // await tx.insert(outbox)
+    //   .values({
+    //     stream_name: 'state:default',
+    //     event_json: JSON.stringify(event),
+    //   })
 
     return threadData
   })
@@ -121,21 +120,21 @@ export async function createThread(input: CreateThreadInput): Promise<Thread> {
 /**
  * Get a thread by ID
  */
-export function getThread(id: string): Thread | null {
+export async function getThread(id: string): Promise<Thread | null> {
   const db = getDb()
-  const row = db.select().from(threads).where(eq(threads.id, id)).get()
+  const [row] = await db.select().from(threads).where(eq(threads.id, id)).limit(1)
   return row ? rowToThread(row) : null
 }
 
 /**
  * List all threads with optional status filter
  */
-export function listThreads(status?: ThreadStatus): Thread[] {
+export async function listThreads(status?: ThreadStatus): Promise<Thread[]> {
   const db = getDb()
 
   const rows = status
-    ? db.select().from(threads).where(eq(threads.status, status)).all()
-    : db.select().from(threads).all()
+    ? await db.select().from(threads).where(eq(threads.status, status))
+    : await db.select().from(threads)
 
   return rows.map(rowToThread)
 }
@@ -150,15 +149,15 @@ export async function updateThread(id: string, input: UpdateThreadInput): Promis
 
   if (Object.keys(input).length === 0) {
     // No updates, just return the existing thread
-    return getThread(id)
+    return await getThread(id)
   }
 
   const now = new Date().toISOString()
 
   // Transaction: update thread + outbox event
-  const result = db.transaction((tx) => {
+  const result = await db.transaction(async (tx) => {
     // Get current thread
-    const current = tx.select().from(threads).where(eq(threads.id, id)).get()
+    const [current] = await tx.select().from(threads).where(eq(threads.id, id)).limit(1)
     if (!current) {
       return null
     }
@@ -171,31 +170,31 @@ export async function updateThread(id: string, input: UpdateThreadInput): Promis
     if (input.status !== undefined) updates.status = input.status
     if (input.isTitleGenerated !== undefined) updates.is_title_generated = input.isTitleGenerated
     if (input.toolConfig !== undefined) {
-      updates.tool_config = input.toolConfig ? JSON.stringify(input.toolConfig) : null
+      updates.tool_config = input.toolConfig || null
     }
 
     // Update thread
-    tx.update(threads).set(updates).where(eq(threads.id, id)).run()
+    await tx.update(threads).set(updates).where(eq(threads.id, id))
 
     // Get updated thread
-    const updated = tx.select().from(threads).where(eq(threads.id, id)).get()
+    const [updated] = await tx.select().from(threads).where(eq(threads.id, id)).limit(1)
     if (!updated) {
       throw new Error('Failed to retrieve updated thread')
     }
 
+    // TODO: Restore outbox pattern after migrating to Postgres
     // Create State Protocol event
-    const event = stateSchema.threads.update({
-      value: updated,
-      oldValue: current,
-    })
+    // const event = stateSchema.threads.update({
+    //   value: updated,
+    //   oldValue: current,
+    // })
 
     // Insert outbox event
-    tx.insert(outbox)
-      .values({
-        stream_name: 'state:default',
-        event_json: JSON.stringify(event),
-      })
-      .run()
+    // await tx.insert(outbox)
+    //   .values({
+    //     stream_name: 'state:default',
+    //     event_json: JSON.stringify(event),
+    //   })
 
     return updated
   })
@@ -212,28 +211,28 @@ export async function deleteThread(id: string): Promise<boolean> {
   const db = getDb()
 
   // Transaction: delete thread + outbox event
-  const result = db.transaction((tx) => {
+  const result = await db.transaction(async (tx) => {
     // Get current thread
-    const current = tx.select().from(threads).where(eq(threads.id, id)).get()
+    const [current] = await tx.select().from(threads).where(eq(threads.id, id)).limit(1)
     if (!current) {
       return false
     }
 
     // Delete thread (CASCADE will delete related records)
-    tx.delete(threads).where(eq(threads.id, id)).run()
+    await tx.delete(threads).where(eq(threads.id, id))
 
+    // TODO: Restore outbox pattern after migrating to Postgres
     // Create State Protocol event
-    const event = stateSchema.threads.delete({
-      oldValue: current,
-    })
+    // const event = stateSchema.threads.delete({
+    //   oldValue: current,
+    // })
 
     // Insert outbox event
-    tx.insert(outbox)
-      .values({
-        stream_name: 'state:default',
-        event_json: JSON.stringify(event),
-      })
-      .run()
+    // await tx.insert(outbox)
+    //   .values({
+    //     stream_name: 'state:default',
+    //     event_json: JSON.stringify(event),
+    //   })
 
     return true
   })
@@ -244,14 +243,16 @@ export async function deleteThread(id: string): Promise<boolean> {
 /**
  * Get threads by source
  */
-export function getThreadsBySource(sourceType: Thread['sourceType'], sourceId: string): Thread[] {
+export async function getThreadsBySource(
+  sourceType: Thread['sourceType'],
+  sourceId: string
+): Promise<Thread[]> {
   const db = getDb()
 
-  const rows = db
+  const rows = await db
     .select()
     .from(threads)
     .where(and(eq(threads.source_type, sourceType), eq(threads.source_id, sourceId)))
-    .all()
 
   return rows.map(rowToThread)
 }

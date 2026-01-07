@@ -81,7 +81,7 @@ export async function updateTaskWithWriteBack(
   console.log(`[TaskService] updateTaskWithWriteBack called for ${id}`, { status: input.status })
 
   // Get current task to check for status change
-  const currentTask = getTask(id)
+  const currentTask = await getTask(id)
   if (!currentTask) {
     console.log(`[TaskService] Task ${id} not found`)
     return null
@@ -133,7 +133,7 @@ export async function updateTaskWithWriteBack(
  * @returns Updated task or null if not found
  */
 export async function completeTask(id: string, notes?: string): Promise<Task | null> {
-  const currentTask = getTask(id)
+  const currentTask = await getTask(id)
   if (!currentTask) {
     return null
   }
@@ -163,7 +163,7 @@ export async function completeTask(id: string, notes?: string): Promise<Task | n
  * @returns Updated task or null if not found
  */
 export async function cancelTask(id: string, reason?: string): Promise<Task | null> {
-  const currentTask = getTask(id)
+  const currentTask = await getTask(id)
   if (!currentTask) {
     return null
   }
