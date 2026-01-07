@@ -8,6 +8,7 @@ import {
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import { Toaster } from "sonner";
 import { AppLayout } from "@/components/AppLayout";
+import { ZeroProvider } from "@/store/zero";
 
 // Import CSS with ?url for proper handling in head()
 import appCss from "../styles.css?url";
@@ -48,22 +49,24 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 
 function RootComponent() {
 	return (
-		<div className="h-screen w-screen overflow-hidden">
-			<AppLayout>
-				{/* Route content */}
-				<Outlet />
-			</AppLayout>
+		<ZeroProvider>
+			<div className="h-screen w-screen overflow-hidden">
+				<AppLayout>
+					{/* Route content */}
+					<Outlet />
+				</AppLayout>
 
-			{/* Toast notifications */}
-			<Toaster theme="dark" position="bottom-right" richColors />
+				{/* Toast notifications */}
+				<Toaster theme="dark" position="bottom-right" richColors />
 
-			{/* DevTools - only in development mode with VITE_DEVTOOLS not disabled */}
-			{showDevTools && (
-				<>
-					<TanStackRouterDevtools position="bottom-right" />
-					<TanStackDevtools />
-				</>
-			)}
-		</div>
+				{/* DevTools - only in development mode with VITE_DEVTOOLS not disabled */}
+				{showDevTools && (
+					<>
+						<TanStackRouterDevtools position="bottom-right" />
+						<TanStackDevtools />
+					</>
+				)}
+			</div>
+		</ZeroProvider>
 	);
 }
