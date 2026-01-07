@@ -194,7 +194,13 @@ export async function runAgentConversation(
       })
     }
 
-    // Wait for full completion to get final data
+    // Wait for ALL steps to complete (including tool execution)
+    // This is critical - textStream completes when text generation ends,
+    // but tool calls may still be executing. Awaiting `steps` ensures
+    // all tool executions finish before we proceed to cleanup.
+    await result.steps
+
+    // Now get final data - these will resolve immediately since steps are done
     const finalText = await result.text
     const finalResult = {
       text: finalText,
