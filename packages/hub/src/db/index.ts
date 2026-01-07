@@ -8,13 +8,9 @@
  *   bun run packages/hub/src/db/reset.ts
  */
 
-// SQLite client (legacy, for backwards compatibility)
+// Postgres client (main database)
 export type { HubDatabase } from './drizzle-client.ts'
 export { createDrizzleDatabase } from './drizzle-client.ts'
 
-// Postgres client (for Zero Sync)
-export type { Database } from './drizzle-client-pg.ts'
-export { createDb } from './drizzle-client-pg.ts'
-
-// Schema (works with both Postgres and SQLite clients)
+// Schema (Postgres)
 export * from './drizzle-schema.ts'
