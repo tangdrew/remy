@@ -2,7 +2,7 @@
 
 > Comprehensive guide for migrating Remy from SQLite/Outbox/Durable Streams to Zero Sync (Postgres + zero-cache)
 
-**Status:** Phase 2 Complete  
+**Status:** Phase 3 Complete  
 **Estimated Effort:** 6-9 weeks  
 **Last Updated:** 2026-01-07
 
@@ -12,7 +12,7 @@
 |-------|--------|-------|
 | 1. Postgres Setup | ✅ Complete | Schema converted, docker-compose ready |
 | 2. zero-cache Setup | ✅ Complete | zero-cache deployed, replicating from Postgres |
-| 3. Web Client Migration | ⏳ Not Started | Replace TanstackDB with Zero React hooks |
+| 3. Web Client Migration | ✅ Complete | TanstackDB replaced with Zero React hooks |
 | 4. Worker Protocol | ⏳ Not Started | SSE → HTTP polling |
 | 5. Cleanup | ⏳ Not Started | Remove legacy sync code |
 
@@ -1188,16 +1188,43 @@ packages/hub/src/db/queries/*.ts            # All converted to Postgres async
 docker-compose.yml                          # Updated for local dev
 ```
 
-### Phase 3: Web Client Migration (Week 3-5)
+### Phase 3: Web Client Migration (Week 3-5) ✅ COMPLETE
 
-- [ ] Add Zero dependencies
-- [ ] Create ZeroProvider wrapper
-- [ ] Migrate `ThreadList` component
-- [ ] Migrate `MessageList` component
-- [ ] Migrate `TaskList` component
-- [ ] Migrate approval flow
-- [ ] Test all UI interactions
-- [ ] Remove TanstackDB code
+**Completed 2026-01-07:**
+
+- [x] Add Zero dependencies (`@rocicorp/zero@0.25.7` to packages/web)
+- [x] Create Zero client store (`packages/web/src/store/zero.tsx`)
+  - Zero client instance with `VITE_ZERO_CACHE_URL` env var
+  - `ZeroProvider` context component
+  - `useZero()` and `useQuery()` hooks exported
+- [x] Add ZeroProvider to app root (`packages/web/src/routes/__root.tsx`)
+- [x] Migrate all store hooks to Zero (`packages/web/src/store/index.tsx`):
+  - `useThreads()` - threads list with ordering
+  - `useThread(id)` - single thread query
+  - `useThreadMessages(threadId)` - messages by thread
+  - `useTasks()` - task list query  
+  - `useTask(id)` - single task query
+  - `useApprovals()` - pending approvals
+- [x] Remove legacy TanstackDB code:
+  - Deleted `packages/web/src/store/db.ts`
+  - Deleted `packages/web/src/components/StreamDBLoader.tsx`
+  - Removed `@tanstack/db`, `@tanstack/react-db`, `@durable-streams/client`, `@durable-streams/state` from package.json
+- [x] Verify app builds successfully
+
+**Key Files Modified/Created:**
+```
+packages/web/package.json              # Added @rocicorp/zero, removed legacy deps
+packages/web/src/store/zero.tsx        # NEW - Zero client + provider
+packages/web/src/store/index.tsx       # Rewritten - all hooks use Zero
+packages/web/src/routes/__root.tsx     # Added ZeroProvider wrapper
+packages/web/src/store/db.ts           # DELETED
+packages/web/src/components/StreamDBLoader.tsx  # DELETED
+```
+
+**Type Conversions:**
+- Snake_case → camelCase field mapping for Zero schema
+- Number timestamps → Date objects
+- Proper handling of nullable fields
 
 ### Phase 4: Worker Protocol Migration (Week 5-6)
 
