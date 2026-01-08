@@ -24,13 +24,13 @@ interface FocusTaskCardProps {
 }
 
 export function FocusTaskCard({ task, className, onEdit }: FocusTaskCardProps) {
-  const overdue = isOverdue(task.due_at);
-  const dueToday = isDueToday(task.due_at);
-  const dueDateFormatted = task.due_at ? formatDueDate(task.due_at) : null;
+  const overdue = isOverdue(task.dueAt);
+  const dueToday = isDueToday(task.dueAt);
+  const dueDateFormatted = task.dueAt ? formatDueDate(task.dueAt) : null;
   const focusScore = calculateFocusScore(task);
   
-  // Parse tags
-  const tags = task.tags ? JSON.parse(task.tags) : [];
+  // Parse tags - handle both string (JSON) and array formats
+  const tags = Array.isArray(task.tags) ? task.tags : (task.tags ? JSON.parse(task.tags) : []);
   
   // Priority display
   const priorityLabel = task.priority === 3 ? "High" : 

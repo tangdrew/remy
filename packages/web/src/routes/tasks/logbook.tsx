@@ -7,11 +7,13 @@ import type { SortOption } from "@/lib/task-utils";
 
 export const Route = createFileRoute("/tasks/logbook")({
   component: LogbookRoute,
+  // Disable SSR for this route since Zero requires client-side rendering
+  ssr: false,
 });
 
-// Default sort: by completed_at descending (most recently completed first)
+// Default sort: by completedAt descending (most recently completed first)
 const defaultSort: SortOption[] = [
-  { field: "completed_at", direction: "desc" },
+  { field: "completedAt", direction: "desc" },
 ];
 
 function LogbookRoute() {

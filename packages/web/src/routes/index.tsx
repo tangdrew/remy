@@ -248,9 +248,9 @@ function StatusBadge({ icon: Icon, label, count, variant, to }: StatusBadgeProps
  * Compact task item for "Up Next" section
  */
 function UpNextItem({ task, onEdit }: { task: TaskState; onEdit?: (task: TaskState) => void }) {
-	const overdue = isOverdue(task.due_at);
-	const dueToday = isDueToday(task.due_at);
-	const dueDateFormatted = task.due_at ? formatDueDate(task.due_at) : null;
+	const overdue = isOverdue(task.dueAt);
+	const dueToday = isDueToday(task.dueAt);
+	const dueDateFormatted = task.dueAt ? formatDueDate(task.dueAt) : null;
 
 	const handleComplete = async (e: React.MouseEvent) => {
 		e.preventDefault();

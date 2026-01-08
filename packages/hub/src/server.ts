@@ -530,7 +530,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   app.get('/schedules', async (c) => {
     try {
       const { listSchedules } = await import('./db/queries/schedules')
-      const schedules = listSchedules()
+      const schedules = await listSchedules()
       return c.json({ schedules })
     } catch (error) {
       log(`Error fetching schedules: ${error}`)
@@ -711,7 +711,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
 
     try {
       const { getSchedule } = await import('./db/queries/schedules')
-      const schedule = getSchedule(scheduleId)
+      const schedule = await getSchedule(scheduleId)
 
       if (!schedule) {
         return c.json({ error: 'Schedule not found' }, 404)
@@ -736,7 +736,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
 
     try {
       const { listScheduleRunsForSchedule } = await import('./db/queries/schedule-runs')
-      const runs = listScheduleRunsForSchedule(scheduleId)
+      const runs = await listScheduleRunsForSchedule(scheduleId)
 
       return c.json({ runs })
     } catch (error) {
@@ -792,7 +792,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
 
     try {
       const { getRunStatistics } = await import('./db/queries/schedule-runs')
-      const stats = getRunStatistics(scheduleId)
+      const stats = await getRunStatistics(scheduleId)
 
       return c.json({ statistics: stats })
     } catch (error) {
