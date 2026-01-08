@@ -4,6 +4,8 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 
 export const Route = createFileRoute("/tasks/")({
 	component: TasksIndex,
+	// Disable SSR for this route since Zero requires client-side rendering
+	ssr: false,
 });
 
 function TasksIndex() {

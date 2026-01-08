@@ -54,7 +54,7 @@ WORKER_SECRET ?= change-me-in-production
 .PHONY: help dev dev-web dev-all prod prod-web prod-all worker-remote \
         status health logs ps stop clean \
         restart-dev restart-prod restart \
-        ts-up ts-down ts-status ts-info \
+        ts-up ts-up-dev ts-down ts-status ts-info \
         install build typecheck test validate
 
 #==============================================================================
@@ -100,7 +100,8 @@ help:
 	@echo ""
 	@echo "TAILSCALE (remote access via HTTPS)"
 	@echo "------------------------------------"
-	@echo "  make ts-up          Expose services via Tailscale"
+	@echo "  make ts-up          Expose prod ports via Tailscale"
+	@echo "  make ts-up-dev      Expose dev ports via prod Tailscale URLs"
 	@echo "  make ts-down        Stop Tailscale exposure"
 	@echo "  make ts-status      Show Tailscale serve status"
 	@echo "  make ts-info        Show Tailscale URLs and config"
@@ -142,11 +143,11 @@ dev-web:
 	@echo "Starting Web UI in DEVELOPMENT mode..."
 	@echo "  Web:     http://localhost:$(DEV_WEB_PORT)"
 	@echo "  Hub:     http://localhost:$(DEV_HUB_PORT)"
+	@echo "  Zero:    http://localhost:4848"
 	@echo ""
-	cd packages/web && \
-		VITE_HUB_URL=http://localhost:$(DEV_HUB_PORT) \
-		VITE_STREAM_URL=http://localhost:$(DEV_STREAM_PORT)/v1/stream/state:default \
-		bun vite dev --port $(DEV_WEB_PORT)
+	@echo "  (Using .env.development for VITE_* variables)"
+	@echo ""
+	cd packages/web && bun vite dev --mode development --port $(DEV_WEB_PORT)
 
 dev-all:
 	@echo "Starting full DEVELOPMENT stack..."
@@ -181,18 +182,15 @@ prod-web:
 	@echo "  Web: http://0.0.0.0:$(PROD_WEB_PORT)"
 	@if [ -n "$(TS_HOSTNAME)" ]; then \
 		echo "  Tailscale: https://$(TS_HOSTNAME):$(PROD_WEB_PORT)"; \
+		echo ""; \
+		echo "  (Overriding VITE_HUB_URL for Tailscale)"; \
 		cd packages/web && \
 			VITE_HUB_URL=https://$(TS_HOSTNAME):$(PROD_HUB_PORT) \
-			VITE_STREAM_URL=https://$(TS_HOSTNAME):$(PROD_STREAM_PORT)/v1/stream/state:default \
-			VITE_DEVTOOLS=false \
-			bun vite dev --port $(PROD_WEB_PORT) --host 0.0.0.0; \
+			bun vite dev --mode production --port $(PROD_WEB_PORT) --host 0.0.0.0; \
 	else \
-		echo "  (Tailscale not detected, using localhost)"; \
+		echo "  (Tailscale not detected, using .env.production defaults)"; \
 		cd packages/web && \
-			VITE_HUB_URL=http://localhost:$(PROD_HUB_PORT) \
-			VITE_STREAM_URL=http://localhost:$(PROD_STREAM_PORT)/v1/stream/state:default \
-			VITE_DEVTOOLS=false \
-			bun vite dev --port $(PROD_WEB_PORT) --host 0.0.0.0; \
+			bun vite dev --mode production --port $(PROD_WEB_PORT) --host 0.0.0.0; \
 	fi
 
 prod-all:
@@ -372,6 +370,22 @@ ts-up:
 	$(TAILSCALE_CMD) serve --bg --https=$(PROD_HUB_PORT) http://localhost:$(PROD_HUB_PORT)
 	$(TAILSCALE_CMD) serve --bg --https=$(PROD_STREAM_PORT) http://localhost:$(PROD_STREAM_PORT)
 	$(TAILSCALE_CMD) serve --bg --https=$(PROD_WEB_PORT) http://localhost:$(PROD_WEB_PORT)
+	@echo ""
+	@$(MAKE) --no-print-directory ts-info
+
+# Expose dev ports via prod Tailscale ports (for testing dev against Tailscale URLs)
+ts-up-dev:
+	@echo "Starting Tailscale HTTPS serves (mapping to DEV ports)..."
+	@if [ -z "$(TAILSCALE_CMD)" ]; then \
+		echo "Error: Tailscale not found"; \
+		exit 1; \
+	fi
+	@echo "  :$(PROD_HUB_PORT) -> localhost:$(DEV_HUB_PORT)"
+	@echo "  :$(PROD_STREAM_PORT) -> localhost:$(DEV_STREAM_PORT)"
+	@echo "  :$(PROD_WEB_PORT) -> localhost:$(DEV_WEB_PORT)"
+	$(TAILSCALE_CMD) serve --bg --https=$(PROD_HUB_PORT) http://localhost:$(DEV_HUB_PORT)
+	$(TAILSCALE_CMD) serve --bg --https=$(PROD_STREAM_PORT) http://localhost:$(DEV_STREAM_PORT)
+	$(TAILSCALE_CMD) serve --bg --https=$(PROD_WEB_PORT) http://localhost:$(DEV_WEB_PORT)
 	@echo ""
 	@$(MAKE) --no-print-directory ts-info
 

@@ -7,13 +7,15 @@ import type { SortOption } from "@/lib/task-utils";
 
 export const Route = createFileRoute("/tasks/anytime")({
   component: AnytimeRoute,
+  // Disable SSR for this route since Zero requires client-side rendering
+  ssr: false,
 });
 
-// Default sort: by due date (asc), then created_at (desc)
-// For anytime tasks (no due date), this effectively sorts by created_at
+// Default sort: by due date (asc), then createdAt (desc)
+// For anytime tasks (no due date), this effectively sorts by createdAt
 const defaultSort: SortOption[] = [
-  { field: "due_at", direction: "asc" },
-  { field: "created_at", direction: "desc" },
+  { field: "dueAt", direction: "asc" },
+  { field: "createdAt", direction: "desc" },
 ];
 
 function AnytimeRoute() {
@@ -22,7 +24,7 @@ function AnytimeRoute() {
   const anytimeTasks = useMemo(() => {
     return allTasks.filter((t) => {
       // Anytime = Todo status but no specific due date
-      return t.status === "todo" && !t.due_at;
+      return t.status === "todo" && !t.dueAt;
     });
   }, [allTasks]);
 

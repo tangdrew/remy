@@ -119,8 +119,8 @@ export function TaskMentionPopup({
 							<div className="text-xs text-muted-foreground flex gap-2">
 								<span>{task.status}</span>
 								{task.project && <span>#{task.project}</span>}
-								{task.due_at && (
-									<span>Due: {new Date(task.due_at).toLocaleDateString()}</span>
+								{task.dueAt && (
+									<span>Due: {new Date(task.dueAt).toLocaleDateString()}</span>
 								)}
 							</div>
 						</button>

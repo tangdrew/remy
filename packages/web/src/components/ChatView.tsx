@@ -179,14 +179,20 @@ export function ChatView({
 	const isMobile = !useMediaQuery("(min-width: 768px)");
 
 	const loadMessages = useCallback(async () => {
-		if (!threadId) return;
+		console.log("[ChatView] loadMessages called, threadId:", threadId);
+		if (!threadId) {
+			console.log("[ChatView] No threadId, returning early");
+			return;
+		}
 
 		setIsLoading(true);
 		try {
+			console.log("[ChatView] Fetching messages and tool calls...");
 			const [fetchedMessages, fetchedToolCalls] = await Promise.all([
 				fetchMessages(threadId),
 				fetchToolCalls(threadId),
 			]);
+			console.log("[ChatView] Fetched", fetchedMessages.length, "messages,", fetchedToolCalls.length, "tool calls");
 			setMessages(fetchedMessages);
 			setPersistedToolCalls(fetchedToolCalls.map(persistedToToolCall));
 		} catch (error) {

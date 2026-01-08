@@ -1455,6 +1455,62 @@ If migration fails:
 
 ---
 
+## 14. Known Issues & Technical Debt
+
+> **Audit performed:** 2026-01-08 after Phase 3 completion
+
+### CRITICAL (Must Fix Before Production)
+
+| Issue | Location | Description |
+|-------|----------|-------------|
+| Hardcoded User ID | `packages/hub/src/api/zero.ts:32` | `userID: 'web-client'` - all Zero queries use same user context |
+| Hardcoded User ID | `packages/web/src/store/zero.tsx:32` | Same hardcoded ID in client |
+| Placeholder Secret | `packages/hub/src/server.ts:1125` | `secretHash || 'placeholder'` allows insecure worker registration |
+| MCP Placeholder IDs | `packages/hub/src/mcp/server.ts:142-143` | `'mcp_thread'` and `'mcp_client'` placeholder IDs |
+
+**Impact:** No per-user data isolation, security vulnerability  
+**Fix:** Implement proper authentication before production use
+
+### HIGH (Deprecated Stubs Still Exported)
+
+| Issue | Location | Description |
+|-------|----------|-------------|
+| OutboxPublisher stub | `packages/hub/src/streams/publisher.ts:69-107` | No-op class still exported |
+| compactStream stub | `packages/hub/src/streams/compaction.ts:69-79` | Throws CompactionError |
+| generateSnapshot stub | `packages/hub/src/streams/snapshots.ts:51-57` | Returns empty array |
+| shouldCompact stub | `packages/hub/src/streams/retention.ts:108-116` | Always returns false |
+| tasks.cleanup stub | `packages/hub/src/scheduler/functions/index.ts:148-164` | Returns `{ deletedCount: 0 }` |
+
+**Impact:** Code using these functions silently fails  
+**Fix:** Delete in Phase 5 cleanup or throw explicit deprecation errors
+
+### MEDIUM (Misleading TODOs)
+
+The following TODO comments reference "restore outbox pattern" but Zero Sync replaces this:
+
+- `packages/hub/src/db/queries/threads.ts:101, 185, 224`
+- `packages/hub/src/db/queries/tool-calls.ts:93, 208, 240`
+- `packages/hub/src/db/queries/tasks.ts:171, 261, 291`
+- `packages/hub/src/db/queries/schedules.ts:218, 309, 340`
+
+**Fix:** Remove these TODOs in Phase 5 - Zero Sync via Postgres replication replaces the outbox pattern
+
+### LOW (Console Logs & Type Safety)
+
+- Debug `console.log` statements throughout `packages/hub/src/api/zero.ts`, `packages/web/src/store/index.tsx`
+- `any` types in Zero row transformations (`packages/web/src/store/index.tsx:25, 42, 55`)
+- Deprecated store functions still exported (`initializeStore`, `insertThread`, etc.)
+
+**Fix:** Address during tech debt cleanup
+
+### Recommended Fix Order
+
+1. **Before Production:** Implement auth, fix hardcoded user IDs
+2. **Phase 5 Cleanup:** Remove deprecated stream exports, delete misleading TODOs
+3. **Tech Debt Sprint:** Replace console.log with proper logging, fix `any` types
+
+---
+
 ## Summary
 
 This migration replaces Remy's custom sync infrastructure with Zero Sync:

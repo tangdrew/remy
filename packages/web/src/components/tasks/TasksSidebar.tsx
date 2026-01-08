@@ -26,11 +26,11 @@ export function TasksSidebar({
 			inbox: tasks.filter((t) => t.status === "inbox").length,
 			today: tasks.filter(
 				(t) =>
-					t.status === "todo" || (t.due_at && new Date(t.due_at) <= new Date()),
+					t.status === "todo" || (t.dueAt && new Date(t.dueAt) <= new Date()),
 			).length,
-			upcoming: tasks.filter((t) => t.due_at && new Date(t.due_at) > new Date())
+			upcoming: tasks.filter((t) => t.dueAt && new Date(t.dueAt) > new Date())
 				.length,
-			anytime: tasks.filter((t) => t.status === "todo" && !t.due_at).length,
+			anytime: tasks.filter((t) => t.status === "todo" && !t.dueAt).length,
 			someday: tasks.filter((t) => t.status === "cancelled").length,
 			logbook: tasks.filter((t) => t.status === "done").length,
 		}),
