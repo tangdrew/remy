@@ -3,15 +3,15 @@
  */
 
 import { Badge } from "@/components/ui/badge";
-import type { TaskState } from "@remy/core/state/schema";
+import type { Task } from "@remy/core/types/task";
 
 interface TaskStatusBadgeProps {
-	status: TaskState["status"];
+	status: Task["status"];
 	className?: string;
 }
 
 const statusConfig: Record<
-	TaskState["status"],
+	Task["status"],
 	{ label: string; variant: "default" | "secondary" | "destructive" | "outline" }
 > = {
 	inbox: { label: "Inbox", variant: "outline" },

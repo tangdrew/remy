@@ -44,4 +44,3 @@ export {
 } from './db/drizzle-schema.js'
 export * from './registry/index.js'
 export { createServer, type Server, type ServerOptions } from './server.js'
-export { StreamManager } from './streams/index.js'

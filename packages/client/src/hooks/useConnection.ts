@@ -2,7 +2,7 @@
  * Hub Connection Hook
  *
  * Manages SSE connection to hub and sends commands via fetch.
- * Data sync handled by TanStack DB - this hook only manages streaming and UI state.
+ * Data sync handled by Zero - this hook only manages streaming and UI state.
  */
 
 import type { ClientCommand, ClientEvent } from '@remy/core/protocol'
@@ -38,27 +38,27 @@ export function useConnection(options: ConnectionOptions) {
 
   /**
    * Handle incoming event from hub
-   * Handles streaming and UI state events. Data sync now via TanStack DB.
+   * Handles streaming and UI state events. Data sync now via Zero.
    */
   const handleEvent = useCallback((event: ClientEvent) => {
     console.log('[DEBUG] Received event from hub:', event.type)
     switch (event.type) {
       case 'thread.created':
-        // Data sync handled by TanStack DB - no action needed
+        // Data sync handled by Zero - no action needed
         break
 
       case 'message':
-        // Data sync handled by TanStack DB - no action needed
+        // Data sync handled by Zero - no action needed
         break
 
       case 'approval.requested':
-        // Data sync handled by TanStack DB
+        // Data sync handled by Zero
         // But we still switch focus to approval panel for UX
         setFocusedPanel('approval')
         break
 
       case 'worker.status':
-        // Data sync handled by TanStack DB - no action needed
+        // Data sync handled by Zero - no action needed
         break
 
       case 'tool.calling':
@@ -108,7 +108,7 @@ export function useConnection(options: ConnectionOptions) {
       setConnectionState('connected')
       setConnectionError(null)
       reconnectAttempts.current = 0
-      // Initial data sync handled by TanStack DB - no REST fetch needed
+      // Initial data sync handled by Zero - no REST fetch needed
     }
 
     // Generic message handler for events without a specific type

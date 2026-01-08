@@ -14,7 +14,7 @@ import { ScheduleList } from "@/components/schedules/ScheduleList";
 
 export const Route = createFileRoute("/schedules/")({
 	component: SchedulesRoute,
-	// Disable SSR for this route since TanStack DB requires client-side rendering
+	// Disable SSR for this route since Zero requires client-side IndexedDB
 	ssr: false,
 });
 

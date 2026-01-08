@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import type { TaskState } from "@remy/core/state/schema";
+import type { Task } from "@remy/core/types/task";
 import { TaskItem } from "./TaskItem";
 import { updateTask, reorderTask } from "@/lib/hub-client";
 import { TaskStatus } from "@remy/core";
@@ -24,8 +24,8 @@ import { cn } from "@/lib/utils";
 import { GripVertical } from "lucide-react";
 
 interface TaskListProps {
-  tasks: TaskState[];
-  onTaskClick?: (task: TaskState) => void;
+  tasks: Task[];
+  onTaskClick?: (task: Task) => void;
   emptyMessage?: string;
   groupBy?: "none" | "status" | "quadrant";
   /** Show created date on each task item */
@@ -37,9 +37,9 @@ interface TaskListProps {
 }
 
 interface SortableTaskItemProps {
-  task: TaskState;
-  onTaskClick?: (task: TaskState) => void;
-  onToggle: (task: TaskState) => void;
+  task: Task;
+  onTaskClick?: (task: Task) => void;
+  onToggle: (task: Task) => void;
   showCreatedDate: boolean;
   showCompletedDate: boolean;
   isDragging: boolean;
@@ -115,7 +115,7 @@ export function TaskList({
   sortable = false,
 }: TaskListProps) {
   // Local state for optimistic updates during drag-and-drop
-  const [localTasks, setLocalTasks] = useState<TaskState[]>(tasks);
+  const [localTasks, setLocalTasks] = useState<Task[]>(tasks);
   const pendingReorderRef = useRef<string | null>(null);
 
   // Sync local state with incoming props (but not during pending reorder)
@@ -136,7 +136,7 @@ export function TaskList({
     })
   );
 
-  const handleToggle = async (task: TaskState) => {
+  const handleToggle = async (task: Task) => {
     const newStatus: TaskStatus = task.status === "done" ? "todo" : "done";
 
     try {

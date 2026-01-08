@@ -1,6 +1,6 @@
 /**
  * Settings route - Global application settings
- * Uses client-only rendering because TanStack DB hooks don't support SSR
+ * Uses client-only rendering because Zero requires client-side IndexedDB
  */
 
 import type { ToolConfig } from "@remy/core";
@@ -26,7 +26,7 @@ import {
 
 export const Route = createFileRoute("/settings")({
 	component: SettingsRoute,
-	// Disable SSR for this route since TanStack DB requires client-side rendering
+	// Disable SSR for this route since Zero requires client-side IndexedDB
 	ssr: false,
 });
 
