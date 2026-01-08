@@ -5,6 +5,8 @@
  * Reference: https://github.com/sst/opencode-anthropic-auth
  */
 
+import crypto from 'node:crypto'
+
 /**
  * OAuth configuration constants
  */
@@ -44,22 +46,16 @@ export interface PKCEPair {
  */
 export async function generatePKCE(): Promise<PKCEPair> {
   // Generate 32 random bytes for the verifier
-  const array = new Uint8Array(32)
-  crypto.getRandomValues(array)
+  const verifierBytes = crypto.randomBytes(32)
+  const verifier = verifierBytes
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=/g, '')
 
-  // Convert to base64url (43 characters for 32 bytes)
-  const base64 = btoa(String.fromCharCode.apply(null, Array.from(array)))
-  const verifier = base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
-
-  // Compute SHA-256 hash of the verifier
-  const encoder = new TextEncoder()
-  const data = encoder.encode(verifier)
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data)
-  const hashArray = new Uint8Array(hashBuffer)
-
-  // Convert hash to base64url
-  const hashBase64 = btoa(String.fromCharCode.apply(null, Array.from(hashArray)))
-  const challenge = hashBase64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
+  // Compute SHA-256 hash of the verifier and encode as base64url
+  const hash = crypto.createHash('sha256').update(verifier).digest('base64')
+  const challenge = hash.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
 
   return {
     verifier,

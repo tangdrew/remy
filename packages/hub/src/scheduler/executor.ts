@@ -14,7 +14,7 @@
  */
 
 import type { Schedule, ScheduleRun } from '@remy/core'
-import type { CoreMessage, Tool } from 'ai'
+import type { ModelMessage, Tool } from 'ai'
 import type { createHubAgent, runAgentConversation } from '../agent/index.js'
 import type { HubDatabase } from '../db/drizzle-client.js'
 import { createMessage, listMessages } from '../db/queries/messages.js'
@@ -278,7 +278,7 @@ export class ScheduleExecutor {
       const messages = messageList.map((msg) => ({
         role: msg.role,
         content: msg.content,
-      })) as CoreMessage[]
+      })) as ModelMessage[]
 
       await this.runAgentConversation(
         this.agentConfig,

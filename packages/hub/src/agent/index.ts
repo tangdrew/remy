@@ -1,5 +1,5 @@
 import type { TraceContext } from '@remy/core/tracing'
-import type { CoreMessage, LanguageModel, Tool } from 'ai'
+import type { ModelMessage, LanguageModel, Tool } from 'ai'
 import { stepCountIs, streamText } from 'ai'
 
 import { createMessage } from '../db/queries/messages.js'
@@ -44,6 +44,8 @@ export function createHubAgent(config: HubAgentConfig) {
       `You are a helpful assistant with access to various tools.
 When using tools that modify files or execute commands, be careful and precise.
 If a tool requires approval, wait for the user to approve before proceeding.`,
+    modelId: config.modelId,
+    authMode: config.authMode,
   }
 }
 
@@ -55,7 +57,7 @@ If a tool requires approval, wait for the user to approve before proceeding.`,
  */
 export async function runAgentConversation(
   agentConfig: ReturnType<typeof createHubAgent>,
-  messages: CoreMessage[],
+  messages: ModelMessage[],
   context: ConversationContext,
   streamManager: StreamManager,
   workerTools: Record<string, Tool>
@@ -92,8 +94,11 @@ export async function runAgentConversation(
           for (const toolCall of toolCalls) {
             // Normalize arguments - AI SDK may provide them in different formats
             // Ensure we have a proper object for storage
-            // Note: AI SDK ToolCallPart has 'args' property containing the parsed arguments
-            const args = toolCall.args && typeof toolCall.args === 'object' ? toolCall.args : {}
+            // Note: AI SDK v6 ToolCallPart has 'input' property containing the parsed arguments
+            const args =
+              'input' in toolCall && toolCall.input && typeof toolCall.input === 'object'
+                ? toolCall.input
+                : {}
 
             // Debug log for argument tracking
             if (Object.keys(args).length === 0) {

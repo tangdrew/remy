@@ -124,13 +124,14 @@ export function generateWorkerSecret(workerId: string): string {
 export function timingSafeEqual(a: string, b: string): boolean {
   // If lengths differ, comparison is not constant-time anyway,
   // but we still perform a dummy comparison to avoid early return
-  const aBuffer = Buffer.from(a, 'utf8')
-  const bBuffer = Buffer.from(b, 'utf8')
+  const encoder = new TextEncoder()
+  const aBuffer = encoder.encode(a)
+  const bBuffer = encoder.encode(b)
 
   // crypto.timingSafeEqual requires buffers of equal length
   if (aBuffer.length !== bBuffer.length) {
     // Perform a dummy comparison to maintain constant time
-    const dummyBuffer = Buffer.alloc(aBuffer.length)
+    const dummyBuffer = new Uint8Array(aBuffer.length)
     try {
       crypto.timingSafeEqual(aBuffer, dummyBuffer)
     } catch {
