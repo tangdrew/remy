@@ -14,7 +14,7 @@
  */
 
 import type { Message, ToolConfig, ToolAccessLevel } from '@remy/core'
-import type { ClientCommand, WorkerEvent } from '@remy/core/protocol'
+import type { ClientCommand } from '@remy/core/protocol'
 // WorkerState and ToolCallState were used for outbox pattern, now deprecated
 import { createTracingLayerFromEnv } from '@remy/core/tracing'
 // CoreMessage type from AI SDK - using inline type for compatibility
@@ -29,7 +29,7 @@ import { generateThreadTitle } from './agent/title-generator'
 import { createWorkerTools } from './agent/worker-tools'
 import { ApprovalManager } from './approval/manager'
 import type { HubDatabase } from './db/drizzle-client'
-import { toolCalls, workers } from './db/drizzle-schema'
+import { workers } from './db/drizzle-schema'
 
 // STATE_STREAM was used for outbox pattern, now deprecated with Zero Sync migration
 
@@ -45,7 +45,6 @@ import {
 } from './db/queries'
 import { getThread } from './db/queries/threads'
 import { parseTaskMentions, formatTaskContext } from './utils/parse-mentions'
-import { handleWorkerResult } from './mcp/executor'
 import { getAvailableTools } from './mcp/tools'
 import { getClientsForThread, subscribeToThread, unsubscribeFromThread } from './registry/clients'
 import { checkWorkerTimeouts } from './registry/workers'
@@ -59,7 +58,55 @@ import {
   type PluginConfigs,
 } from './scheduler'
 import { functionRegistry } from './scheduler/function-registry.js'
-import { StreamManager } from './streams'
+
+/**
+ * No-op StreamManager stub for Phase 5 Zero Sync migration
+ *
+ * StreamManager has been removed as part of the SSE → HTTP polling migration.
+ * This stub prevents compile errors while the code is being migrated to Zero Sync.
+ *
+ * TODO: Remove this stub once all client communication moves to Zero Sync
+ */
+class StreamManagerStub {
+  publish(_channel: string, _id: string, _event: unknown): void {
+    // No-op: events are now handled by Zero Sync
+  }
+
+  subscribe(_channel: string, _id: string): ReadableStream {
+    // Return empty stream that never emits
+    return new ReadableStream({
+      start(controller) {
+        controller.close()
+      },
+    })
+  }
+
+  getSubscriptionCount(): number {
+    return 0
+  }
+
+  getConnectedEntities(): Array<{ type: string; id: string; connectedAt: Date }> {
+    return []
+  }
+
+  getMessageStats(): {
+    totalMessages: number
+    messageCountByEntity: Map<string, number>
+    lastMessageByEntity: Map<string, Date>
+    averageLatency: number | null
+    maxLatency: number | null
+    minLatency: number | null
+  } {
+    return {
+      totalMessages: 0,
+      messageCountByEntity: new Map(),
+      lastMessageByEntity: new Map(),
+      averageLatency: null,
+      maxLatency: null,
+      minLatency: null,
+    }
+  }
+}
 
 export interface ServerOptions {
   /** Database instance */
@@ -83,8 +130,6 @@ export interface Server {
   hostname: string
   /** Stop the server */
   stop: () => Promise<void>
-  /** Get stream manager */
-  streams: StreamManager
   /** Get approval manager */
   approvalManager: ApprovalManager
   /** Underlying Bun server */
@@ -115,8 +160,8 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     Effect.runPromise(effect.pipe(Effect.provide(TracingLive)))
 
   const serverStartTime = new Date()
-  const streams = new StreamManager()
-  const approvalManager = new ApprovalManager(db, streams)
+  const streams = new StreamManagerStub()
+  const approvalManager = new ApprovalManager(db, streams as any)
 
   // Mark all workers offline on startup - they'll re-register when they connect
   // This prevents stale workers from being used for tool routing
@@ -167,14 +212,14 @@ export async function createServer(options: ServerOptions): Promise<Server> {
 
   // Create worker tools from connected workers
   // This is mutable and will be refreshed when workers register/unregister
-  let workerTools = await createWorkerTools(db, streams, approvalManager)
+  let workerTools = await createWorkerTools(db, approvalManager)
   if (verbose) {
     console.log(`[server] Loaded ${Object.keys(workerTools).length} worker tools`)
   }
 
   // Function to refresh worker tools - called when workers register/unregister
   const refreshTools = async () => {
-    const newTools = await createWorkerTools(db, streams, approvalManager)
+    const newTools = await createWorkerTools(db, approvalManager)
     workerTools = newTools
     if (verbose) {
       console.log(
@@ -186,7 +231,6 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   // Create AI SDK agent configuration with cost tracking support
   const agentConfig = createHubAgent({
     model,
-    streamManager: streams,
     modelId: modelConfig.modelId,
     authMode: modelConfig.authMode,
   })
@@ -201,7 +245,6 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   const scheduleExecutor = new ScheduleExecutor(
     {
       db,
-      streamManager: streams,
       agentConfig,
       getWorkerTools: () => workerTools,
     },
@@ -263,7 +306,6 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     return c.json({
       status: 'ok',
       timestamp: new Date().toISOString(),
-      connections: streams.getSubscriptionCount(),
     })
   })
 
@@ -279,28 +321,6 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       subscription: isOAuth
         ? { type: 'claude-max', label: 'Claude Max' }
         : { type: 'api-key', label: 'API Key' },
-    })
-  })
-
-  // ============================================================
-  // Worker SSE Connection (GET /workers/:id/commands)
-  // ============================================================
-  app.get('/workers/:workerId/commands', (c) => {
-    const workerId = c.req.param('workerId')
-    if (!workerId) {
-      return c.text('Missing worker ID', 400)
-    }
-
-    log(`Worker connecting: ${workerId}`)
-
-    const stream = streams.subscribe('worker', workerId)
-
-    return new Response(stream, {
-      headers: {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
-        Connection: 'keep-alive',
-      },
     })
   })
 
@@ -324,35 +344,6 @@ export async function createServer(options: ServerOptions): Promise<Server> {
         Connection: 'keep-alive',
       },
     })
-  })
-
-  // ============================================================
-  // Worker Events (Worker → Hub) POST /workers/:id/events
-  // ============================================================
-  app.post('/workers/:workerId/events', async (c) => {
-    const workerId = c.req.param('workerId')
-    if (!workerId) {
-      return c.text('Missing worker ID', 400)
-    }
-
-    try {
-      const event = (await c.req.json()) as WorkerEvent
-
-      // Handle worker events with Effect tracing
-      const effect = Effect.gen(function* () {
-        yield* Effect.log(`Worker event: ${workerId} -> ${event.type}`)
-        yield* Effect.annotateCurrentSpan({ workerId, eventType: event.type })
-        yield* Effect.tryPromise(() =>
-          handleWorkerEvent(db, streams, workerId, event, refreshTools)
-        )
-      }).pipe(Effect.withSpan(`hub.worker.event.${event.type}`))
-
-      await runEffect(effect)
-      return c.json({ success: true })
-    } catch (error) {
-      console.error(`Error handling worker event:`, error)
-      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
-    }
   })
 
   // ============================================================
@@ -848,7 +839,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   // ============================================================
 
   const { createWorkerRouter } = await import('./api/workers')
-  const workerRouter = createWorkerRouter(db, streams, refreshTools)
+  const workerRouter = createWorkerRouter(db, streams as any, refreshTools)
   app.route('/api/workers', workerRouter)
 
   // ============================================================
@@ -1028,7 +1019,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   app.get('/topology', async (c) => {
     try {
       const { getTopology } = await import('./topology')
-      const topology = getTopology(streams, serverStartTime)
+      const topology = getTopology(serverStartTime)
       return c.json(topology)
     } catch (error) {
       log(`Error fetching topology: ${error}`)
@@ -1096,7 +1087,6 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     port,
     hostname,
     server,
-    streams,
     approvalManager,
     async stop() {
       log('Stopping server...')
@@ -1104,125 +1094,6 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       clearInterval(heartbeatCheckInterval)
       server.stop()
     },
-  }
-}
-
-/**
- * Handle worker events (internal - complexity hidden)
- *
- * Updated for Postgres/Zero Sync migration - no longer uses outbox pattern.
- */
-async function handleWorkerEvent(
-  db: HubDatabase,
-  streams: StreamManager,
-  workerId: string,
-  event: WorkerEvent,
-  onWorkerRegistered?: () => Promise<void>
-): Promise<void> {
-  switch (event.type) {
-    case 'register': {
-      // Update worker registration in database
-      const secretHash = event.secretHash || 'placeholder'
-      const now = new Date().toISOString()
-
-      try {
-        // Check if worker already exists
-        const [existing] = await db.select().from(workers).where(eq(workers.id, workerId)).limit(1)
-
-        if (existing) {
-          // Update existing worker
-          await db
-            .update(workers)
-            .set({
-              platform: event.platform ?? null,
-              capabilities: event.capabilities ?? null,
-              tools: event.tools ?? null,
-              status: 'online',
-              last_heartbeat: now,
-            })
-            .where(eq(workers.id, workerId))
-        } else {
-          // Register new worker
-          await db.insert(workers).values({
-            id: workerId,
-            name: null,
-            secret_hash: secretHash,
-            platform: event.platform ?? null,
-            capabilities: event.capabilities ?? null,
-            tools: event.tools ?? null,
-            status: 'online',
-            last_heartbeat: now,
-            created_at: now,
-          })
-        }
-      } catch (err) {
-        console.error('Worker registration error:', err)
-        throw err
-      }
-
-      // Refresh worker tools after successful registration
-      if (onWorkerRegistered) {
-        await onWorkerRegistered()
-      }
-      break
-    }
-
-    case 'heartbeat': {
-      // Update worker heartbeat
-      const now = new Date().toISOString()
-      await db
-        .update(workers)
-        .set({
-          status: 'online',
-          last_heartbeat: now,
-        })
-        .where(eq(workers.id, workerId))
-      break
-    }
-
-    case 'tool.result': {
-      // CRITICAL: Resolve the pending promise in executeOnWorker
-      // Without this, tool calls will always timeout!
-      handleWorkerResult(event)
-
-      // Update tool call with result
-      const now = new Date().toISOString()
-
-      // Get existing tool call
-      const [existingToolCall] = await db
-        .select()
-        .from(toolCalls)
-        .where(eq(toolCalls.id, event.callId))
-        .limit(1)
-
-      if (existingToolCall) {
-        // Update tool call status
-        await db
-          .update(toolCalls)
-          .set({
-            status: event.error ? 'failed' : 'completed',
-            result: event.result ?? null,
-            error: event.error ?? null,
-            completed_at: now,
-          })
-          .where(eq(toolCalls.id, event.callId))
-
-        // Notify clients about tool completion
-        const threadId = existingToolCall.thread_id
-        const subscribedClients = await getClientsForThread(threadId)
-
-        // Broadcast to all subscribed clients
-        for (const clientId of subscribedClients) {
-          streams.publish('client', clientId, {
-            type: 'tool.result',
-            callId: event.callId,
-            result: event.result,
-            error: event.error,
-          })
-        }
-      }
-      break
-    }
   }
 }
 
@@ -1364,7 +1235,6 @@ async function handleClientCommand(
                   agentConfig,
                   coreMessages,
                   { threadId, clientId },
-                  streams,
                   workerTools
                 ),
               catch: (error) => (error instanceof Error ? error : new Error(String(error))),
@@ -1378,12 +1248,7 @@ async function handleClientCommand(
 
           runEffect(conversationEffect).catch((error) => {
             console.error('[ERROR] AI SDK agent failed:', error)
-            // Publish error event to client
-            streams.publish('client', clientId, {
-              type: 'error',
-              message: error instanceof Error ? error.message : 'Unknown error',
-              threadId,
-            })
+            // StreamManager removed - errors now handled by Zero Sync
           })
         } else {
           console.log('[DEBUG] No AI SDK agent config, skipping LLM processing')

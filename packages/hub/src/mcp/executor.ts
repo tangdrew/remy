@@ -1,8 +1,8 @@
 /**
- * MCP Tool Executor - Routes MCP tool calls to workers via StreamManager
+ * MCP Tool Executor - Routes MCP tool calls to workers
  *
  * Handles:
- * - Publishing tool.call commands to workers
+ * - Publishing tool.call commands to workers (via Zero Sync)
  * - Tracking pending calls with timeout
  * - Receiving tool.result events from workers
  * - Trace context propagation for distributed tracing
@@ -11,7 +11,6 @@
 import type { ToolResultEvent } from '@remy/core/protocol/worker'
 import type { TraceContext } from '@remy/core/tracing'
 import { generateId } from '@remy/core/utils/id'
-import type { StreamManager } from '../streams/index.js'
 
 /**
  * Pending call tracker
@@ -28,9 +27,8 @@ interface PendingCall {
 const pendingCalls = new Map<string, PendingCall>()
 
 /**
- * Execute a tool call on a worker via StreamManager
+ * Execute a tool call on a worker
  *
- * @param streamManager - StreamManager instance for publishing commands
  * @param workerId - Worker ID to execute on
  * @param toolName - Name of the tool (without remy:workerId: prefix)
  * @param args - Tool arguments
@@ -39,7 +37,6 @@ const pendingCalls = new Map<string, PendingCall>()
  * @returns Promise resolving to tool result
  */
 export async function executeOnWorker(
-  streamManager: StreamManager,
   workerId: string,
   toolName: string,
   args: unknown,
@@ -48,14 +45,14 @@ export async function executeOnWorker(
 ): Promise<ToolResultEvent> {
   const callId = generateId('tc_')
 
-  // Send command to worker via SSE with trace context
-  streamManager.publish('worker', workerId, {
-    type: 'tool.call',
+  // TODO: Send command to worker via Zero Sync
+  // For now, this is a placeholder that will be implemented when Zero Sync integration is complete
+  console.log(
+    `[executor] Sending tool.call to worker ${workerId}: ${toolName}`,
     callId,
-    tool: toolName,
-    arguments: args,
-    traceContext,
-  })
+    args,
+    traceContext
+  )
 
   // Wait for result with timeout
   return new Promise((resolve, reject) => {
