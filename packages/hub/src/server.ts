@@ -59,55 +59,6 @@ import {
 } from './scheduler'
 import { functionRegistry } from './scheduler/function-registry.js'
 
-/**
- * No-op StreamManager stub for Phase 5 Zero Sync migration
- *
- * StreamManager has been removed as part of the SSE → HTTP polling migration.
- * This stub prevents compile errors while the code is being migrated to Zero Sync.
- *
- * TODO: Remove this stub once all client communication moves to Zero Sync
- */
-class StreamManagerStub {
-  publish(_channel: string, _id: string, _event: unknown): void {
-    // No-op: events are now handled by Zero Sync
-  }
-
-  subscribe(_channel: string, _id: string): ReadableStream {
-    // Return empty stream that never emits
-    return new ReadableStream({
-      start(controller) {
-        controller.close()
-      },
-    })
-  }
-
-  getSubscriptionCount(): number {
-    return 0
-  }
-
-  getConnectedEntities(): Array<{ type: string; id: string; connectedAt: Date }> {
-    return []
-  }
-
-  getMessageStats(): {
-    totalMessages: number
-    messageCountByEntity: Map<string, number>
-    lastMessageByEntity: Map<string, Date>
-    averageLatency: number | null
-    maxLatency: number | null
-    minLatency: number | null
-  } {
-    return {
-      totalMessages: 0,
-      messageCountByEntity: new Map(),
-      lastMessageByEntity: new Map(),
-      averageLatency: null,
-      maxLatency: null,
-      minLatency: null,
-    }
-  }
-}
-
 export interface ServerOptions {
   /** Database instance */
   db: HubDatabase
@@ -160,8 +111,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
     Effect.runPromise(effect.pipe(Effect.provide(TracingLive)))
 
   const serverStartTime = new Date()
-  const streams = new StreamManagerStub()
-  const approvalManager = new ApprovalManager(db, streams as any)
+  const approvalManager = new ApprovalManager(db)
 
   // Mark all workers offline on startup - they'll re-register when they connect
   // This prevents stale workers from being used for tool routing
@@ -335,7 +285,13 @@ export async function createServer(options: ServerOptions): Promise<Server> {
 
     log(`Client connecting: ${clientId}`)
 
-    const stream = streams.subscribe('client', clientId)
+    // SSE connection deprecated - return empty stream
+    // Client communication now handled via Zero Sync
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.close()
+      },
+    })
 
     return new Response(stream, {
       headers: {
@@ -365,7 +321,6 @@ export async function createServer(options: ServerOptions): Promise<Server> {
         return yield* Effect.tryPromise(() =>
           handleClientCommand(
             db,
-            streams,
             approvalManager,
             agentConfig,
             workerTools,
@@ -839,7 +794,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   // ============================================================
 
   const { createWorkerRouter } = await import('./api/workers')
-  const workerRouter = createWorkerRouter(db, streams as any, refreshTools)
+  const workerRouter = createWorkerRouter(db, refreshTools)
   app.route('/api/workers', workerRouter)
 
   // ============================================================
@@ -1118,7 +1073,6 @@ function messagesToCoreMessages(messages: Message[]): CoreMessage[] {
  */
 async function handleClientCommand(
   _db: HubDatabase,
-  streams: StreamManager,
   approvalManager: ApprovalManager,
   agentConfig: ReturnType<typeof createHubAgent> | null,
   workerTools: Awaited<ReturnType<typeof createWorkerTools>>,
@@ -1145,10 +1099,7 @@ async function handleClientCommand(
 
         // Publish thread.created event to client
         console.log('[DEBUG] Publishing thread.created event to client:', clientId)
-        streams.publish('client', clientId, {
-          type: 'thread.created',
-          thread,
-        })
+        // Zero Sync handles real-time updates automatically
       }
 
       // Only create message if content is provided and not empty
@@ -1164,10 +1115,7 @@ async function handleClientCommand(
 
         // Publish message event to client
         console.log('[DEBUG] Publishing message event to client:', clientId)
-        streams.publish('client', clientId, {
-          type: 'message',
-          message,
-        })
+        // Zero Sync handles real-time updates automatically
 
         // Trigger async title generation for threads without titles
         // This is fire-and-forget to avoid blocking message processing
@@ -1180,14 +1128,9 @@ async function handleClientCommand(
               console.log(`[DEBUG] Generated title for thread ${threadId}: ${title}`)
 
               // Broadcast the rename to all subscribed clients
+              // Zero Sync handles real-time updates automatically
               const subscribedClients = await getClientsForThread(threadId)
-              for (const subscribedClientId of subscribedClients) {
-                streams.publish('client', subscribedClientId, {
-                  type: 'thread.renamed',
-                  threadId,
-                  title,
-                })
-              }
+              console.log(`[DEBUG] Thread rename would notify ${subscribedClients.length} clients`)
             })
             .catch((err) => {
               console.error(`[title-gen] Failed to generate title for thread ${threadId}:`, err)
@@ -1248,7 +1191,7 @@ async function handleClientCommand(
 
           runEffect(conversationEffect).catch((error) => {
             console.error('[ERROR] AI SDK agent failed:', error)
-            // StreamManager removed - errors now handled by Zero Sync
+            // Errors now handled by Zero Sync
           })
         } else {
           console.log('[DEBUG] No AI SDK agent config, skipping LLM processing')
@@ -1281,13 +1224,9 @@ async function handleClientCommand(
       console.log(`[DEBUG] Cancelled ${cancelledCount} pending tool calls`)
 
       // Notify subscribed clients about cancellation
+      // Zero Sync handles real-time updates automatically
       const subscribedClients = await getClientsForThread(command.threadId)
-      for (const subscribedClientId of subscribedClients) {
-        streams.publish('client', subscribedClientId, {
-          type: 'thread.cancelled',
-          threadId: command.threadId,
-        })
-      }
+      console.log(`[DEBUG] Thread cancel would notify ${subscribedClients.length} clients`)
 
       break
     }
@@ -1297,10 +1236,7 @@ async function handleClientCommand(
       await subscribeToThread(clientId, command.threadId)
 
       // Acknowledge subscription
-      streams.publish('client', clientId, {
-        type: 'thread.subscribed',
-        threadId: command.threadId,
-      })
+      // Zero Sync handles real-time updates automatically
       break
     }
 
@@ -1309,10 +1245,7 @@ async function handleClientCommand(
       await unsubscribeFromThread(clientId, command.threadId)
 
       // Acknowledge unsubscription
-      streams.publish('client', clientId, {
-        type: 'thread.unsubscribed',
-        threadId: command.threadId,
-      })
+      // Zero Sync handles real-time updates automatically
       break
     }
 
@@ -1324,11 +1257,7 @@ async function handleClientCommand(
       })
 
       // Acknowledge rename
-      streams.publish('client', clientId, {
-        type: 'thread.renamed',
-        threadId: command.threadId,
-        title: command.title,
-      })
+      // Zero Sync handles real-time updates automatically
       break
     }
 
@@ -1337,10 +1266,7 @@ async function handleClientCommand(
       await deleteThread(command.threadId)
 
       // Acknowledge deletion
-      streams.publish('client', clientId, {
-        type: 'thread.deleted',
-        threadId: command.threadId,
-      })
+      // Zero Sync handles real-time updates automatically
       break
     }
 
@@ -1354,10 +1280,7 @@ async function handleClientCommand(
       })
 
       // Publish thread.created event to client
-      streams.publish('client', clientId, {
-        type: 'thread.created',
-        thread,
-      })
+      // Zero Sync handles real-time updates automatically
 
       // Return thread data so client can navigate to it
       return { thread }

@@ -67,7 +67,7 @@ export async function createRemyMcpServer(config: RemyMcpServerConfig): Promise<
   /**
    * Handler: tools/call
    *
-   * Routes tool calls to appropriate workers via StreamManager.
+   * Routes tool calls to appropriate workers.
    * Handles approval flow for destructive operations.
    */
   server.setRequestHandler(CallToolRequestSchema, async (request) => {

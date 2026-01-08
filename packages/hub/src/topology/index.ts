@@ -50,7 +50,6 @@ export function getTopology(startedAt: Date, version = '1.0.0'): TopologyData {
   const now = new Date()
   const uptime = now.getTime() - startedAt.getTime()
 
-  // StreamManager has been removed - return empty topology data
   return {
     hub: {
       uptime,

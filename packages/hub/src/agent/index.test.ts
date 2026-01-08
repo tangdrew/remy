@@ -8,20 +8,6 @@ import { beforeEach, describe, expect, it } from 'bun:test'
 import type { LanguageModel } from 'ai'
 import { createHubAgent, runAgentConversation } from './index'
 
-// Mock StreamManager
-function createMockStreamManager() {
-  const publishedEvents: Array<{ channel: string; id: string; event: unknown }> = []
-  return {
-    publish: (channel: string, id: string, event: unknown) => {
-      publishedEvents.push({ channel, id, event })
-    },
-    getPublishedEvents: () => publishedEvents,
-    clearEvents: () => {
-      publishedEvents.length = 0
-    },
-  }
-}
-
 // Mock Language Model
 function createMockModel(): LanguageModel {
   return {
@@ -113,7 +99,6 @@ describe('runAgentConversation', () => {
       // Expected to fail due to mock limitations
     }
 
-    // StreamManager removed - no events to verify
     // Function should accept threadId and clientId in context
     expect(context.threadId).toBe('th_123')
     expect(context.clientId).toBe('cl_456')
@@ -129,7 +114,6 @@ describe('runAgentConversation', () => {
       // Expected due to mock limitations
     }
 
-    // StreamManager removed - errors are logged instead of published
     // No assertions needed, just verify the function accepts the signature
     expect(true).toBe(true)
   })
@@ -150,7 +134,7 @@ describe('runAgentConversation', () => {
       // Expected to fail due to mock limitations
     }
 
-    // StreamManager removed - just verify the function signature
+    // Just verify the function signature
     expect(messages.length).toBe(3)
   })
 })

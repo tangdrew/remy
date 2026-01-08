@@ -4,7 +4,7 @@
  * Handles:
  * - Converting JSON Schema to Zod schemas
  * - Creating AI SDK tool definitions from worker tools
- * - Routing tool execution to workers via StreamManager
+ * - Routing tool execution to workers
  * - Automatic approval based on destructiveHint annotation
  *
  * Tool Naming:

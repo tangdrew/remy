@@ -13,7 +13,6 @@
 import type { Approval } from '@remy/core'
 import { generateId, ID_PREFIXES } from '@remy/core'
 import type { HubDatabase } from '../db/drizzle-client'
-import type { StreamManager } from '../streams'
 import { resolveToolAccess } from './resolver.js'
 
 /**
@@ -38,7 +37,6 @@ export class ApprovalManager {
 
   constructor(
     _db: HubDatabase,
-    private streamManager: StreamManager,
     private defaultTimeoutMs = 5 * 60 * 1000 // 5 minutes
   ) {}
 
@@ -100,25 +98,14 @@ export class ApprovalManager {
     // await this.store.commit(events.approvalCreated({ ... }))
 
     // Notify client with legacy event (backwards compatibility)
-    this.streamManager.publish('client', clientId, {
-      type: 'approval.requested',
-      approval,
-    })
+    // Zero Sync handles real-time updates automatically
+    console.log(`[approval] Approval requested for ${toolName} in thread ${threadId}`)
 
     // Also emit AI SDK compatible event
-    this.streamManager.publish('client', clientId, {
-      type: 'tool.approval.requested',
-      threadId,
-      toolCallId,
-      toolName,
-      input,
-      approval: {
-        id,
-        expiresAt:
-          approval.expiresAt?.toISOString() ??
-          new Date(Date.now() + this.defaultTimeoutMs).toISOString(),
-      },
-    })
+    // Zero Sync handles real-time updates automatically
+    console.log(
+      `[approval] Tool approval ${id} requested (expires: ${approval.expiresAt?.toISOString()})`
+    )
 
     // Wait for decision
     return new Promise((resolve, reject) => {
