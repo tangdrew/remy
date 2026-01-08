@@ -19,7 +19,6 @@
     "typescript": "^5"
   },
   "dependencies": {
-    "@durable-streams/state": "0.1.2",
     "@effect/experimental": "0.58.0",
     "@effect/opentelemetry": "0.60.0",
     "@effect/platform": "0.94.1",
