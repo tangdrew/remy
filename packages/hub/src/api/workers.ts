@@ -19,17 +19,12 @@ import { toolCalls, workers } from '../db/drizzle-schema'
 import { hashSecret, validateBearerToken } from '../auth'
 import { registerWorker, updateHeartbeat, validateWorkerSecret } from '../registry/workers'
 import { handleWorkerResult } from '../mcp/executor'
-import { StreamManager } from '../streams'
 import type { WorkerRegisterEvent, ToolResultEvent } from '@remy/core/protocol/worker'
 
 /**
  * Create worker API router
  */
-export function createWorkerRouter(
-  db: HubDatabase,
-  streams: StreamManager,
-  refreshTools: () => Promise<void>
-) {
+export function createWorkerRouter(db: HubDatabase, refreshTools: () => Promise<void>) {
   const app = new Hono()
 
   /**
@@ -285,18 +280,11 @@ export function createWorkerRouter(
       handleWorkerResult(resultEvent)
 
       // Notify clients subscribed to the thread
+      // Zero Sync handles real-time updates automatically
       const threadId = existingToolCall.thread_id
       const { getClientsForThread } = await import('../registry/clients')
       const subscribedClients = await getClientsForThread(threadId)
-
-      for (const clientId of subscribedClients) {
-        streams.publish('client', clientId, {
-          type: 'tool.result',
-          callId,
-          result,
-          error,
-        })
-      }
+      console.log(`[workers] Tool result would notify ${subscribedClients.length} clients`)
 
       return c.json({ success: true })
     } catch (error) {
