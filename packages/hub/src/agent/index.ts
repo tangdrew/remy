@@ -64,8 +64,6 @@ export async function runAgentConversation(
   // Track step index across multiple steps
   let stepIndex = 0
 
-  // StreamManager has been removed - events now handled by Zero Sync
-  // TODO: Integrate with Zero Sync for real-time event streaming
   console.log(`[agent] Starting conversation for thread ${threadId}, client ${clientId}`)
   console.log(`[agent] Step ${stepIndex} started`)
 
@@ -109,7 +107,6 @@ export async function runAgentConversation(
               console.error('[agent] Failed to save tool call:', error)
             }
 
-            // StreamManager removed - events now handled by Zero Sync
             console.log(`[agent] Tool calling: ${toolCall.toolName} (${toolCall.toolCallId})`)
           }
         }
@@ -128,12 +125,10 @@ export async function runAgentConversation(
               console.error('[agent] Failed to update tool call:', error)
             }
 
-            // StreamManager removed - events now handled by Zero Sync
             console.log(`[agent] Tool result: ${toolResult.toolCallId}`)
           }
         }
 
-        // StreamManager removed - events now handled by Zero Sync
         console.log(`[agent] Step ${stepIndex} finished with reason: ${finishReason || 'unknown'}`)
 
         // Increment step index for next step (if any)
@@ -155,7 +150,6 @@ export async function runAgentConversation(
     // For now, we use textStream for backwards compatibility
     // TODO: Migrate to fullStream to support reasoning events when AI SDK exposes them
     for await (const chunk of result.textStream) {
-      // StreamManager removed - events now handled by Zero Sync
       // TODO: Stream text deltas via Zero Sync
       process.stdout.write(chunk)
     }
@@ -163,7 +157,6 @@ export async function runAgentConversation(
     // If reasoning was present, emit reasoning.end
     // This is a placeholder for when AI SDK 6 exposes reasoning content
     if (currentReasoningId) {
-      // StreamManager removed - events now handled by Zero Sync
       console.log(`[agent] Reasoning ended: ${currentReasoningId}`)
     }
 
@@ -185,7 +178,6 @@ export async function runAgentConversation(
     // For OAuth users (Max subscription), cost will be zero
     if (agentConfig.modelId && agentConfig.authMode) {
       const cost = calculateCost(finalResult.usage, agentConfig.modelId, agentConfig.authMode)
-      // StreamManager removed - events now handled by Zero Sync
       console.log(`[agent] Usage cost: ${formatCost(cost)}${cost.isOAuth ? ' (OAuth - free)' : ''}`)
     }
 
@@ -196,7 +188,6 @@ export async function runAgentConversation(
       content: finalText,
     })
 
-    // StreamManager removed - events now handled by Zero Sync
     console.log(`[agent] Message saved: ${assistantMessage.id}`)
     console.log(`[agent] Streaming ended for thread ${threadId}`)
 
@@ -210,7 +201,6 @@ export async function runAgentConversation(
       )
     }
 
-    // StreamManager removed - events now handled by Zero Sync
     console.log(`[agent] Thread completed: ${threadId}`)
 
     return {
@@ -231,7 +221,6 @@ export async function runAgentConversation(
       console.error('[agent] Failed to cancel pending tool calls on error:', cleanupError)
     }
 
-    // StreamManager removed - events now handled by Zero Sync
     console.error(
       `[agent] Error in thread ${threadId}:`,
       error instanceof Error ? error.message : 'Unknown error'
