@@ -5,23 +5,22 @@
  * 1. Write-back when task is marked done/cancelled
  * 2. Loop prevention (don't re-sync files we just wrote)
  * 3. Integration with task update flow
+ *
+ * Uses PGlite for in-memory Postgres testing.
  */
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdir, rm, writeFile, readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import type { HubDatabase } from '../../db/drizzle-client'
-import { createDrizzleDatabase } from '../../db/drizzle-client'
-import { runMigrations } from '../../db/drizzle-migrate'
+import { createTestDatabase, type TestDatabase } from '../../db/test-utils'
 import { setTasksDatabase, createTask, getTask, updateTask } from '../../db/queries/tasks'
 import { ObsidianTasksSyncEngine, type SyncEngineConfig } from './sync'
 
 const TEST_DIR = '.data/test-obsidian-sync'
-const TEST_DB_PATH = `${TEST_DIR}/test.db`
 const TEST_VAULT_PATH = `${TEST_DIR}/vault`
 
-let db: HubDatabase
+let db: TestDatabase
 
 /**
  * Helper to create a test markdown file with tasks
@@ -66,14 +65,12 @@ beforeAll(async () => {
   await mkdir(TEST_DIR, { recursive: true })
   await mkdir(TEST_VAULT_PATH, { recursive: true })
 
-  // Run migrations to create schema
-  await runMigrations({ dbPath: TEST_DB_PATH, verbose: false })
+  // Create in-memory PGlite database with schema
+  db = await createTestDatabase()
 
-  // Create database connection
-  db = createDrizzleDatabase(TEST_DB_PATH)
-
-  // Set global database for task queries
-  setTasksDatabase(db)
+  // Set global database for task queries (cast to any for type compatibility)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  setTasksDatabase(db as any)
 })
 
 afterAll(async () => {
@@ -536,12 +533,12 @@ describe('ObsidianTasksSyncEngine - Bidirectional Sync Conflict Resolution', () 
 
       // Manually set updatedAt to before obsidianSyncedAt to simulate the scenario
       // where the DB was updated, then synced, then user unchecked in Obsidian
-      const { tasks } = require('../../db/drizzle-schema')
-      const { eq } = require('drizzle-orm')
-      db.update(tasks)
+      const { tasks } = await import('../../db/drizzle-schema')
+      const { eq } = await import('drizzle-orm')
+      await db
+        .update(tasks)
         .set({ updated_at: dbUpdateTime.toISOString() })
         .where(eq(tasks.id, task.id))
-        .run()
 
       // Act: Run full sync - should detect that Obsidian was modified and update DB
       const config = createTestConfig()
@@ -549,7 +546,7 @@ describe('ObsidianTasksSyncEngine - Bidirectional Sync Conflict Resolution', () 
       await engine.fullSync()
 
       // Assert: DB should be updated to inbox (pending in Obsidian = inbox in DB)
-      const updatedTask = getTask(task.id)
+      const updatedTask = await getTask(task.id)
       expect(updatedTask).not.toBeNull()
       expect(updatedTask!.status).toBe('inbox')
     })
@@ -583,12 +580,12 @@ describe('ObsidianTasksSyncEngine - Bidirectional Sync Conflict Resolution', () 
       })
 
       // Manually set updatedAt to before obsidianSyncedAt
-      const { tasks } = require('../../db/drizzle-schema')
-      const { eq } = require('drizzle-orm')
-      db.update(tasks)
+      const { tasks } = await import('../../db/drizzle-schema')
+      const { eq } = await import('drizzle-orm')
+      await db
+        .update(tasks)
         .set({ updated_at: dbUpdateTime.toISOString() })
         .where(eq(tasks.id, task.id))
-        .run()
 
       // Act
       const config = createTestConfig()
@@ -596,7 +593,7 @@ describe('ObsidianTasksSyncEngine - Bidirectional Sync Conflict Resolution', () 
       await engine.fullSync()
 
       // Assert: DB should be updated to done
-      const updatedTask = getTask(task.id)
+      const updatedTask = await getTask(task.id)
       expect(updatedTask).not.toBeNull()
       expect(updatedTask!.status).toBe('done')
     })
@@ -659,7 +656,7 @@ describe('ObsidianTasksSyncEngine - Bidirectional Sync Conflict Resolution', () 
       const result = await engine.fullSync()
 
       // Assert
-      const updatedTask = getTask(task.id)
+      const updatedTask = await getTask(task.id)
       expect(updatedTask!.status).toBe('inbox')
     })
   })
