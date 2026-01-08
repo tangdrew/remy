@@ -2,15 +2,14 @@
  * Task Service Tests
  *
  * Tests for the task service with Obsidian write-back integration.
+ * Uses PGlite for in-memory Postgres testing.
  */
 
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdir, rm, writeFile, readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import type { HubDatabase } from '../db/drizzle-client'
-import { createDrizzleDatabase } from '../db/drizzle-client'
-import { runMigrations } from '../db/drizzle-migrate'
+import { createTestDatabase, cleanTestDatabase, type TestDatabase } from '../db/test-utils'
 import { setTasksDatabase, createTask, getTask } from '../db/queries/tasks'
 import {
   initTaskService,
@@ -22,10 +21,9 @@ import {
 import type { ObsidianConfig } from '@remy/tools/obsidian/types'
 
 const TEST_DIR = '.data/test-task-service'
-const TEST_DB_PATH = `${TEST_DIR}/test.db`
 const TEST_VAULT_PATH = `${TEST_DIR}/vault`
 
-let db: HubDatabase
+let db: TestDatabase
 
 /**
  * Helper to create a test markdown file with tasks
@@ -73,17 +71,16 @@ beforeAll(async () => {
   await mkdir(TEST_DIR, { recursive: true })
   await mkdir(TEST_VAULT_PATH, { recursive: true })
 
-  // Run migrations to create schema
-  await runMigrations({ dbPath: TEST_DB_PATH, verbose: false })
+  // Create in-memory PGlite database with schema
+  db = await createTestDatabase()
 
-  // Create database connection
-  db = createDrizzleDatabase(TEST_DB_PATH)
-
-  // Set global database for task queries
-  setTasksDatabase(db)
+  // Set global database for task queries (cast to any for type compatibility)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  setTasksDatabase(db as any)
 
   // Initialize task service with Obsidian config
-  initTaskService(createTestObsidianConfig(), db)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  initTaskService(createTestObsidianConfig(), db as any)
 })
 
 afterAll(async () => {
@@ -104,18 +101,21 @@ afterEach(async () => {
 describe('Task Service', () => {
   describe('initTaskService', () => {
     test('should initialize sync engine with valid config', () => {
-      initTaskService(createTestObsidianConfig(), db)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      initTaskService(createTestObsidianConfig(), db as any)
       const engine = getSyncEngine()
       expect(engine).not.toBeNull()
     })
 
     test('should handle null config gracefully', () => {
-      initTaskService(null, db)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      initTaskService(null, db as any)
       const engine = getSyncEngine()
       expect(engine).toBeNull()
 
       // Re-initialize for other tests
-      initTaskService(createTestObsidianConfig(), db)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      initTaskService(createTestObsidianConfig(), db as any)
     })
   })
 
