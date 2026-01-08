@@ -179,7 +179,7 @@ describe('HubConnection', () => {
       expect(mockFetch).toHaveBeenCalledTimes(1)
       const call = mockFetch.mock.calls[0]
       const headers = call[1]?.headers as Record<string, string>
-      expect(headers.Authorization).toBe('Bearer test-secret-456')
+      expect(headers.Authorization).toBe('Bearer worker:test-worker-123:test-secret-456')
 
       await connection.disconnect()
     })

@@ -1,6 +1,6 @@
-version: '3.8'
-
 services:
+  # PostgreSQL database for Remy
+  # Use port 5433 to avoid conflicts with local Postgres on 5432
   postgres:
     image: postgres:16-alpine
     container_name: remy-postgres
@@ -9,7 +9,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${POSTGRES_PORT:-5433}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     # CRITICAL: wal_level=logical required for Zero replication
@@ -20,6 +20,7 @@ services:
       timeout: 5s
       retries: 5
 
+  # Zero Cache - provides real-time sync for web clients
   zero-cache:
     image: rocicorp/zero:0.25.7
     container_name: remy-zero-cache
@@ -31,9 +32,8 @@ services:
       ZERO_REPLICA_FILE: /data/zero.db
       ZERO_ADMIN_PASSWORD: ${ZERO_ADMIN_PASSWORD:-changeme}
       # For development, hub runs on host - use host.docker.internal
-      # In production, these would point to the hub container
-      ZERO_QUERY_URL: ${ZERO_QUERY_URL:-http://host.docker.internal:3000/api/zero/query}
-      ZERO_MUTATE_URL: ${ZERO_MUTATE_URL:-http://host.docker.internal:3000/api/zero/mutate}
+      ZERO_QUERY_URL: ${ZERO_QUERY_URL:-http://host.docker.internal:7430/api/zero/query}
+      ZERO_MUTATE_URL: ${ZERO_MUTATE_URL:-http://host.docker.internal:7430/api/zero/mutate}
       ZERO_QUERY_FORWARD_COOKIES: "true"
       ZERO_MUTATE_FORWARD_COOKIES: "true"
     volumes:
@@ -44,35 +44,6 @@ services:
     # Add extra_hosts for macOS Docker Desktop to resolve host.docker.internal
     extra_hosts:
       - "host.docker.internal:host-gateway"
-
-  hub:
-    build:
-      context: .
-      dockerfile: packages/hub/Dockerfile
-    container_name: remy-hub
-    ports:
-      - "${HUB_PORT:-3000}:3000"
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-remy}
-      JWT_SECRET: ${JWT_SECRET:-change-me}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-    depends_on:
-      postgres:
-        condition: service_healthy
-
-  web:
-    build:
-      context: .
-      dockerfile: packages/web/Dockerfile
-    container_name: remy-web
-    ports:
-      - "${WEB_PORT:-8080}:8080"
-    environment:
-      VITE_HUB_URL: http://localhost:3000
-      VITE_ZERO_CACHE_URL: http://localhost:4848
-    depends_on:
-      - hub
-      - zero-cache
 
 volumes:
   postgres-data:
