@@ -13,12 +13,14 @@ import {
 
 export const Route = createFileRoute("/tasks/today")({
   component: TodayRoute,
+  // Disable SSR for this route since Zero requires client-side rendering
+  ssr: false,
 });
 
 // Default sort: by priority (high first), then due date (soonest first)
 const defaultSort: SortOption[] = [
   { field: "priority", direction: "desc" },
-  { field: "due_at", direction: "asc" },
+  { field: "dueAt", direction: "asc" },
 ];
 
 function TodayRoute() {
@@ -44,10 +46,10 @@ function TodayRoute() {
         if (t.status === "inbox") return false;
         
         // Skip tasks scheduled for the future
-        if (isScheduledForFuture(t.scheduled_at)) return false;
+        if (isScheduledForFuture(t.scheduledAt)) return false;
         
         // Include: overdue, due today, or in progress
-        const isDueOrOverdue = t.due_at && (isDueToday(t.due_at) || isOverdue(t.due_at));
+        const isDueOrOverdue = t.dueAt && (isDueToday(t.dueAt) || isOverdue(t.dueAt));
         const isActive = t.status === "in_progress";
         
         return isDueOrOverdue || isActive;

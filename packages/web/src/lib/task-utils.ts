@@ -5,15 +5,18 @@
  * date formatting, task status checks, sorting, and filtering.
  */
 
-import type { TaskState } from '@remy/core/state/schema'
+import type { Task } from '@remy/core/types/task'
+
+// Re-export Task type as TaskState for backwards compatibility
+export type TaskState = Task
 
 // ============================================================================
 // Sorting and Filtering Types
 // ============================================================================
 
-export type SortField = "due_at" | "created_at" | "completed_at" | "priority" | "title" | "sort_order";
+export type SortField = "dueAt" | "createdAt" | "completedAt" | "priority" | "title" | "sortOrder";
 export type SortDirection = "asc" | "desc";
-export type FilterField = "priority" | "tags" | "has_due_date";
+export type FilterField = "priority" | "tags" | "hasDueDate";
 
 export interface SortOption {
   field: SortField;
@@ -39,17 +42,17 @@ function createFieldComparator(field: SortField, direction: SortDirection) {
     let bVal: string | number | null;
 
     switch (field) {
-      case "due_at":
-        aVal = a.due_at ? new Date(a.due_at).getTime() : null;
-        bVal = b.due_at ? new Date(b.due_at).getTime() : null;
+      case "dueAt":
+        aVal = a.dueAt ? new Date(a.dueAt).getTime() : null;
+        bVal = b.dueAt ? new Date(b.dueAt).getTime() : null;
         break;
-      case "created_at":
-        aVal = new Date(a.created_at).getTime();
-        bVal = new Date(b.created_at).getTime();
+      case "createdAt":
+        aVal = new Date(a.createdAt).getTime();
+        bVal = new Date(b.createdAt).getTime();
         break;
-      case "completed_at":
-        aVal = a.completed_at ? new Date(a.completed_at).getTime() : null;
-        bVal = b.completed_at ? new Date(b.completed_at).getTime() : null;
+      case "completedAt":
+        aVal = a.completedAt ? new Date(a.completedAt).getTime() : null;
+        bVal = b.completedAt ? new Date(b.completedAt).getTime() : null;
         break;
       case "priority":
         aVal = a.priority;
@@ -59,11 +62,11 @@ function createFieldComparator(field: SortField, direction: SortDirection) {
         aVal = a.title.toLowerCase();
         bVal = b.title.toLowerCase();
         break;
-      case "sort_order":
+      case "sortOrder":
         // Fractional indexing uses string comparison (case-sensitive)
         // Normalize undefined to null for consistent null handling below
-        aVal = a.sort_order === undefined ? null : a.sort_order;
-        bVal = b.sort_order === undefined ? null : b.sort_order;
+        aVal = a.sortOrder === undefined ? null : a.sortOrder;
+        bVal = b.sortOrder === undefined ? null : b.sortOrder;
         break;
       default:
         return 0;
@@ -111,12 +114,15 @@ export function sortTasks(tasks: TaskState[], sortOptions: SortOption[]): TaskSt
 // ============================================================================
 
 /**
- * Parse tags from task's JSON string
+ * Parse tags from task - handles both string (JSON) and array formats
  */
 export function parseTags(task: TaskState): string[] {
   if (!task.tags) return [];
+  // If already an array, return it
+  if (Array.isArray(task.tags)) return task.tags;
+  // Otherwise try to parse as JSON string
   try {
-    const parsed = JSON.parse(task.tags);
+    const parsed = JSON.parse(task.tags as unknown as string);
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
@@ -130,8 +136,8 @@ function matchesFilter(task: TaskState, filter: FilterOption): boolean {
   switch (filter.field) {
     case "priority":
       return task.priority === filter.value;
-    case "has_due_date":
-      return filter.value ? !!task.due_at : !task.due_at;
+    case "hasDueDate":
+      return filter.value ? !!task.dueAt : !task.dueAt;
     case "tags": {
       const tags = parseTags(task);
       return tags.includes(filter.value as string);
@@ -202,7 +208,7 @@ export type EisenhowerQuadrant = 'do' | 'schedule' | 'delegate' | 'drop'
  * 
  * Logic:
  * - Important: priority >= 2 (medium=2, high=3)
- * - Urgent: due_at exists and is within urgencyThresholdDays of today
+ * - Urgent: dueAt exists and is within urgencyThresholdDays of today
  * - do: important && urgent
  * - schedule: important && !urgent
  * - delegate: !important && urgent
@@ -213,11 +219,11 @@ export type EisenhowerQuadrant = 'do' | 'schedule' | 'delegate' | 'drop'
  * @returns Quadrant classification
  */
 export function deriveQuadrant(
-  task: Pick<TaskState, 'priority' | 'due_at'>,
+  task: Pick<TaskState, 'priority' | 'dueAt'>,
   urgencyThresholdDays = 3
 ): EisenhowerQuadrant {
   const isImportant = task.priority >= 2
-  const isUrgent = isTaskUrgent(task.due_at, urgencyThresholdDays)
+  const isUrgent = isTaskUrgent(task.dueAt, urgencyThresholdDays)
 
   if (isImportant && isUrgent) return 'do'
   if (isImportant && !isUrgent) return 'schedule'
@@ -228,11 +234,11 @@ export function deriveQuadrant(
 /**
  * Check if a task is urgent based on due date
  * 
- * @param dueAt - ISO-8601 date string or null
+ * @param dueAt - Date object, ISO-8601 date string, or null
  * @param urgencyThresholdDays - Number of days before due date to consider urgent
  * @returns True if task is urgent
  */
-function isTaskUrgent(dueAt: string | null, urgencyThresholdDays: number): boolean {
+function isTaskUrgent(dueAt: Date | string | null, urgencyThresholdDays: number): boolean {
   if (!dueAt) return false
 
   const due = new Date(dueAt)
@@ -253,10 +259,10 @@ function isTaskUrgent(dueAt: string | null, urgencyThresholdDays: number): boole
  * - "Jan 15, 2025"
  * - "Overdue by 2 days"
  * 
- * @param dueAt - ISO-8601 date string or null
+ * @param dueAt - Date object, ISO-8601 date string, or null
  * @returns Formatted date string or "No due date"
  */
-export function formatDueDate(dueAt: string | null): string {
+export function formatDueDate(dueAt: Date | string | null): string {
   if (!dueAt) return 'No due date'
 
   const due = new Date(dueAt)
@@ -286,10 +292,10 @@ export function formatDueDate(dueAt: string | null): string {
 /**
  * Check if task is overdue
  * 
- * @param dueAt - ISO-8601 date string or null
+ * @param dueAt - Date object, ISO-8601 date string, or null
  * @returns True if task is overdue
  */
-export function isOverdue(dueAt: string | null): boolean {
+export function isOverdue(dueAt: Date | string | null): boolean {
   if (!dueAt) return false
 
   const due = new Date(dueAt)
@@ -305,10 +311,10 @@ export function isOverdue(dueAt: string | null): boolean {
 /**
  * Check if task is due today
  * 
- * @param dueAt - ISO-8601 date string or null
+ * @param dueAt - Date object, ISO-8601 date string, or null
  * @returns True if task is due today
  */
-export function isDueToday(dueAt: string | null): boolean {
+export function isDueToday(dueAt: Date | string | null): boolean {
   if (!dueAt) return false
 
   const due = new Date(dueAt)
@@ -333,10 +339,10 @@ export function isDueToday(dueAt: string | null): boolean {
  * - "Jan 15" (this year)
  * - "Jan 15, 2024" (other years)
  * 
- * @param dateStr - ISO-8601 date string or null
+ * @param dateStr - Date object, ISO-8601 date string, or null
  * @returns Formatted date string or empty string
  */
-export function formatRelativeDate(dateStr: string | null): string {
+export function formatRelativeDate(dateStr: Date | string | null): string {
   if (!dateStr) return ''
 
   const date = new Date(dateStr)
@@ -392,10 +398,10 @@ export function formatRelativeDate(dateStr: string | null): string {
 /**
  * Format completed date in a subtle way for logbook/completed tasks
  * 
- * @param completedAt - ISO-8601 date string or null
+ * @param completedAt - Date object, ISO-8601 date string, or null
  * @returns Formatted string like "Completed yesterday" or empty string
  */
-export function formatCompletedDate(completedAt: string | null): string {
+export function formatCompletedDate(completedAt: Date | string | null): string {
   if (!completedAt) return ''
   return formatRelativeDate(completedAt)
 }
@@ -407,10 +413,10 @@ export function formatCompletedDate(completedAt: string | null): string {
 /**
  * Calculate the number of days until a due date (negative if overdue)
  * 
- * @param dueAt - ISO-8601 date string
+ * @param dueAt - Date object or ISO-8601 date string
  * @returns Number of days (negative = overdue, 0 = today, positive = future)
  */
-export function getDaysUntilDue(dueAt: string): number {
+export function getDaysUntilDue(dueAt: Date | string): number {
   const due = new Date(dueAt)
   const now = new Date()
   
@@ -425,10 +431,10 @@ export function getDaysUntilDue(dueAt: string): number {
 /**
  * Check if a task is scheduled for the future (should be hidden until that date)
  * 
- * @param scheduledAt - ISO-8601 date string or null
+ * @param scheduledAt - Date object, ISO-8601 date string, or null
  * @returns True if task is scheduled for a future date
  */
-export function isScheduledForFuture(scheduledAt: string | null): boolean {
+export function isScheduledForFuture(scheduledAt: Date | string | null): boolean {
   if (!scheduledAt) return false
   
   const scheduled = new Date(scheduledAt)
@@ -457,10 +463,10 @@ export function isScheduledForFuture(scheduledAt: string | null): boolean {
  * @returns Numeric focus score (higher = more important)
  */
 export function calculateFocusScore(
-  task: Pick<TaskState, 'priority' | 'due_at' | 'status' | 'agent_actionable' | 'scheduled_at'>
+  task: Pick<TaskState, 'priority' | 'dueAt' | 'status' | 'agentActionable' | 'scheduledAt'>
 ): number {
   // Skip tasks scheduled for the future
-  if (isScheduledForFuture(task.scheduled_at)) {
+  if (isScheduledForFuture(task.scheduledAt)) {
     return -1 // Negative score means "don't show"
   }
   
@@ -476,8 +482,8 @@ export function calculateFocusScore(
   score += task.priority * 10
   
   // Urgency weight based on due date (0-60+ points)
-  if (task.due_at) {
-    const daysUntilDue = getDaysUntilDue(task.due_at)
+  if (task.dueAt) {
+    const daysUntilDue = getDaysUntilDue(task.dueAt)
     
     if (daysUntilDue < 0) {
       // Overdue: 40 base + 5 per day overdue (capped at +20 more)
@@ -502,7 +508,7 @@ export function calculateFocusScore(
   
   // Non-delegatable tasks get a small boost
   // (tasks the user must do themselves, not agent-actionable)
-  if (task.agent_actionable === 0) {
+  if (!task.agentActionable) {
     score += 5
   }
   
@@ -541,7 +547,7 @@ export function getFocusTasks(
     if (!includeInbox && task.status === 'inbox') return false
     
     // Skip future-scheduled tasks
-    if (isScheduledForFuture(task.scheduled_at)) return false
+    if (isScheduledForFuture(task.scheduledAt)) return false
     
     return true
   })
@@ -574,7 +580,7 @@ export function getTaskCounts(tasks: TaskState[]): {
   
   for (const task of tasks) {
     if (task.status === 'done' || task.status === 'cancelled') continue
-    if (isScheduledForFuture(task.scheduled_at)) continue
+    if (isScheduledForFuture(task.scheduledAt)) continue
     
     total++
     
@@ -587,10 +593,10 @@ export function getTaskCounts(tasks: TaskState[]): {
       inProgress++
     }
     
-    if (task.due_at) {
-      if (isOverdue(task.due_at)) {
+    if (task.dueAt) {
+      if (isOverdue(task.dueAt)) {
         overdue++
-      } else if (isDueToday(task.due_at)) {
+      } else if (isDueToday(task.dueAt)) {
         dueToday++
       }
     }

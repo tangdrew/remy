@@ -2,15 +2,18 @@
  * Store for threads, messages, tasks, and approvals
  *
  * Uses Zero for reactive state management with real-time sync.
- * The Zero client connects to the hub's Zero cache server and syncs state
- * automatically.
+ * All queries use named queries defined in zero-queries.ts for:
+ * - Type safety
+ * - Server-side permission filtering (ready for future auth)
+ * - Proper Zero sync protocol
+ *
+ * @see https://zero.rocicorp.dev/docs/queries
  */
 
 import type { Message, Thread } from "@remy/core";
 import type { Task } from "@remy/core/types/task";
-import { zql } from "../../../hub/src/db/zero-schema.generated";
 import { useMemo } from "react";
-import { useQuery } from "./zero";
+import { useQuery, queries } from "./zero";
 
 // ============================================================================
 // Type conversion helpers
@@ -20,59 +23,61 @@ import { useQuery } from "./zero";
  * Convert Zero thread row (snake_case, number timestamps) to Thread (camelCase, Date objects)
  */
 function convertThread(row: any): Thread {
-	return {
-		id: row.id,
-		title: row.title ?? null,
-		status: row.status ?? "active",
-		sourceType: row.source_type ?? "user",
-		sourceId: row.source_id ?? null,
-		isTitleGenerated: row.is_title_generated ?? false,
-		toolConfig: row.tool_config ?? null,
-		createdAt: row.created_at ? new Date(row.created_at) : new Date(),
-		updatedAt: row.updated_at ? new Date(row.updated_at) : new Date(),
-	};
+  return {
+    id: row.id,
+    title: row.title ?? null,
+    status: row.status ?? "active",
+    sourceType: row.source_type ?? "user",
+    sourceId: row.source_id ?? null,
+    isTitleGenerated: row.is_title_generated ?? false,
+    toolConfig: row.tool_config ?? null,
+    createdAt: row.created_at ? new Date(row.created_at) : new Date(),
+    updatedAt: row.updated_at ? new Date(row.updated_at) : new Date(),
+  };
 }
 
 /**
  * Convert Zero message row (snake_case, number timestamps) to Message (camelCase, Date objects)
  */
 function convertMessage(row: any): Message {
-	return {
-		id: row.id,
-		threadId: row.thread_id,
-		role: row.role as Message["role"],
-		content: row.content,
-		createdAt: row.created_at ? new Date(row.created_at) : new Date(),
-	};
+  return {
+    id: row.id,
+    threadId: row.thread_id,
+    role: row.role as Message["role"],
+    content: row.content,
+    createdAt: row.created_at ? new Date(row.created_at) : new Date(),
+  };
 }
 
 /**
  * Convert Zero task row (snake_case, number timestamps) to Task (camelCase, Date objects)
  */
 function convertTask(row: any): Task {
-	return {
-		id: row.id,
-		source: row.source ?? "web",
-		sourceId: row.source_id ?? null,
-		title: row.title,
-		description: row.description ?? null,
-		status: row.status ?? "inbox",
-		priority: row.priority ?? 0,
-		dueAt: row.due_at ? new Date(row.due_at) : null,
-		scheduledAt: row.scheduled_at ? new Date(row.scheduled_at) : null,
-		project: row.project ?? null,
-		tags: row.tags ?? [],
-		obsidianFile: row.obsidian_file ?? null,
-		obsidianLine: row.obsidian_line ?? null,
-		obsidianChecksum: row.obsidian_checksum ?? null,
-		obsidianSyncedAt: row.obsidian_synced_at ? new Date(row.obsidian_synced_at) : null,
-		threadId: row.thread_id ?? null,
-		agentActionable: row.agent_actionable === 1,
-		sortOrder: row.sort_order ?? null,
-		completedAt: row.completed_at ? new Date(row.completed_at) : null,
-		createdAt: row.created_at ? new Date(row.created_at) : new Date(),
-		updatedAt: row.updated_at ? new Date(row.updated_at) : new Date(),
-	};
+  return {
+    id: row.id,
+    source: row.source ?? "web",
+    sourceId: row.source_id ?? null,
+    title: row.title,
+    description: row.description ?? null,
+    status: row.status ?? "inbox",
+    priority: row.priority ?? 0,
+    dueAt: row.due_at ? new Date(row.due_at) : null,
+    scheduledAt: row.scheduled_at ? new Date(row.scheduled_at) : null,
+    project: row.project ?? null,
+    tags: row.tags ?? [],
+    obsidianFile: row.obsidian_file ?? null,
+    obsidianLine: row.obsidian_line ?? null,
+    obsidianChecksum: row.obsidian_checksum ?? null,
+    obsidianSyncedAt: row.obsidian_synced_at
+      ? new Date(row.obsidian_synced_at)
+      : null,
+    threadId: row.thread_id ?? null,
+    agentActionable: row.agent_actionable === 1,
+    sortOrder: row.sort_order ?? null,
+    completedAt: row.completed_at ? new Date(row.completed_at) : null,
+    createdAt: row.created_at ? new Date(row.created_at) : new Date(),
+    updatedAt: row.updated_at ? new Date(row.updated_at) : new Date(),
+  };
 }
 
 // ============================================================================
@@ -84,23 +89,26 @@ function convertTask(row: any): Task {
  * Threads are ordered by updatedAt descending (most recent first)
  */
 export function useThreads(): Thread[] {
-	const [rows] = useQuery(zql.threads.orderBy("updated_at", "desc"));
+  const [rows, result] = useQuery(queries.threads.all());
 
-	return useMemo(() => {
-		return rows.map(convertThread);
-	}, [rows]);
+  // Debug logging
+  console.log(`[useThreads] rows=${rows.length}, resultType=${result.type}`);
+
+  return useMemo(() => {
+    return rows.map(convertThread);
+  }, [rows]);
 }
 
 /**
  * Hook to get a single thread by ID
  */
 export function useThread(threadId: string): Thread | undefined {
-	const [rows] = useQuery(zql.threads.where("id", threadId).limit(1));
+  const [rows] = useQuery(queries.threads.byId({ id: threadId }));
 
-	return useMemo(() => {
-		if (rows.length === 0) return undefined;
-		return convertThread(rows[0]);
-	}, [rows]);
+  return useMemo(() => {
+    if (rows.length === 0) return undefined;
+    return convertThread(rows[0]);
+  }, [rows]);
 }
 
 // ============================================================================
@@ -112,29 +120,31 @@ export function useThread(threadId: string): Thread | undefined {
  * Messages are ordered by createdAt ascending (oldest first)
  */
 export function useThreadMessages(threadId: string) {
-	const [rows] = useQuery(
-		zql.messages
-			.where("thread_id", threadId)
-			.orderBy("created_at", "asc")
-	);
+  const [rows, result] = useQuery(queries.messages.byThread({ threadId }));
 
-	const messages = useMemo(() => {
-		return rows.map(convertMessage);
-	}, [rows]);
+  // Debug logging
+  console.log(`[useThreadMessages] threadId=${threadId}, rows=${rows.length}, resultType=${result.type}`);
+  if (rows.length > 0) {
+    console.log(`[useThreadMessages] First row:`, rows[0]);
+  }
 
-	// Return object matching the old interface for compatibility
-	return {
-		messages,
-		isLoading: false, // Zero queries are always "loaded" (may be empty initially)
-		refetch: () => {
-			// No-op - Zero handles real-time sync automatically
-			console.log("[Store] refetch() called - data is already synced via Zero");
-		},
-		addMessage: (_message: Message) => {
-			// No-op - mutations should go through hub API
-			console.log("[Store] addMessage() - messages should be added via hub API");
-		},
-	};
+  const messages = useMemo(() => {
+    return rows.map(convertMessage);
+  }, [rows]);
+
+  // Return object matching the old interface for compatibility
+  return {
+    messages,
+    isLoading: false, // Zero queries are always "loaded" (may be empty initially)
+    refetch: () => {
+      // No-op - Zero handles real-time sync automatically
+      console.log("[Store] refetch() called - data is already synced via Zero");
+    },
+    addMessage: (_message: Message) => {
+      // No-op - mutations should go through hub API
+      console.log("[Store] addMessage() - messages should be added via hub API");
+    },
+  };
 }
 
 // ============================================================================
@@ -146,23 +156,34 @@ export function useThreadMessages(threadId: string) {
  * Tasks are ordered by sortOrder (for manual ordering)
  */
 export function useTasks(): Task[] {
-	const [rows] = useQuery(zql.tasks.orderBy("sort_order", "asc"));
+  const [rows] = useQuery(queries.tasks.all());
 
-	return useMemo(() => {
-		return rows.map(convertTask);
-	}, [rows]);
+  return useMemo(() => {
+    return rows.map(convertTask);
+  }, [rows]);
 }
 
 /**
  * Hook to get a single task by ID
  */
 export function useTask(taskId: string): Task | undefined {
-	const [rows] = useQuery(zql.tasks.where("id", taskId).limit(1));
+  const [rows] = useQuery(queries.tasks.byId({ id: taskId }));
 
-	return useMemo(() => {
-		if (rows.length === 0) return undefined;
-		return convertTask(rows[0]);
-	}, [rows]);
+  return useMemo(() => {
+    if (rows.length === 0) return undefined;
+    return convertTask(rows[0]);
+  }, [rows]);
+}
+
+/**
+ * Hook to get tasks by status
+ */
+export function useTasksByStatus(status: string): Task[] {
+  const [rows] = useQuery(queries.tasks.byStatus({ status }));
+
+  return useMemo(() => {
+    return rows.map(convertTask);
+  }, [rows]);
 }
 
 // ============================================================================
@@ -173,13 +194,11 @@ export function useTask(taskId: string): Task | undefined {
  * Hook to get all pending approvals
  */
 export function useApprovals() {
-	const [rows] = useQuery(
-		zql.approvals.where("status", "pending").orderBy("created_at", "desc")
-	);
+  const [rows] = useQuery(queries.approvals.pending());
 
-	return useMemo(() => {
-		return rows;
-	}, [rows]);
+  return useMemo(() => {
+    return rows;
+  }, [rows]);
 }
 
 // ============================================================================
@@ -191,7 +210,9 @@ export function useApprovals() {
  * @deprecated No longer needed - Zero client initializes automatically
  */
 export async function initializeStore(): Promise<void> {
-	console.log("[Store] initializeStore() is deprecated - Zero handles initialization");
+  console.log(
+    "[Store] initializeStore() is deprecated - Zero handles initialization"
+  );
 }
 
 /**
@@ -199,9 +220,9 @@ export async function initializeStore(): Promise<void> {
  * @deprecated Use hub API to create threads
  */
 export function insertThread(_thread: Thread) {
-	console.warn(
-		"[Store] insertThread() is deprecated - threads are synced via Zero",
-	);
+  console.warn(
+    "[Store] insertThread() is deprecated - threads are synced via Zero"
+  );
 }
 
 /**
@@ -209,9 +230,9 @@ export function insertThread(_thread: Thread) {
  * @deprecated Use hub API to update threads
  */
 export function updateThread(_threadId: string, _updates: Partial<Thread>) {
-	console.warn(
-		"[Store] updateThread() is deprecated - threads are synced via Zero",
-	);
+  console.warn(
+    "[Store] updateThread() is deprecated - threads are synced via Zero"
+  );
 }
 
 /**
@@ -219,9 +240,9 @@ export function updateThread(_threadId: string, _updates: Partial<Thread>) {
  * @deprecated Use hub API to delete threads
  */
 export function deleteThread(_threadId: string) {
-	console.warn(
-		"[Store] deleteThread() is deprecated - threads are synced via Zero",
-	);
+  console.warn(
+    "[Store] deleteThread() is deprecated - threads are synced via Zero"
+  );
 }
 
 /**
@@ -229,9 +250,9 @@ export function deleteThread(_threadId: string) {
  * @deprecated Use hub API to send messages
  */
 export function insertMessage(_message: Message) {
-	console.warn(
-		"[Store] insertMessage() is deprecated - messages are synced via Zero",
-	);
+  console.warn(
+    "[Store] insertMessage() is deprecated - messages are synced via Zero"
+  );
 }
 
 /**
@@ -239,8 +260,8 @@ export function insertMessage(_message: Message) {
  * @deprecated Optimistic updates are handled by Zero
  */
 export function addMessageToState(
-	_setMessages: React.Dispatch<React.SetStateAction<Message[]>>,
-	_message: Message,
+  _setMessages: React.Dispatch<React.SetStateAction<Message[]>>,
+  _message: Message
 ) {
-	console.warn("[Store] addMessageToState() is deprecated");
+  console.warn("[Store] addMessageToState() is deprecated");
 }

@@ -102,10 +102,9 @@ export async function fetchToolCalls(
 
   const json = await response.json();
 
-  // Handle various response formats
-  const data = (
-    Array.isArray(json) ? json : json.toolCalls ?? json.data ?? []
-  ) as Array<{
+  // Handle various response formats - API may return {} instead of [] for empty
+  const rawData = Array.isArray(json) ? json : json.toolCalls ?? json.data;
+  const data = (Array.isArray(rawData) ? rawData : []) as Array<{
     id: string;
     threadId: string;
     tool: string;
@@ -382,9 +381,9 @@ export async function fetchWorkers(): Promise<Worker[]> {
   const json = await response.json();
 
   // Handle various response formats: [...], { data: [...] }, { workers: [...] }
-  const data = (
-    Array.isArray(json) ? json : json.workers ?? json.data ?? []
-  ) as Array<{
+  // API may return {} instead of [] for empty results
+  const rawData = Array.isArray(json) ? json : json.workers ?? json.data;
+  const data = (Array.isArray(rawData) ? rawData : []) as Array<{
     id: string;
     name: string | null;
     secretHash: string;
@@ -464,10 +463,12 @@ export async function fetchSchedules(): Promise<Schedule[]> {
   const json = await response.json();
 
   // Handle various response formats: [...], { data: [...] }, { schedules: [...] }
+  // API may return {} instead of [] for empty results
   // biome-ignore lint/suspicious/noExplicitAny: API response parsing
-  const data = Array.isArray(json)
+  const rawData = Array.isArray(json)
     ? json
-    : (json as any).schedules ?? (json as any).data ?? [];
+    : (json as any).schedules ?? (json as any).data;
+  const data = Array.isArray(rawData) ? rawData : [];
 
   // Convert each schedule using shared parser
   return data.map((item: unknown) => parseScheduleResponse(item));

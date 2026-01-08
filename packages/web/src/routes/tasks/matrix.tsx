@@ -66,11 +66,11 @@ function MatrixRoute() {
 					return b.priority - a.priority;
 				}
 				// Then by due date (ascending, nulls last)
-				if (a.due_at && b.due_at) {
-					return new Date(a.due_at).getTime() - new Date(b.due_at).getTime();
+				if (a.dueAt && b.dueAt) {
+					return new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime();
 				}
-				if (a.due_at) return -1;
-				if (b.due_at) return 1;
+				if (a.dueAt) return -1;
+				if (b.dueAt) return 1;
 				return 0;
 			});
 		};

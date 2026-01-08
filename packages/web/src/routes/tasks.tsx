@@ -5,6 +5,8 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/tasks")({
 	component: TasksLayout,
+	// Disable SSR for this route since Zero requires client-side rendering
+	ssr: false,
 });
 
 function TasksLayout() {
