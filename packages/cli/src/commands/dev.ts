@@ -19,7 +19,6 @@ import { join } from 'node:path'
 import { createServer } from '@remy/hub'
 import { setApprovalsDatabase } from '@remy/hub/approval/queries'
 import { createDrizzleDatabase } from '@remy/hub/db'
-import { runMigrations } from '@remy/hub/db/drizzle-migrate'
 import { setMessagesDatabase } from '@remy/hub/db/queries/messages'
 import { setScheduleRunsDatabase } from '@remy/hub/db/queries/schedule-runs'
 import { setSchedulesDatabase } from '@remy/hub/db/queries/schedules'
@@ -147,11 +146,15 @@ async function startDev(options: DevOptions): Promise<void> {
     })
     console.log(`✅ Stream server running on http://${host}:${streamPort}`)
 
-    // 2. Initialize Drizzle database (for new query functions)
+    // 2. Initialize Drizzle database (Postgres via DATABASE_URL)
     console.log('🗄️  Initializing Drizzle database...')
-    const drizzleDbPath = dataDir ? join(dataDir, 'hub.db') : join(process.cwd(), '.data', 'hub.db')
-    await runMigrations({ dbPath: drizzleDbPath, verbose: false })
-    const drizzleDb = createDrizzleDatabase(drizzleDbPath)
+    if (!process.env.DATABASE_URL) {
+      throw new Error(
+        'DATABASE_URL environment variable is required. Set it to your Postgres connection string.'
+      )
+    }
+    // Note: Schema should be pushed via `bun run db:push` before starting
+    const drizzleDb = createDrizzleDatabase()
     setThreadsDatabase(drizzleDb)
     setMessagesDatabase(drizzleDb)
     console.log('✅ Drizzle database initialized')

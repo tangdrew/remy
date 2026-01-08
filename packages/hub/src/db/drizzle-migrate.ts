@@ -20,14 +20,15 @@ interface MigrateOptions {
  * Create all tables if they don't exist
  */
 export async function runMigrations(options: MigrateOptions = {}): Promise<void> {
-  const dbPath = options.dbPath ?? '.data/hub.db'
+  // Use DATABASE_URL from environment, or explicit dbPath if provided
+  const connectionString = options.dbPath ?? process.env.DATABASE_URL
   const verbose = options.verbose ?? true
 
   if (verbose) {
-    console.log(`[migrate] Opening database: ${dbPath}`)
+    console.log(`[migrate] Opening database: ${connectionString ?? '(from DATABASE_URL)'}`)
   }
 
-  const db = createDrizzleDatabase(dbPath)
+  const db = createDrizzleDatabase(connectionString)
 
   // Create tables using raw SQL
   // Note: In production, you would use drizzle-kit push or drizzle-kit migrate
