@@ -20,8 +20,8 @@ import type { HubDatabase } from '../db/drizzle-client.js'
 import { createMessage, listMessages } from '../db/queries/messages.js'
 import { createScheduleRun, updateScheduleRun } from '../db/queries/schedule-runs.js'
 import { createThread } from '../db/queries/threads.js'
-import type { StreamManager } from '../streams/index.js'
 import { expandTemplate } from './cron.js'
+
 import { functionRegistry } from './function-registry.js'
 
 /**
@@ -48,7 +48,6 @@ export class MissingToolsError extends Error {
 
 export interface ScheduleExecutorOptions {
   db: HubDatabase
-  streamManager: StreamManager
   agentConfig: ReturnType<typeof createHubAgent>
   /** Function to get current worker tools (called at execution time to get fresh tools) */
   getWorkerTools: () => Record<string, Tool>
@@ -70,7 +69,6 @@ export interface ExecuteOptions {
  */
 export class ScheduleExecutor {
   private db: HubDatabase
-  private streamManager: StreamManager
   private agentConfig: ReturnType<typeof createHubAgent>
   private getWorkerTools: () => Record<string, Tool>
   private runAgentConversation: typeof runAgentConversation
@@ -80,7 +78,6 @@ export class ScheduleExecutor {
     runAgentConversationFn: typeof runAgentConversation
   ) {
     this.db = options.db
-    this.streamManager = options.streamManager
     this.agentConfig = options.agentConfig
     this.getWorkerTools = options.getWorkerTools
     this.runAgentConversation = runAgentConversationFn
@@ -287,7 +284,6 @@ export class ScheduleExecutor {
           threadId: thread.id,
           clientId: `schedule:${schedule.id}`,
         },
-        this.streamManager,
         filteredTools
       )
 

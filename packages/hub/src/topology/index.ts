@@ -9,8 +9,6 @@
  * - Latency metrics
  */
 
-import type { StreamManager } from '../streams'
-
 export interface TopologyData {
   hub: {
     uptime: number
@@ -46,26 +44,13 @@ export interface TopologyData {
 }
 
 /**
- * Get topology data from StreamManager
+ * Get topology data
  */
-export function getTopology(
-  streamManager: StreamManager,
-  startedAt: Date,
-  version = '1.0.0'
-): TopologyData {
+export function getTopology(startedAt: Date, version = '1.0.0'): TopologyData {
   const now = new Date()
   const uptime = now.getTime() - startedAt.getTime()
 
-  // Get connected entities
-  const entities = streamManager.getConnectedEntities()
-
-  // Separate workers and clients
-  const workers = entities.filter((e) => e.type === 'worker')
-  const clients = entities.filter((e) => e.type === 'client')
-
-  // Get message stats from StreamManager
-  const stats = streamManager.getMessageStats()
-
+  // StreamManager has been removed - return empty topology data
   return {
     hub: {
       uptime,
@@ -74,29 +59,19 @@ export function getTopology(
     },
     connections: {
       workers: {
-        count: workers.length,
-        list: workers.map((w) => ({
-          id: w.id,
-          connectedAt: w.connectedAt,
-          messageCount: stats.messageCountByEntity.get(`worker:${w.id}`) || 0,
-          lastMessageAt: stats.lastMessageByEntity.get(`worker:${w.id}`) || null,
-        })),
+        count: 0,
+        list: [],
       },
       clients: {
-        count: clients.length,
-        list: clients.map((c) => ({
-          id: c.id,
-          connectedAt: c.connectedAt,
-          messageCount: stats.messageCountByEntity.get(`client:${c.id}`) || 0,
-          lastMessageAt: stats.lastMessageByEntity.get(`client:${c.id}`) || null,
-        })),
+        count: 0,
+        list: [],
       },
     },
     metrics: {
-      totalMessages: stats.totalMessages,
-      averageLatency: stats.averageLatency,
-      maxLatency: stats.maxLatency,
-      minLatency: stats.minLatency,
+      totalMessages: 0,
+      averageLatency: null,
+      maxLatency: null,
+      minLatency: null,
     },
   }
 }
