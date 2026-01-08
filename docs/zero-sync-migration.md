@@ -2,35 +2,32 @@
 
 > Comprehensive guide for migrating Remy from SQLite/Outbox/Durable Streams to Zero Sync (Postgres + zero-cache)
 
-**Status:** Phase 3 Complete  
+**Status:** Phase 4 Complete  
 **Estimated Effort:** 6-9 weeks  
-**Last Updated:** 2026-01-07
+**Last Updated:** 2026-01-08
 
 ### Next Steps (Pick Up Here)
 
-**Phase 4: Worker Protocol Migration** - Replace SSE with HTTP polling for workers
+**Phase 5: Cleanup** - Remove legacy sync code and finalize migration
 
-1. **Implement HTTP worker API endpoints** in `packages/hub/src/api/workers.ts`:
-   - `POST /api/workers/register` - Worker registration
-   - `POST /api/workers/:id/heartbeat` - Keepalive
-   - `GET /api/workers/:id/poll-tasks` - Long-polling for tasks
-   - `POST /api/workers/:id/submit-result` - Result submission
+1. **Remove legacy SSE endpoints** from `packages/hub/src/server.ts`:
+   - `GET /workers/:workerId/commands` - SSE stream (deprecated)
+   - `POST /workers/:workerId/events` - Legacy event handler
 
-2. **Update worker connection class** in `packages/worker/src/stream/connection.ts`:
-   - Replace `EventSource` SSE with HTTP polling loop
-   - Add `pollLoop()` for task fetching
-   - Add `heartbeatLoop()` for keepalive
-   - Keep same public API for compatibility
+2. **Remove StreamManager worker code** from `packages/hub/src/streams/index.ts`:
+   - Worker subscription handling (marked @deprecated)
+   - Keep client SSE functionality
 
-3. **Test the new protocol**:
-   - Worker registration and heartbeat
-   - Task polling and execution
-   - Result submission
-   - Reconnection handling
+3. **Remove outbox and durable streams code**:
+   - Delete `packages/hub/src/streams/publisher.ts`
+   - Delete `packages/hub/src/streams/compaction.ts`
+   - Delete `packages/hub/src/streams/snapshots.ts`
+   - Delete `packages/hub/src/streams/retention.ts`
+   - Delete `packages/hub/src/streams/server.ts`
 
-4. **Remove legacy SSE code** after testing
-
-See [Section 7: Worker Protocol Migration](#7-worker-protocol-migration) for implementation details.
+4. **Update package dependencies**:
+   - Remove unused sync-related packages
+   - Clean up imports
 
 ---
 
@@ -41,7 +38,7 @@ See [Section 7: Worker Protocol Migration](#7-worker-protocol-migration) for imp
 | 1. Postgres Setup | ✅ Complete | Schema converted, docker-compose ready |
 | 2. zero-cache Setup | ✅ Complete | zero-cache deployed, replicating from Postgres |
 | 3. Web Client Migration | ✅ Complete | TanstackDB replaced with Zero React hooks |
-| 4. Worker Protocol | ⏳ Not Started | SSE → HTTP polling |
+| 4. Worker Protocol | ✅ Complete | SSE → HTTP polling |
 | 5. Cleanup | ⏳ Not Started | Remove legacy sync code |
 
 ---
