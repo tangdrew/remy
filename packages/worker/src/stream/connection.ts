@@ -132,7 +132,8 @@ export class HubConnection {
       method,
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${this.workerSecret}`,
+        // Auth format: "Bearer worker:id:secret"
+        Authorization: `Bearer worker:${this.workerId}:${this.workerSecret}`,
         ...extraHeaders,
       },
       body: JSON.stringify(event),
@@ -158,17 +159,23 @@ export class HubConnection {
    * Poll for tasks from hub
    */
   private async pollLoop(): Promise<void> {
+    // Wait a bit for registration to complete before starting to poll
+    await sleep(this.pollInterval)
+
     while (this.running) {
       try {
         const response = await fetch(`${this.hubUrl}/api/workers/${this.workerId}/poll-tasks`, {
           headers: {
-            Authorization: `Bearer ${this.workerSecret}`,
+            Authorization: `Bearer worker:${this.workerId}:${this.workerSecret}`,
           },
         })
 
         if (!response.ok) {
-          const error = await this.parseErrorResponse(response)
-          this.onError(new Error(`Poll failed: ${error}`))
+          // Don't log 401 errors - they happen briefly during startup before registration
+          if (response.status !== 401) {
+            const error = await this.parseErrorResponse(response)
+            this.onError(new Error(`Poll failed: ${error}`))
+          }
         } else {
           const data = (await response.json()) as PollResponse
           for (const task of data.tasks) {
@@ -195,7 +202,7 @@ export class HubConnection {
         await fetch(`${this.hubUrl}/api/workers/${this.workerId}/heartbeat`, {
           method: 'POST',
           headers: {
-            Authorization: `Bearer ${this.workerSecret}`,
+            Authorization: `Bearer worker:${this.workerId}:${this.workerSecret}`,
           },
         })
       } catch (error) {
