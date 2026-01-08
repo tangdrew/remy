@@ -208,21 +208,36 @@ plugins:
 
 ### Web Client Configuration
 
-Create `packages/web/.env` from the example:
+The web client uses Vite's environment file loading. Files are loaded based on mode:
+
+| File | When Loaded |
+|------|-------------|
+| `.env.development` | `make dev-web` (development mode) |
+| `.env.production` | `make prod-web` (production mode) |
+| `.env.local` | Always loaded, local overrides (gitignored) |
+
+Default files are provided in `packages/web/`:
 
 ```bash
-cp packages/web/.env.example packages/web/.env
+# Development (already configured)
+# .env.development
+VITE_HUB_URL=http://localhost:7430
+VITE_ZERO_CACHE_URL=http://localhost:4848
+
+# Production (already configured with fallbacks)
+# .env.production  
+VITE_HUB_URL=http://localhost:7420
+VITE_ZERO_CACHE_URL=http://localhost:4848
 ```
 
-Edit for your environment:
+For Tailscale production, create `packages/web/.env.production.local`:
 ```bash
-# Development
-VITE_HUB_URL=http://localhost:7430
-VITE_STREAM_URL=http://localhost:7431/v1/stream/state:default
-
-# Production (with Tailscale)
 VITE_HUB_URL=https://your-server.tailnet.ts.net:7420
-VITE_STREAM_URL=https://your-server.tailnet.ts.net:7421/v1/stream/state:default
+```
+
+Or let the Makefile auto-detect your Tailscale hostname (recommended):
+```bash
+make prod-web  # Auto-sets VITE_HUB_URL if Tailscale is detected
 ```
 
 ## Tailscale Integration

@@ -32,17 +32,17 @@ export function TaskItem({
     onToggle?.(task);
   };
 
-  const overdue = isOverdue(task.due_at);
-  const dueToday = isDueToday(task.due_at);
-  const dueDateFormatted = formatDueDate(task.due_at);
-  const createdDateFormatted = formatRelativeDate(task.created_at);
-  const completedDateFormatted = formatRelativeDate(task.completed_at);
+  const overdue = isOverdue(task.dueAt);
+  const dueToday = isDueToday(task.dueAt);
+  const dueDateFormatted = formatDueDate(task.dueAt);
+  const createdDateFormatted = formatRelativeDate(task.createdAt);
+  const completedDateFormatted = formatRelativeDate(task.completedAt);
   
-  // Parse tags
-  const tags = task.tags ? JSON.parse(task.tags) : [];
+  // Parse tags - handle both string (JSON) and array formats
+  const tags = Array.isArray(task.tags) ? task.tags : (task.tags ? JSON.parse(task.tags) : []);
   
   // Determine which secondary date to show
-  const secondaryDate = showCompletedDate && task.completed_at 
+  const secondaryDate = showCompletedDate && task.completedAt 
     ? completedDateFormatted
     : showCreatedDate 
     ? createdDateFormatted 
@@ -107,9 +107,9 @@ export function TaskItem({
         </div>
 
         {/* Metadata Row */}
-        {(task.description || task.due_at || task.project) && (
+        {(task.description || task.dueAt || task.project) && (
           <div className="flex items-center gap-3 text-xs text-muted-foreground">
-            {task.due_at && (
+            {task.dueAt && (
               <span className={cn(
                 "flex items-center gap-1",
                 overdue && "text-red-500 font-medium",

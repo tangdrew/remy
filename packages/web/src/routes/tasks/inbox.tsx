@@ -7,12 +7,14 @@ import type { SortOption } from "@/lib/task-utils";
 
 export const Route = createFileRoute("/tasks/inbox")({
   component: InboxRoute,
+  // Disable SSR for this route since Zero requires client-side rendering
+  ssr: false,
 });
 
-// Default sort: by due date (asc), then created_at (desc)
+// Default sort: by due date (asc), then createdAt (desc)
 const defaultSort: SortOption[] = [
-  { field: "due_at", direction: "asc" },
-  { field: "created_at", direction: "desc" },
+  { field: "dueAt", direction: "asc" },
+  { field: "createdAt", direction: "desc" },
 ];
 
 function InboxRoute() {

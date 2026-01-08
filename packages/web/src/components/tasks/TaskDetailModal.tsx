@@ -68,10 +68,10 @@ export function TaskDetailModal({ task, open, onOpenChange }: TaskDetailModalPro
       setDescription(task.description || "");
       setStatus(task.status as TaskStatus);
       setPriority(String(task.priority));
-      setDueAt(task.due_at ? task.due_at.split("T")[0] : "");
+      setDueAt(task.dueAt ? (task.dueAt instanceof Date ? task.dueAt.toISOString().split("T")[0] : String(task.dueAt).split("T")[0]) : "");
       setProject(task.project || "");
-      // Parse tags from JSON string
-      const parsedTags = task.tags ? JSON.parse(task.tags) : [];
+      // Parse tags - handle both string (JSON) and array formats
+      const parsedTags = Array.isArray(task.tags) ? task.tags : (task.tags ? JSON.parse(task.tags) : []);
       setTags(Array.isArray(parsedTags) ? parsedTags.join(", ") : "");
     }
   }, [task]);

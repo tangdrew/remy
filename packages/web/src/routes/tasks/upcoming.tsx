@@ -7,12 +7,14 @@ import type { SortOption } from "@/lib/task-utils";
 
 export const Route = createFileRoute("/tasks/upcoming")({
   component: UpcomingRoute,
+  // Disable SSR for this route since Zero requires client-side rendering
+  ssr: false,
 });
 
-// Default sort: by due date (asc), then created_at (desc)
+// Default sort: by due date (asc), then createdAt (desc)
 const defaultSort: SortOption[] = [
-  { field: "due_at", direction: "asc" },
-  { field: "created_at", direction: "desc" },
+  { field: "dueAt", direction: "asc" },
+  { field: "createdAt", direction: "desc" },
 ];
 
 function UpcomingRoute() {
@@ -25,8 +27,8 @@ function UpcomingRoute() {
     
     return allTasks.filter((t) => {
       if (t.status === "done" || t.status === "cancelled") return false;
-      if (!t.due_at) return false;
-      return new Date(t.due_at) > now;
+      if (!t.dueAt) return false;
+      return new Date(t.dueAt) > now;
     });
   }, [allTasks]);
 
