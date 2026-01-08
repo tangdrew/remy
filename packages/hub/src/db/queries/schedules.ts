@@ -1,11 +1,10 @@
 /**
  * Database queries for schedules
  *
- * Uses Drizzle ORM with outbox pattern for reliable event publication.
+ * Uses Drizzle ORM with Postgres for data storage.
  */
 
 import type { Schedule } from '@remy/core'
-import { type ScheduleState } from '@remy/core/state/schema'
 import { generateScheduleId } from '@remy/core/utils'
 import { eq } from 'drizzle-orm'
 import type { HubDatabase } from '../drizzle-client'
@@ -165,7 +164,7 @@ export interface UpdateScheduleInput {
 /**
  * Create a new schedule
  *
- * Uses transactional outbox pattern to ensure reliable event publication.
+ * Data is stored in Postgres and synced via Zero Sync.
  */
 export async function createSchedule(input: CreateScheduleInput): Promise<Schedule> {
   const db = getDb()
@@ -210,19 +209,10 @@ export async function createSchedule(input: CreateScheduleInput): Promise<Schedu
     created_at: now,
   }
 
-  // Transaction: insert schedule + outbox event
-  const result = await db.transaction(async (tx) => {
-    // Insert schedule
-    await tx.insert(schedules).values(scheduleData)
+  // Insert schedule (data is stored in Postgres and synced via Zero Sync)
+  await db.insert(schedules).values(scheduleData)
 
-    // TODO: Create State Protocol event (using snake_case for state schema)
-    // State schema expects JSON strings for jsonb fields
-    // Outbox pattern temporarily disabled - needs stateSchema and outbox imports
-    // const event = stateSchema.schedules.insert({ ... })
-    // await tx.insert(outbox).values({ stream_name: 'state:default', event_json: JSON.stringify(event) })
-
-    return scheduleData
-  })
+  const result = scheduleData
 
   return rowToSchedule(result)
 }
@@ -248,7 +238,7 @@ export async function listSchedules(): Promise<Schedule[]> {
 /**
  * Update a schedule
  *
- * Uses transactional outbox pattern to ensure reliable event publication.
+ * Data is stored in Postgres and synced via Zero Sync.
  */
 export async function updateSchedule(
   id: string,
@@ -261,59 +251,50 @@ export async function updateSchedule(
     return await getSchedule(id)
   }
 
-  // Transaction: update schedule + outbox event
-  const result = await db.transaction(async (tx) => {
-    // Get current schedule
-    const [current] = await tx.select().from(schedules).where(eq(schedules.id, id)).limit(1)
-    if (!current) {
-      return null
-    }
+  // Get current schedule
+  const [current] = await db.select().from(schedules).where(eq(schedules.id, id)).limit(1)
+  if (!current) {
+    return null
+  }
 
-    // Build update object
-    const updates: Record<string, unknown> = {}
-    if (input.name !== undefined) updates.name = input.name
-    if (input.type !== undefined) updates.type = input.type
-    if (input.cron !== undefined) updates.cron = input.cron
-    if (input.runAt !== undefined) updates.run_at = input.runAt.toISOString()
-    if (input.enabled !== undefined) updates.enabled = input.enabled
-    if (input.execution !== undefined) updates.execution = input.execution
-    // Agent-specific fields
-    if (input.prompt !== undefined) updates.prompt = input.prompt
-    if (input.threadTitleTemplate !== undefined)
-      updates.thread_title_template = input.threadTitleTemplate
-    if (input.allowedTools !== undefined) updates.allowed_tools = input.allowedTools // jsonb columns accept objects directly in Postgres
-    // Function-specific fields
-    if (input.function !== undefined) updates.function = input.function
-    if (input.config !== undefined) updates.function_config = input.config // jsonb columns accept objects directly in Postgres
-    // Shared fields
-    if (input.timezone !== undefined) updates.timezone = input.timezone
-    if (input.nextRunAt !== undefined)
-      updates.next_run_at = input.nextRunAt ? input.nextRunAt.toISOString() : null
-    if (input.lastRunAt !== undefined)
-      updates.last_run_at = input.lastRunAt ? input.lastRunAt.toISOString() : null
-    if (input.retryEnabled !== undefined) updates.retry_enabled = input.retryEnabled
-    if (input.maxRetries !== undefined) updates.max_retries = input.maxRetries
-    if (input.retryDelayMs !== undefined) updates.retry_delay_ms = input.retryDelayMs
-    if (input.retryBackoffMultiplier !== undefined)
-      updates.retry_backoff_multiplier = input.retryBackoffMultiplier
+  // Build update object
+  const updates: Record<string, unknown> = {}
+  if (input.name !== undefined) updates.name = input.name
+  if (input.type !== undefined) updates.type = input.type
+  if (input.cron !== undefined) updates.cron = input.cron
+  if (input.runAt !== undefined) updates.run_at = input.runAt.toISOString()
+  if (input.enabled !== undefined) updates.enabled = input.enabled
+  if (input.execution !== undefined) updates.execution = input.execution
+  // Agent-specific fields
+  if (input.prompt !== undefined) updates.prompt = input.prompt
+  if (input.threadTitleTemplate !== undefined)
+    updates.thread_title_template = input.threadTitleTemplate
+  if (input.allowedTools !== undefined) updates.allowed_tools = input.allowedTools // jsonb columns accept objects directly in Postgres
+  // Function-specific fields
+  if (input.function !== undefined) updates.function = input.function
+  if (input.config !== undefined) updates.function_config = input.config // jsonb columns accept objects directly in Postgres
+  // Shared fields
+  if (input.timezone !== undefined) updates.timezone = input.timezone
+  if (input.nextRunAt !== undefined)
+    updates.next_run_at = input.nextRunAt ? input.nextRunAt.toISOString() : null
+  if (input.lastRunAt !== undefined)
+    updates.last_run_at = input.lastRunAt ? input.lastRunAt.toISOString() : null
+  if (input.retryEnabled !== undefined) updates.retry_enabled = input.retryEnabled
+  if (input.maxRetries !== undefined) updates.max_retries = input.maxRetries
+  if (input.retryDelayMs !== undefined) updates.retry_delay_ms = input.retryDelayMs
+  if (input.retryBackoffMultiplier !== undefined)
+    updates.retry_backoff_multiplier = input.retryBackoffMultiplier
 
-    // Update schedule
-    await tx.update(schedules).set(updates).where(eq(schedules.id, id))
+  // Update schedule (data is stored in Postgres and synced via Zero Sync)
+  await db.update(schedules).set(updates).where(eq(schedules.id, id))
 
-    // Get updated schedule
-    const [updated] = await tx.select().from(schedules).where(eq(schedules.id, id)).limit(1)
-    if (!updated) {
-      throw new Error('Failed to retrieve updated schedule')
-    }
+  // Get updated schedule
+  const [updated] = await db.select().from(schedules).where(eq(schedules.id, id)).limit(1)
+  if (!updated) {
+    throw new Error('Failed to retrieve updated schedule')
+  }
 
-    // TODO: Create State Protocol event (converting cron to nullable)
-    // State schema expects JSON strings for jsonb fields
-    // Outbox pattern temporarily disabled - needs stateSchema and outbox imports
-    // const event = stateSchema.schedules.update({ ... })
-    // await tx.insert(outbox).values({ stream_name: 'state:default', event_json: JSON.stringify(event) })
-
-    return updated
-  })
+  const result = updated
 
   return result ? rowToSchedule(result) : null
 }
@@ -321,30 +302,19 @@ export async function updateSchedule(
 /**
  * Delete a schedule
  *
- * Uses transactional outbox pattern to ensure reliable event publication.
+ * Data is stored in Postgres and synced via Zero Sync.
  */
 export async function deleteSchedule(id: string): Promise<boolean> {
   const db = getDb()
 
-  // Transaction: delete schedule + outbox event
-  const result = await db.transaction(async (tx) => {
-    // Get current schedule
-    const [current] = await tx.select().from(schedules).where(eq(schedules.id, id)).limit(1)
-    if (!current) {
-      return false
-    }
+  // Get current schedule
+  const [current] = await db.select().from(schedules).where(eq(schedules.id, id)).limit(1)
+  if (!current) {
+    return false
+  }
 
-    // Delete schedule
-    await tx.delete(schedules).where(eq(schedules.id, id))
+  // Delete schedule (data is stored in Postgres and synced via Zero Sync)
+  await db.delete(schedules).where(eq(schedules.id, id))
 
-    // TODO: Create State Protocol event (converting cron to nullable)
-    // State schema expects JSON strings for jsonb fields
-    // Outbox pattern temporarily disabled - needs stateSchema and outbox imports
-    // const event = stateSchema.schedules.delete({ ... })
-    // await tx.insert(outbox).values({ stream_name: 'state:default', event_json: JSON.stringify(event) })
-
-    return true
-  })
-
-  return result
+  return true
 }

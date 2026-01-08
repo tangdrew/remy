@@ -4,8 +4,8 @@
  * Manages client authentication and registration.
  * Clients are applications that consume the PACS Hub API.
  *
- * Note: Client records are internal hub state and are NOT synced to StreamDB.
- * Only application state (threads, messages, workers, etc.) is synced via the outbox pattern.
+ * Note: Client records are internal hub state and are NOT synced via Zero Sync.
+ * Only application state (threads, messages, workers, etc.) is synced via Zero Sync.
  */
 
 import { and, desc, eq } from 'drizzle-orm'
@@ -84,7 +84,7 @@ export async function registerClient(name?: string): Promise<ClientRegistration>
     created_at: now,
   }
 
-  // Insert client (no outbox event - clients are internal hub state, not synced to StreamDB)
+  // Insert client (clients are internal hub state, not synced)
   await db.insert(clients).values(clientData)
 
   const client: Client = {
@@ -196,7 +196,7 @@ export async function deleteClient(id: string): Promise<boolean> {
     return false
   }
 
-  // Delete client (no outbox event - clients are internal hub state, not synced to StreamDB)
+  // Delete client (clients are internal hub state, not synced)
   await db.delete(clients).where(eq(clients.id, id))
 
   return true
@@ -230,7 +230,7 @@ export async function subscribeToThread(clientId: string, threadId: string): Pro
 
   const now = new Date().toISOString()
 
-  // Insert subscription (no outbox event - subscriptions are internal hub state, not synced to StreamDB)
+  // Insert subscription (subscriptions are internal hub state, not synced)
   await db.insert(clientSubscriptions).values({
     client_id: clientId,
     thread_id: threadId,
@@ -263,7 +263,7 @@ export async function unsubscribeFromThread(clientId: string, threadId: string):
     return false
   }
 
-  // Delete subscription (no outbox event - subscriptions are internal hub state, not synced to StreamDB)
+  // Delete subscription (subscriptions are internal hub state, not synced)
   await db
     .delete(clientSubscriptions)
     .where(

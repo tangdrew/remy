@@ -5,7 +5,7 @@
  *
  * The worker:
  * - Loads plugins that provide tools
- * - Connects to the hub via Durable Streams
+ * - Connects to the hub via HTTP/SSE
  * - Executes tool calls dispatched by the hub
  * - Sends heartbeats to stay registered
  */

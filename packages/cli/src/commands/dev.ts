@@ -2,20 +2,18 @@
  * Dev Command - Start all Remy components in one process
  *
  * This command starts:
- * 1. Durable Streams server (real-time state sync on port 7431)
- * 2. Hub server (database + SSE endpoints)
- * 3. Worker runtime (plugin loading + tool execution)
- * 4. Client TUI (terminal interface) - run separately with `bun client`
+ * 1. Hub server (Postgres database + SSE endpoints)
+ * 2. Worker runtime (plugin loading + tool execution)
+ * 3. Client TUI (terminal interface) - run separately with `bun client`
  *
  * Features:
  * - Single process for easy development
  * - Graceful shutdown on SIGINT/SIGTERM
  * - Coordinated startup/teardown
- * - Direct sync between hub and clients via Durable Streams
+ * - Direct sync between hub and clients via Zero Sync (Postgres + zero-cache)
  */
 
 import { existsSync, mkdirSync } from 'node:fs'
-import { join } from 'node:path'
 import { createServer } from '@remy/hub'
 import { setApprovalsDatabase } from '@remy/hub/approval/queries'
 import { createDrizzleDatabase } from '@remy/hub/db'
@@ -28,7 +26,6 @@ import { setThreadsDatabase } from '@remy/hub/db/queries/threads'
 import { setToolCallsDatabase } from '@remy/hub/db/queries/tool-calls'
 import { setWorkersDatabase } from '@remy/hub/registry/workers'
 import type { PluginConfigs } from '@remy/hub/scheduler'
-import { OutboxPublisher, type StreamServer, startStreamServer } from '@remy/hub/streams'
 import type { WorkerRuntime } from '@remy/worker'
 import { Command } from 'commander'
 import { createDevWorker } from './dev-worker'
@@ -36,7 +33,6 @@ import { loadPluginConfigs, getDefaultPluginsDir } from '../plugins/loader'
 
 interface DevOptions {
   port?: string
-  streamPort?: string
   hubUrl?: string
   verbose?: boolean
   dataDir?: string
@@ -49,7 +45,6 @@ interface DevOptions {
  */
 async function startDev(options: DevOptions): Promise<void> {
   const port = options.port ? parseInt(options.port, 10) : 7430
-  const streamPort = options.streamPort ? parseInt(options.streamPort, 10) : 7431
   const host = options.host ?? 'localhost'
   const hubUrl = options.hubUrl ?? `http://${host}:${port}`
   const verbose = options.verbose ?? false
@@ -61,8 +56,6 @@ async function startDev(options: DevOptions): Promise<void> {
   console.log('🚀 Starting Remy in development mode...\n')
 
   // Track components for graceful shutdown
-  let streamServer: StreamServer | null = null
-  let outboxPublisher: OutboxPublisher | null = null
   let hubServer: Awaited<ReturnType<typeof createServer>> | null = null
   let workerRuntime: WorkerRuntime | null = null
   let isShuttingDown = false
@@ -94,20 +87,6 @@ async function startDev(options: DevOptions): Promise<void> {
         console.log('✅ Hub stopped')
       }
 
-      // Stop outbox publisher
-      if (outboxPublisher) {
-        console.log('📤 Stopping outbox publisher...')
-        outboxPublisher.stop()
-        console.log('✅ Outbox publisher stopped')
-      }
-
-      // Finally stop stream server
-      if (streamServer) {
-        console.log('📡 Stopping stream server...')
-        await streamServer.stop()
-        console.log('✅ Stream server stopped')
-      }
-
       console.log('👋 Goodbye!\n')
       process.exit(0)
     } catch (error) {
@@ -131,22 +110,7 @@ async function startDev(options: DevOptions): Promise<void> {
       console.log('💾 Using in-memory database (data will not persist)')
     }
 
-    // 1. Start Durable Streams Server (for real-time sync)
-    console.log('📡 Starting stream server...')
-    const streamDataDir = dataDir
-      ? join(dataDir, 'streams')
-      : join(process.cwd(), '.data', 'streams')
-    if (!existsSync(streamDataDir)) {
-      mkdirSync(streamDataDir, { recursive: true })
-    }
-    streamServer = await startStreamServer({
-      port: streamPort,
-      host,
-      dataDir: streamDataDir,
-    })
-    console.log(`✅ Stream server running on http://${host}:${streamPort}`)
-
-    // 2. Initialize Drizzle database (Postgres via DATABASE_URL)
+    // 1. Initialize Drizzle database (Postgres via DATABASE_URL)
     console.log('🗄️  Initializing Drizzle database...')
     if (!process.env.DATABASE_URL) {
       throw new Error(
@@ -159,7 +123,7 @@ async function startDev(options: DevOptions): Promise<void> {
     setMessagesDatabase(drizzleDb)
     console.log('✅ Drizzle database initialized')
 
-    // 3. Set up remaining database dependencies
+    // 2. Set up remaining database dependencies
     setToolCallsDatabase(drizzleDb)
     setApprovalsDatabase(drizzleDb)
     setWorkersDatabase(drizzleDb)
@@ -169,16 +133,7 @@ async function startDev(options: DevOptions): Promise<void> {
     setSettingsDatabase(drizzleDb)
     console.log('✅ All database modules initialized')
 
-    // 4. Start Outbox Publisher (publishes events from Drizzle to Durable Streams)
-    console.log('📤 Starting outbox publisher...')
-    const streamUrl = `http://localhost:${streamPort}/v1/stream/state:default`
-    outboxPublisher = new OutboxPublisher(drizzleDb, streamUrl, {
-      pollIntervalMs: 100,
-    })
-    await outboxPublisher.start()
-    console.log('✅ Outbox publisher started')
-
-    // 5. Load plugin configs for scheduled functions
+    // 3. Load plugin configs for scheduled functions
     console.log('🔌 Loading plugin configurations...')
     const pluginsDir = getDefaultPluginsDir()
     const pluginConfigs: PluginConfigs = {}
@@ -197,7 +152,7 @@ async function startDev(options: DevOptions): Promise<void> {
       console.warn(`⚠️  Failed to load plugin configs from ${pluginsDir}:`, error)
     }
 
-    // 6. Start Hub Server
+    // 4. Start Hub Server
     console.log('🏢 Starting hub server...')
 
     hubServer = await createServer({
@@ -209,7 +164,7 @@ async function startDev(options: DevOptions): Promise<void> {
     })
     console.log(`✅ Hub server running on http://${host}:${port}\n`)
 
-    // 7. Start Worker Runtime with dev defaults
+    // 5. Start Worker Runtime with dev defaults
     console.log('🔧 Starting worker...')
     workerRuntime = await createDevWorker({
       workerId: process.env.REMY_WORKER_ID ?? `dev-worker-${Date.now()}`,
@@ -221,13 +176,12 @@ async function startDev(options: DevOptions): Promise<void> {
     await workerRuntime.start()
     console.log(`✅ Worker started with ${workerRuntime.getStats().toolCount} tools\n`)
 
-    // 3. Client TUI - run separately with `bun client`
+    // 6. Client TUI - run separately with `bun client`
 
     console.log('━'.repeat(50))
     console.log('✨ Remy is ready!')
     console.log('━'.repeat(50))
     console.log(`Hub:      http://${host}:${port}`)
-    console.log(`Streams:  http://${host}:${streamPort}`)
     console.log(`Worker:   Connected (${workerRuntime.getStats().toolCount} tools)`)
     console.log('━'.repeat(50))
     console.log('\nRun `bun client` in another terminal to start the TUI')
@@ -245,12 +199,6 @@ async function startDev(options: DevOptions): Promise<void> {
     if (hubServer) {
       await hubServer.stop().catch(console.error)
     }
-    if (outboxPublisher) {
-      outboxPublisher.stop()
-    }
-    if (streamServer) {
-      await streamServer.stop().catch(console.error)
-    }
 
     process.exit(1)
   }
@@ -260,9 +208,8 @@ async function startDev(options: DevOptions): Promise<void> {
  * Dev command definition
  */
 export const devCommand = new Command('dev')
-  .description('Start all Remy services in development mode (streams, hub, worker)')
+  .description('Start all Remy services in development mode (hub, worker)')
   .option('-p, --port <port>', 'Hub server port', '7430')
-  .option('--stream-port <port>', 'Durable Streams server port', '7431')
   .option('--hub-url <url>', 'Hub URL for worker connection')
   .option('-v, --verbose', 'Enable verbose logging', false)
   .option('--data-dir <path>', 'Directory for persistent database storage', '.data')
