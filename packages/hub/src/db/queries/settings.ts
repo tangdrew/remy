@@ -2,7 +2,7 @@
  * Database queries for settings
  *
  * Settings store global application configuration as key-value pairs with JSON values.
- * Settings are hub-local and do not use the outbox pattern (not synchronized to clients).
+ * Settings are hub-local and not synchronized to clients.
  */
 
 import type { Setting, ToolConfig } from '@remy/core'
@@ -64,8 +64,6 @@ export async function getSetting(key: string): Promise<Setting | null> {
 
 /**
  * Set a setting (creates or updates)
- *
- * Settings are hub-local configuration and do not publish state change events.
  */
 export async function setSetting(key: string, value: unknown): Promise<Setting> {
   const db = getDb()

@@ -1,7 +1,8 @@
 /**
  * Database queries for tasks
  *
- * Implements CRUD operations with outbox pattern for reliable event publication.
+ * Implements CRUD operations using Drizzle ORM.
+ * Data changes are automatically replicated via Postgres logical replication (Zero Sync).
  */
 
 import type {
@@ -106,7 +107,6 @@ function getDb(): HubDatabase {
 /**
  * Create a new task
  *
- * Uses transactional outbox pattern to ensure reliable event publication.
  * New tasks are prepended to the beginning of the list by default (like Linear).
  */
 export async function createTask(input: CreateTaskInput): Promise<Task> {
@@ -163,16 +163,9 @@ export async function createTask(input: CreateTaskInput): Promise<Task> {
     updated_at: now,
   }
 
-  // Transaction: insert task + outbox event
+  // Insert task
   const result = await db.transaction(async (tx) => {
-    // Insert task
     await tx.insert(tasks).values(taskData)
-
-    // TODO: Create State Protocol event using the schema helpers
-    // Outbox pattern temporarily disabled - needs stateSchema and outbox imports
-    // const event = stateSchema.tasks.insert({ value: taskData as any })
-    // await tx.insert(outbox).values({ stream_name: 'state:default', event_json: JSON.stringify(event) })
-
     return taskData
   })
 
@@ -191,7 +184,6 @@ export async function getTask(id: string): Promise<Task | null> {
 /**
  * Update a task
  *
- * Uses transactional outbox pattern to ensure reliable event publication.
  * Automatically sets completed_at when status changes to 'done'.
  */
 export async function updateTask(id: string, input: UpdateTaskInput): Promise<Task | null> {
@@ -204,9 +196,9 @@ export async function updateTask(id: string, input: UpdateTaskInput): Promise<Ta
 
   const now = new Date().toISOString()
 
-  // Transaction: update task + outbox event
+  // Update task
   const result = await db.transaction(async (tx) => {
-    // Get current task
+    // Get current task for completed_at logic
     const [current] = await tx.select().from(tasks).where(eq(tasks.id, id)).limit(1)
     if (!current) {
       return null
@@ -258,11 +250,6 @@ export async function updateTask(id: string, input: UpdateTaskInput): Promise<Ta
       throw new Error('Failed to retrieve updated task')
     }
 
-    // TODO: Create State Protocol event
-    // Outbox pattern temporarily disabled - needs stateSchema and outbox imports
-    // const event = stateSchema.tasks.update({ value: updated as any, oldValue: current as any })
-    // await tx.insert(outbox).values({ stream_name: 'state:default', event_json: JSON.stringify(event) })
-
     return updated
   })
 
@@ -271,28 +258,18 @@ export async function updateTask(id: string, input: UpdateTaskInput): Promise<Ta
 
 /**
  * Delete a task
- *
- * Uses transactional outbox pattern to ensure reliable event publication.
  */
 export async function deleteTask(id: string): Promise<boolean> {
   const db = getDb()
 
-  // Transaction: delete task + outbox event
+  // Delete task
   const result = await db.transaction(async (tx) => {
-    // Get current task
     const [current] = await tx.select().from(tasks).where(eq(tasks.id, id)).limit(1)
     if (!current) {
       return false
     }
 
-    // Delete task
     await tx.delete(tasks).where(eq(tasks.id, id))
-
-    // TODO: Create State Protocol event
-    // Outbox pattern temporarily disabled - needs stateSchema and outbox imports
-    // const event = stateSchema.tasks.delete({ oldValue: current as any })
-    // await tx.insert(outbox).values({ stream_name: 'state:default', event_json: JSON.stringify(event) })
-
     return true
   })
 
@@ -625,15 +602,8 @@ export async function reorderTask(input: ReorderTaskInput): Promise<Task | null>
   console.log(`[reorderTask] newSortOrder=${newSortOrder}`)
   const now = new Date().toISOString()
 
-  // Transaction: update task + outbox event
+  // Update task with new sort order
   const result = await db.transaction(async (tx) => {
-    // Get current task state for event
-    const [current] = await tx.select().from(tasks).where(eq(tasks.id, taskId)).limit(1)
-    if (!current) {
-      throw new Error('Task not found')
-    }
-
-    // Update task
     await tx
       .update(tasks)
       .set({
@@ -642,16 +612,10 @@ export async function reorderTask(input: ReorderTaskInput): Promise<Task | null>
       })
       .where(eq(tasks.id, taskId))
 
-    // Get updated task
     const [updated] = await tx.select().from(tasks).where(eq(tasks.id, taskId)).limit(1)
     if (!updated) {
       throw new Error('Failed to retrieve updated task')
     }
-
-    // TODO: Create State Protocol event
-    // Outbox pattern temporarily disabled - needs stateSchema and outbox imports
-    // const event = stateSchema.tasks.update({ value: updated as any, oldValue: current as any })
-    // await tx.insert(outbox).values({ stream_name: 'state:default', event_json: JSON.stringify(event) })
 
     return updated
   })

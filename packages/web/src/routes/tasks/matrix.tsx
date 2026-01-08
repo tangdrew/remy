@@ -8,20 +8,20 @@ import { QuadrantGrid } from "@/components/tasks/QuadrantGrid";
 import { TaskDetailModal } from "@/components/tasks/TaskDetailModal";
 import { useTasks } from "@/store";
 import { useMemo, useState } from "react";
-import type { TaskState } from "@remy/core/state/schema";
+import type { Task } from "@remy/core/types/task";
 import { deriveQuadrant } from "@/lib/task-utils";
 import { updateTask } from "@/lib/hub-client";
 import type { TaskStatus } from "@remy/core";
 
 export const Route = createFileRoute("/tasks/matrix")({
 	component: MatrixRoute,
-	// Disable SSR for this route since TanStack DB requires client-side rendering
+	// Disable SSR for this route since Zero requires client-side IndexedDB
 	ssr: false,
 });
 
 function MatrixRoute() {
 	const allTasks = useTasks();
-	const [selectedTask, setSelectedTask] = useState<TaskState | null>(null);
+	const [selectedTask, setSelectedTask] = useState<Task | null>(null);
 	const [isModalOpen, setIsModalOpen] = useState(false);
 
 	// Categorize tasks by quadrant
@@ -33,10 +33,10 @@ function MatrixRoute() {
 
 		// Categorize into quadrants
 		const categorized = {
-			doTasks: [] as TaskState[],
-			scheduleTasks: [] as TaskState[],
-			delegateTasks: [] as TaskState[],
-			dropTasks: [] as TaskState[],
+			doTasks: [] as Task[],
+			scheduleTasks: [] as Task[],
+			delegateTasks: [] as Task[],
+			dropTasks: [] as Task[],
 		};
 
 		for (const task of activeTasks) {
@@ -59,7 +59,7 @@ function MatrixRoute() {
 		}
 
 		// Sort each quadrant by priority (descending), then by due date (ascending)
-		const sortTasks = (tasks: TaskState[]) => {
+		const sortTasks = (tasks: Task[]) => {
 			return tasks.sort((a, b) => {
 				// First by priority (descending)
 				if (a.priority !== b.priority) {
@@ -83,7 +83,7 @@ function MatrixRoute() {
 		};
 	}, [allTasks]);
 
-	const handleTaskClick = (task: TaskState) => {
+	const handleTaskClick = (task: Task) => {
 		setSelectedTask(task);
 		setIsModalOpen(true);
 	};
@@ -96,7 +96,7 @@ function MatrixRoute() {
 		}
 	};
 
-	const handleTaskToggle = async (task: TaskState) => {
+	const handleTaskToggle = async (task: Task) => {
 		const newStatus: TaskStatus = task.status === "done" ? "todo" : "done";
 		try {
 			await updateTask(task.id, { status: newStatus });

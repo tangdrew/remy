@@ -3,25 +3,25 @@
  * Displays tasks in a 2x2 grid based on importance and urgency
  */
 
-import type { TaskState } from "@remy/core/state/schema";
+import type { Task } from "@remy/core/types/task";
 import { TaskItem } from "./TaskItem";
 import { cn } from "@/lib/utils";
 
 interface QuadrantGridProps {
-	doTasks: TaskState[];
-	scheduleTasks: TaskState[];
-	delegateTasks: TaskState[];
-	dropTasks: TaskState[];
-	onTaskClick?: (task: TaskState) => void;
-	onTaskToggle?: (task: TaskState) => void;
+	doTasks: Task[];
+	scheduleTasks: Task[];
+	delegateTasks: Task[];
+	dropTasks: Task[];
+	onTaskClick?: (task: Task) => void;
+	onTaskToggle?: (task: Task) => void;
 }
 
 interface QuadrantProps {
 	title: string;
 	subtitle: string;
-	tasks: TaskState[];
-	onTaskClick?: (task: TaskState) => void;
-	onTaskToggle?: (task: TaskState) => void;
+	tasks: Task[];
+	onTaskClick?: (task: Task) => void;
+	onTaskToggle?: (task: Task) => void;
 	colorClass: string;
 }
 

@@ -11,16 +11,16 @@ import {
   isDueToday,
   calculateFocusScore,
 } from "@/lib/task-utils";
-import type { TaskState } from "@remy/core/state/schema";
+import type { Task } from "@remy/core/types/task";
 import { Check, Flag, Pencil, Zap } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { updateTask } from "@/lib/hub-client";
 import { TaskStatus } from "@remy/core";
 
 interface FocusTaskCardProps {
-  task: TaskState;
+  task: Task;
   className?: string;
-  onEdit?: (task: TaskState) => void;
+  onEdit?: (task: Task) => void;
 }
 
 export function FocusTaskCard({ task, className, onEdit }: FocusTaskCardProps) {

@@ -10,7 +10,7 @@ import {
 import { sendMessage } from "@/lib/hub-client";
 import { cn } from "@/lib/utils";
 import { TaskMentionPopup } from "./TaskMentionPopup";
-import type { TaskState } from "@remy/core/state/schema";
+import type { Task } from "@remy/core/types/task";
 
 // Wrapper component to avoid biome lint errors for contenteditable
 const Editor = forwardRef<
@@ -153,7 +153,7 @@ export function MessageInput({
 
 	// Handle task selection from popup
 	const handleTaskSelect = useCallback(
-		(task: TaskState) => {
+		(task: Task) => {
 			const editor = editorRef.current;
 			if (!editor) return;
 
