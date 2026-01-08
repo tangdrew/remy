@@ -126,9 +126,10 @@ export async function validateClient(id: string, secret: string): Promise<boolea
   const providedHash = hashSecret(secret)
 
   // Use crypto.timingSafeEqual for constant-time comparison
-  // Both strings must be converted to buffers of equal length
-  const storedBuffer = Buffer.from(storedHash, 'utf-8')
-  const providedBuffer = Buffer.from(providedHash, 'utf-8')
+  // Both strings must be converted to Uint8Arrays of equal length
+  const encoder = new TextEncoder()
+  const storedBuffer = encoder.encode(storedHash)
+  const providedBuffer = encoder.encode(providedHash)
 
   if (storedBuffer.length !== providedBuffer.length) {
     return false

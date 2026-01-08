@@ -168,6 +168,20 @@ export interface StepFinishEvent {
 }
 
 /**
+ * Event sent with usage and cost information after completion
+ */
+export interface UsageCostEvent {
+  type: 'usage.cost'
+  threadId: string
+  usage: unknown
+  cost: {
+    total: number
+    formatted: string
+    isOAuth: boolean
+  }
+}
+
+/**
  * Event sent when a new thread is created
  */
 export interface ThreadCreatedEvent {
@@ -270,6 +284,7 @@ export type ClientEvent =
   | ToolApprovalRequestedEvent
   | StepStartEvent
   | StepFinishEvent
+  | UsageCostEvent
 
 // ============================================================================
 // Client → Hub Commands
