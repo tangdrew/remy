@@ -350,9 +350,9 @@ export function getClientId(): string {
 }
 
 /**
- * Get the URL for Durable Streams state sync
+ * Get the URL for Zero Sync state synchronization
  *
- * The Durable Streams server runs on a separate port (default 4437).
+ * Zero Sync uses Postgres + zero-cache for real-time state sync.
  * The stream name is "state:default" which contains all state events.
  */
 export function getStreamUrl(): string {

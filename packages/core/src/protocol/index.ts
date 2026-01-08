@@ -1,8 +1,8 @@
 /**
  * @remy/core protocol message types
  *
- * Message types and utilities for Durable Streams communication
- * between Hub, Workers, and Clients.
+ * Message types and utilities for communication between Hub, Workers, and Clients.
+ * Real-time events are sent via SSE (assistant.streaming.* events).
  */
 
 // Client protocol (Hub ↔ Client)

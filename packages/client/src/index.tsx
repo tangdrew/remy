@@ -364,7 +364,7 @@ async function main() {
   const root = createRoot(renderer)
 
   try {
-    // Initialize the store with Durable Streams
+    // Initialize the store with Zero Sync
     const streamUrl = getStreamUrl()
     console.log(`[Main] Initializing store with stream URL: ${streamUrl}`)
     await initializeStore(streamUrl)

@@ -4,7 +4,7 @@
  * Uses shared types from @remy/core to ensure hub/client compatibility.
  * All event types match exactly what the hub sends.
  *
- * NOTE: State sync (threads, messages) is now handled via Durable Streams.
+ * NOTE: State sync (threads, messages) is now handled via Zero Sync (Postgres + zero-cache).
  * This hook is only used for real-time streaming events like:
  * - LLM response streaming (assistant.streaming.*)
  * - Tool progress updates
@@ -56,7 +56,7 @@ interface UseHubEventsOptions {
  * The hub sends events using Server-Sent Events with named event types.
  * Each event type matches the ClientEvent union from @remy/core.
  *
- * State updates (threads, messages) are synced via Durable Streams separately.
+ * State updates (threads, messages) are synced via Zero Sync separately.
  * This hook handles ephemeral events like streaming deltas and progress updates.
  */
 export function useHubEvents(options: UseHubEventsOptions = {}) {
@@ -92,8 +92,8 @@ export function useHubEvents(options: UseHubEventsOptions = {}) {
 				const event = { type: eventType, ...payload } as ClientEvent;
 
 				switch (event.type) {
-					// Message events - notify UI but don't update state
-					// State updates come via Durable Streams
+				// Message events - notify UI but don't update state
+				// State updates come via Zero Sync
 					case "message": {
 						const message = event.message;
 						const messageWithDates: Message = {
@@ -189,7 +189,7 @@ export function useHubEvents(options: UseHubEventsOptions = {}) {
 						console.log("[SSE] Reasoning event:", event.type);
 						break;
 
-					// Thread lifecycle events - state comes via Durable Streams
+					// Thread lifecycle events - state comes via Zero Sync
 					case "thread.cancelled":
 					case "thread.subscribed":
 					case "thread.unsubscribed":
