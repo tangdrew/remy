@@ -45,9 +45,12 @@ export {
  * StreamManager - SSE-based pub/sub for worker and client connections
  *
  * Manages Server-Sent Events streams for bidirectional communication:
- * - Workers receive commands via SSE
+ * - Workers receive commands via SSE (DEPRECATED - workers now use HTTP polling)
  * - Clients receive events via SSE
  * - Commands from workers/clients come via POST request bodies
+ *
+ * @deprecated Worker SSE functionality is deprecated. Workers now use HTTP polling.
+ * Client SSE functionality remains supported for streaming responses.
  *
  * Design: Deep module with simple interface
  * Core methods:
@@ -143,6 +146,9 @@ export class StreamManager {
    * @param type - 'worker' or 'client'
    * @param entityId - Worker ID or Client ID
    * @returns ReadableStream for SSE response
+   *
+   * @deprecated Worker SSE subscriptions are legacy. Workers now use HTTP polling.
+   * Client subscriptions remain supported.
    */
   subscribe(type: 'worker' | 'client', entityId: string): ReadableStream<Uint8Array> {
     const entityKey = `${type}:${entityId}`
@@ -229,6 +235,9 @@ export class StreamManager {
    * @param entityId - Worker ID or Client ID
    * @param message - Message to send
    * @returns true if delivered to at least one connection, false if queued
+   *
+   * @deprecated Worker message publishing is legacy. Workers now use HTTP polling.
+   * Client message publishing remains supported.
    */
   publish(
     type: 'worker' | 'client',

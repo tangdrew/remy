@@ -844,6 +844,14 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   })
 
   // ============================================================
+  // Worker HTTP API (replaces SSE for workers)
+  // ============================================================
+
+  const { createWorkerRouter } = await import('./api/workers')
+  const workerRouter = createWorkerRouter(db, streams, refreshTools)
+  app.route('/api/workers', workerRouter)
+
+  // ============================================================
   // Task Endpoints
   // ============================================================
 
