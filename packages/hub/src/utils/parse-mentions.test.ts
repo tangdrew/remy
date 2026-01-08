@@ -2,47 +2,27 @@
  * Task Mention Parsing Tests
  *
  * Tests for parseTaskMentions() and formatTaskContext() functions.
+ * Uses PGlite for in-memory Postgres testing.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { unlink } from 'node:fs/promises'
-import type { HubDatabase } from '../db/drizzle-client'
-import { createDrizzleDatabase } from '../db/drizzle-client'
-import { runMigrations } from '../db/drizzle-migrate'
+import { createTestDatabase, type TestDatabase } from '../db/test-utils'
 import { createTask, setTasksDatabase } from '../db/queries/tasks'
 import { formatTaskContext, parseTaskMentions } from './parse-mentions'
 
-const TEST_DB_PATH = '.data/test-parse-mentions.db'
-
-let db: HubDatabase
+let db: TestDatabase
 
 beforeAll(async () => {
-  // Clean up any existing test database
-  try {
-    await unlink(TEST_DB_PATH)
-    await unlink(`${TEST_DB_PATH}-shm`)
-    await unlink(`${TEST_DB_PATH}-wal`)
-  } catch {
-    // Files don't exist, that's fine
-  }
+  // Create in-memory PGlite database with schema
+  db = await createTestDatabase()
 
-  // Run migrations to create schema
-  await runMigrations({ dbPath: TEST_DB_PATH, verbose: false })
-
-  // Create database connection
-  db = createDrizzleDatabase(TEST_DB_PATH)
-  setTasksDatabase(db)
+  // Set global database for task queries (cast to any for type compatibility)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  setTasksDatabase(db as any)
 })
 
 afterAll(async () => {
-  // Clean up test database
-  try {
-    await unlink(TEST_DB_PATH)
-    await unlink(`${TEST_DB_PATH}-shm`)
-    await unlink(`${TEST_DB_PATH}-wal`)
-  } catch {
-    // Best effort cleanup
-  }
+  // PGlite cleans up automatically
 })
 
 describe('parseTaskMentions', () => {
@@ -57,7 +37,7 @@ describe('parseTaskMentions', () => {
 
     const content = `Please help with @task[${task.id}](Fix login bug)`
 
-    const result = parseTaskMentions(content)
+    const result = await parseTaskMentions(content)
 
     expect(result.tasks).toHaveLength(1)
     expect(result.tasks[0]!.id).toBe(task.id)
@@ -81,7 +61,7 @@ describe('parseTaskMentions', () => {
 
     const content = `Work on @task[${task1.id}](Add dark mode) and @task[${task2.id}](Write documentation)`
 
-    const result = parseTaskMentions(content)
+    const result = await parseTaskMentions(content)
 
     expect(result.tasks).toHaveLength(2)
     expect(result.tasks.map((t) => t.id)).toContain(task1.id)
@@ -99,26 +79,26 @@ describe('parseTaskMentions', () => {
 
     const content = `Check @task[${task.id}]`
 
-    const result = parseTaskMentions(content)
+    const result = await parseTaskMentions(content)
 
     expect(result.tasks).toHaveLength(1)
     expect(result.tasks[0]!.id).toBe(task.id)
     expect(result.cleanContent).toBe('Check [Task: Refactor database]')
   })
 
-  test('should handle content with no mentions', () => {
+  test('should handle content with no mentions', async () => {
     const content = 'This is a regular message with no task mentions'
 
-    const result = parseTaskMentions(content)
+    const result = await parseTaskMentions(content)
 
     expect(result.tasks).toHaveLength(0)
     expect(result.cleanContent).toBe(content)
   })
 
-  test('should handle invalid task IDs gracefully', () => {
+  test('should handle invalid task IDs gracefully', async () => {
     const content = 'Look at @task[nonexistent-id](Unknown Task)'
 
-    const result = parseTaskMentions(content)
+    const result = await parseTaskMentions(content)
 
     expect(result.tasks).toHaveLength(0)
     expect(result.cleanContent).toBe('Look at [Task: Unknown]')
@@ -132,7 +112,7 @@ describe('parseTaskMentions', () => {
 
     const content = `First @task[${task.id}](Update API) and later @task[${task.id}](Update API)`
 
-    const result = parseTaskMentions(content)
+    const result = await parseTaskMentions(content)
 
     expect(result.tasks).toHaveLength(1)
     expect(result.tasks[0]!.id).toBe(task.id)
@@ -146,7 +126,7 @@ describe('parseTaskMentions', () => {
 
     const content = `Valid @task[${task.id}](Valid task) and invalid @task[bad-id](Invalid)`
 
-    const result = parseTaskMentions(content)
+    const result = await parseTaskMentions(content)
 
     expect(result.tasks).toHaveLength(1)
     expect(result.tasks[0]!.id).toBe(task.id)
