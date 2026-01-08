@@ -5,7 +5,7 @@
  * and actionable right now. Shows the single most important task prominently,
  * followed by "up next" items, and quick access to key areas.
  * 
- * Uses client-only rendering because TanStack DB hooks don't support SSR.
+ * Uses client-only rendering because Zero requires client-side IndexedDB.
  */
 
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -24,20 +24,20 @@ import { useTasks } from "@/store";
 import { getFocusTasks, getTaskCounts, formatDueDate, isOverdue, isDueToday } from "@/lib/task-utils";
 import { FocusTaskCard, FocusEmptyState } from "@/components/tasks/FocusTaskCard";
 import { TaskDetailModal } from "@/components/tasks/TaskDetailModal";
-import type { TaskState } from "@remy/core/state/schema";
+import type { Task } from "@remy/core/types/task";
 import { cn } from "@/lib/utils";
 import { updateTask } from "@/lib/hub-client";
 import { TaskStatus } from "@remy/core";
 
 export const Route = createFileRoute("/")({
 	component: IndexRoute,
-	// Disable SSR for this route since TanStack DB requires client-side rendering
+	// Disable SSR for this route since Zero requires client-side IndexedDB
 	ssr: false,
 });
 
 function IndexRoute() {
 	const allTasks = useTasks();
-	const [selectedTask, setSelectedTask] = useState<TaskState | null>(null);
+	const [selectedTask, setSelectedTask] = useState<Task | null>(null);
 	const [isModalOpen, setIsModalOpen] = useState(false);
 
 	// Get focus-sorted tasks (top task + next 4)
@@ -48,7 +48,7 @@ function IndexRoute() {
 	// Get counts for status indicators
 	const counts = useMemo(() => getTaskCounts(allTasks), [allTasks]);
 
-	const handleEditTask = (task: TaskState) => {
+	const handleEditTask = (task: Task) => {
 		setSelectedTask(task);
 		setIsModalOpen(true);
 	};
@@ -247,7 +247,7 @@ function StatusBadge({ icon: Icon, label, count, variant, to }: StatusBadgeProps
 /**
  * Compact task item for "Up Next" section
  */
-function UpNextItem({ task, onEdit }: { task: TaskState; onEdit?: (task: TaskState) => void }) {
+function UpNextItem({ task, onEdit }: { task: Task; onEdit?: (task: Task) => void }) {
 	const overdue = isOverdue(task.dueAt);
 	const dueToday = isDueToday(task.dueAt);
 	const dueDateFormatted = task.dueAt ? formatDueDate(task.dueAt) : null;

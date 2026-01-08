@@ -1,111 +1,45 @@
 /**
  * Client UI State Store
  *
- * Migrated to use Durable Streams + TanStack DB for reactive state management.
- * This store handles both:
- * - Data (threads, messages, approvals, workers) via TanStack DB collections
- * - UI state (connection, input, focus, errors) via simple reactive store
- */
-
-import { DurableStream } from '@durable-streams/client'
-import { createStreamDB } from '@durable-streams/state'
-import { stateSchema } from '@remy/core/state'
-
-/**
- * TanStack DB instance type
- */
-export type AppDB = Awaited<ReturnType<typeof createAppDB>>
-
-/**
- * Global DB instance
- */
-let dbInstance: AppDB | null = null
-
-/**
- * Create and initialize the StreamDB instance
+ * NOTE: This client package is deprecated in favor of Zero (@rocicorp/zero).
+ * Use Zero client from packages/web/src/store/zero.tsx instead.
  *
- * @param streamUrl - The durable stream URL (e.g., http://localhost:4437/v1/stream/state:default)
- * @returns Initialized StreamDB instance
+ * This file now only provides basic UI state management for legacy components.
  */
-async function createAppDB(streamUrl: string) {
-  // Ensure stream exists before connecting
-  try {
-    const stream = new DurableStream({ url: streamUrl, contentType: 'application/json' })
-    const head = await stream.head()
-    if (!head) {
-      await DurableStream.create({ url: streamUrl, contentType: 'application/json' })
-    }
-  } catch {
-    // Stream might not exist yet, create it
-    await DurableStream.create({ url: streamUrl, contentType: 'application/json' })
-  }
 
-  // Create StreamDB instance backed by durable stream
-  const db = createStreamDB({
-    streamOptions: {
-      url: streamUrl,
-      contentType: 'application/json',
-      onError: async (error) => {
-        // Check if this is a 410 Gone error (offset too old)
-        if ('status' in error && error.status === 410) {
-          console.warn('[StreamDB] Offset stale (410), restarting from beginning')
-          // Restart from beginning by passing offset=-1 as a query param
-          return { params: { offset: '-1' } }
-        }
-        throw error // Let other errors propagate
-      },
-    },
-    state: stateSchema,
-  })
+// ============================================================================
+// Database stubs (deprecated - use Zero instead)
+// ============================================================================
 
-  // Preload initial data
-  await db.preload()
-
-  return db
+/**
+ * Stub AppDB type for backward compatibility
+ * NOTE: This type is deprecated and non-functional.
+ * The collections property existed in the old pre-Zero implementation.
+ */
+export type AppDB = {
+  close: () => void
+  collections: never
 }
 
 /**
- * Initialize the store
- * Must be called before using getDB()
- *
- * @param streamUrl - The durable stream URL
- * @returns Initialized DB instance
+ * Initialize the store (deprecated stub)
+ * Throws error directing users to Zero implementation
  */
-export async function initializeStore(streamUrl: string): Promise<AppDB> {
-  console.log(`[Store] Initializing with stream URL: ${streamUrl}`)
-
-  dbInstance = await createAppDB(streamUrl)
-
-  console.log('[Store] Initialized successfully')
-  return dbInstance
+export async function initializeStore(_streamUrl: string): Promise<AppDB> {
+  throw new Error(
+    'Client package is deprecated. Use Zero client from packages/web/src/store/zero.tsx instead.'
+  )
 }
 
 /**
- * Get the DB instance
- * Throws if store not initialized
- *
- * @returns DB instance
+ * Get the DB instance (deprecated stub)
+ * Throws error directing users to Zero implementation
  */
 export function getDB(): AppDB {
-  if (!dbInstance) {
-    throw new Error('Store not initialized. Call initializeStore() first.')
-  }
-  return dbInstance
+  throw new Error(
+    'Client package is deprecated. Use Zero client from packages/web/src/store/zero.tsx instead.'
+  )
 }
-
-/**
- * Close the store and cleanup resources
- */
-export function closeStore() {
-  if (dbInstance) {
-    console.log('[Store] Closing store')
-    dbInstance.close()
-    dbInstance = null
-  }
-}
-
-// Re-export state schema for convenience
-export { stateSchema }
 
 // ============================================================================
 // UI State Management (separate from data)
@@ -118,7 +52,7 @@ export type ConnectionState = 'disconnected' | 'connecting' | 'connected' | 'rec
 
 /**
  * UI Store state
- * Note: threads, messages, approvals, workers are in TanStack DB
+ * Note: threads, messages, approvals, workers are in Zero
  */
 export interface State {
   // Connection

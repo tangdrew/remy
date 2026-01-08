@@ -3,7 +3,7 @@ import { TaskList } from "./TaskList";
 import { TaskDetailModal } from "./TaskDetailModal";
 import { TaskSortFilter } from "./TaskSortFilter";
 import { InlineTaskAdd } from "./InlineTaskAdd";
-import type { TaskState } from "@remy/core/state/schema";
+import type { Task } from "@remy/core/types/task";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft } from "lucide-react";
@@ -19,7 +19,7 @@ import {
 interface TaskViewProps {
 	title: string;
 	icon?: ReactNode;
-	tasks: TaskState[];
+	tasks: Task[];
 	emptyMessage?: string;
 	headerAction?: ReactNode;
 	className?: string;
@@ -54,7 +54,7 @@ export function TaskView({
 	showInlineAdd = true,
 	defaultNewTaskStatus = "inbox",
 }: TaskViewProps) {
-	const [selectedTask, setSelectedTask] = useState<TaskState | null>(null);
+	const [selectedTask, setSelectedTask] = useState<Task | null>(null);
 	const [isModalOpen, setIsModalOpen] = useState(false);
 	const [sort, setSort] = useState<SortOption[]>(defaultSort);
 	const [filters, setFilters] = useState<FilterOption[]>([]);
@@ -72,7 +72,7 @@ export function TaskView({
 		[tasks, sort, filters]
 	);
 
-	const handleTaskClick = (task: TaskState) => {
+	const handleTaskClick = (task: Task) => {
 		setSelectedTask(task);
 		setIsModalOpen(true);
 	};

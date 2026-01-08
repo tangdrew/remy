@@ -40,17 +40,6 @@ describe('Tool Access Resolver', () => {
       )
     `)
 
-    db.run(sql`
-      CREATE TABLE outbox (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        stream_name TEXT NOT NULL,
-        event_json TEXT NOT NULL,
-        txid TEXT,
-        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-        published_at TEXT
-      )
-    `)
-
     setThreadsDatabase(db)
     setSettingsDatabase(db)
 

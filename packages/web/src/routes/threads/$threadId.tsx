@@ -2,7 +2,7 @@
  * Thread Detail Route - Individual thread chat view
  * Shows the full chat interface for a specific thread with sidebar
  * Handles streaming, message sending, and real-time updates
- * Uses client-only rendering because TanStack DB hooks don't support SSR
+ * Uses client-only rendering because Zero requires client-side IndexedDB
  */
 
 import {
@@ -34,7 +34,7 @@ const ChatView = lazy(() =>
 
 export const Route = createFileRoute("/threads/$threadId")({
 	component: ThreadDetailRoute,
-	// Disable SSR for this route since TanStack DB requires client-side rendering
+	// Disable SSR for this route since Zero requires client-side IndexedDB
 	ssr: false,
 });
 

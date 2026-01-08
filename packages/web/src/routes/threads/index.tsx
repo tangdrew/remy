@@ -1,7 +1,7 @@
 /**
  * Threads Index Route - Thread list view
  * Shows all threads in a sidebar, allows selection to navigate to individual thread
- * Uses client-only rendering because TanStack DB hooks don't support SSR
+ * Uses client-only rendering because Zero requires client-side IndexedDB
  */
 
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -19,7 +19,7 @@ const ThreadSidebar = lazy(() =>
 
 export const Route = createFileRoute("/threads/")({
 	component: ThreadsIndexRoute,
-	// Disable SSR for this route since TanStack DB requires client-side rendering
+	// Disable SSR for this route since Zero requires client-side IndexedDB
 	ssr: false,
 });
 
