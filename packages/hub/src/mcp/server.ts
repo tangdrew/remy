@@ -12,8 +12,8 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import type { ToolDefinition } from '@remy/core/types/tool'
 import type { Worker } from '@remy/core/types/worker'
 import type { ApprovalManager } from '../approval/manager.js'
-import type { StreamManager } from '../streams/index.js'
 import { getWorker } from '../registry/workers.js'
+
 import { executeOnWorker } from './executor.js'
 import { getAvailableTools, parseToolName } from './tools.js'
 
@@ -21,7 +21,6 @@ import { getAvailableTools, parseToolName } from './tools.js'
  * Configuration for Remy MCP Server
  */
 export interface RemyMcpServerConfig {
-  streamManager: StreamManager
   approvalManager: ApprovalManager
 }
 
@@ -166,7 +165,7 @@ export async function createRemyMcpServer(config: RemyMcpServerConfig): Promise<
 
     // Execute tool on worker
     try {
-      const result = await executeOnWorker(config.streamManager, workerId, toolName, args)
+      const result = await executeOnWorker(workerId, toolName, args)
 
       // Check if execution resulted in an error
       if (result.error) {

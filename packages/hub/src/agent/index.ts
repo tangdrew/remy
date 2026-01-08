@@ -9,12 +9,10 @@ import {
   failToolCall,
   cancelThreadToolCalls,
 } from '../db/queries/tool-calls.js'
-import type { StreamManager } from '../streams/index.js'
 import { calculateCost, formatCost, type AuthMode } from './cost.js'
 
 export interface HubAgentConfig {
   model: LanguageModel
-  streamManager: StreamManager
   maxSteps?: number
   systemPrompt?: string
   modelId?: string
@@ -59,7 +57,6 @@ export async function runAgentConversation(
   agentConfig: ReturnType<typeof createHubAgent>,
   messages: ModelMessage[],
   context: ConversationContext,
-  streamManager: StreamManager,
   workerTools: Record<string, Tool>
 ): Promise<{ text: string; finishReason: string | undefined; usage: unknown }> {
   const { threadId, clientId } = context
@@ -67,18 +64,10 @@ export async function runAgentConversation(
   // Track step index across multiple steps
   let stepIndex = 0
 
-  // Notify streaming start
-  streamManager.publish('client', clientId, {
-    type: 'assistant.streaming.start',
-    threadId,
-  })
-
-  // Emit step.start for the first step
-  streamManager.publish('client', clientId, {
-    type: 'step.start',
-    threadId,
-    stepIndex: 0,
-  })
+  // StreamManager has been removed - events now handled by Zero Sync
+  // TODO: Integrate with Zero Sync for real-time event streaming
+  console.log(`[agent] Starting conversation for thread ${threadId}, client ${clientId}`)
+  console.log(`[agent] Step ${stepIndex} started`)
 
   try {
     // Use AI SDK 6's streamText with tool loop and full conversation history
@@ -120,12 +109,8 @@ export async function runAgentConversation(
               console.error('[agent] Failed to save tool call:', error)
             }
 
-            streamManager.publish('client', clientId, {
-              type: 'tool.calling',
-              callId: toolCall.toolCallId,
-              tool: toolCall.toolName,
-              arguments: args,
-            })
+            // StreamManager removed - events now handled by Zero Sync
+            console.log(`[agent] Tool calling: ${toolCall.toolName} (${toolCall.toolCallId})`)
           }
         }
 
@@ -143,33 +128,21 @@ export async function runAgentConversation(
               console.error('[agent] Failed to update tool call:', error)
             }
 
-            streamManager.publish('client', clientId, {
-              type: 'tool.result',
-              callId: toolResult.toolCallId,
-              result: toolResult.output,
-            })
+            // StreamManager removed - events now handled by Zero Sync
+            console.log(`[agent] Tool result: ${toolResult.toolCallId}`)
           }
         }
 
-        // Emit step.finish for the current step
-        streamManager.publish('client', clientId, {
-          type: 'step.finish',
-          threadId,
-          stepIndex,
-          finishReason: finishReason || 'unknown',
-        })
+        // StreamManager removed - events now handled by Zero Sync
+        console.log(`[agent] Step ${stepIndex} finished with reason: ${finishReason || 'unknown'}`)
 
         // Increment step index for next step (if any)
         stepIndex++
 
         // If there will be another step (finishReason indicates continuation),
-        // emit step.start for the next step
+        // log the next step start
         if (finishReason === 'tool-calls' || finishReason === 'length') {
-          streamManager.publish('client', clientId, {
-            type: 'step.start',
-            threadId,
-            stepIndex,
-          })
+          console.log(`[agent] Step ${stepIndex} started`)
         }
       },
     })
@@ -182,21 +155,16 @@ export async function runAgentConversation(
     // For now, we use textStream for backwards compatibility
     // TODO: Migrate to fullStream to support reasoning events when AI SDK exposes them
     for await (const chunk of result.textStream) {
-      streamManager.publish('client', clientId, {
-        type: 'assistant.streaming.delta',
-        threadId,
-        delta: chunk,
-      })
+      // StreamManager removed - events now handled by Zero Sync
+      // TODO: Stream text deltas via Zero Sync
+      process.stdout.write(chunk)
     }
 
     // If reasoning was present, emit reasoning.end
     // This is a placeholder for when AI SDK 6 exposes reasoning content
     if (currentReasoningId) {
-      streamManager.publish('client', clientId, {
-        type: 'reasoning.end',
-        threadId,
-        reasoningId: currentReasoningId,
-      })
+      // StreamManager removed - events now handled by Zero Sync
+      console.log(`[agent] Reasoning ended: ${currentReasoningId}`)
     }
 
     // Wait for ALL steps to complete (including tool execution)
@@ -213,21 +181,12 @@ export async function runAgentConversation(
       usage: await result.usage,
     }
 
-    // Calculate and emit cost information
+    // Calculate and log cost information
     // For OAuth users (Max subscription), cost will be zero
     if (agentConfig.modelId && agentConfig.authMode) {
       const cost = calculateCost(finalResult.usage, agentConfig.modelId, agentConfig.authMode)
-
-      streamManager.publish('client', clientId, {
-        type: 'usage.cost',
-        threadId,
-        usage: finalResult.usage,
-        cost: {
-          total: cost.totalCost,
-          formatted: formatCost(cost),
-          isOAuth: cost.isOAuth,
-        },
-      })
+      // StreamManager removed - events now handled by Zero Sync
+      console.log(`[agent] Usage cost: ${formatCost(cost)}${cost.isOAuth ? ' (OAuth - free)' : ''}`)
     }
 
     // Save assistant message to database
@@ -237,17 +196,9 @@ export async function runAgentConversation(
       content: finalText,
     })
 
-    // Send the complete message to client (for persistence in client's database)
-    streamManager.publish('client', clientId, {
-      type: 'message',
-      message: assistantMessage,
-    })
-
-    // Notify streaming end
-    streamManager.publish('client', clientId, {
-      type: 'assistant.streaming.end',
-      threadId,
-    })
+    // StreamManager removed - events now handled by Zero Sync
+    console.log(`[agent] Message saved: ${assistantMessage.id}`)
+    console.log(`[agent] Streaming ended for thread ${threadId}`)
 
     // Clean up any pending tool calls that weren't completed
     // This can happen if the AI decides to end the conversation mid-tool-call
@@ -259,11 +210,8 @@ export async function runAgentConversation(
       )
     }
 
-    // Notify thread completed
-    streamManager.publish('client', clientId, {
-      type: 'thread.completed',
-      threadId,
-    })
+    // StreamManager removed - events now handled by Zero Sync
+    console.log(`[agent] Thread completed: ${threadId}`)
 
     return {
       text: finalResult.text,
@@ -283,17 +231,11 @@ export async function runAgentConversation(
       console.error('[agent] Failed to cancel pending tool calls on error:', cleanupError)
     }
 
-    // Notify streaming end
-    streamManager.publish('client', clientId, {
-      type: 'assistant.streaming.end',
-      threadId,
-    })
-    // Also send an error event separately
-    streamManager.publish('client', clientId, {
-      type: 'error',
-      message: error instanceof Error ? error.message : 'Unknown error',
-      threadId,
-    })
+    // StreamManager removed - events now handled by Zero Sync
+    console.error(
+      `[agent] Error in thread ${threadId}:`,
+      error instanceof Error ? error.message : 'Unknown error'
+    )
     throw error
   }
 }

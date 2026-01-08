@@ -71,12 +71,7 @@ mock.module('../registry/workers.js', () => ({
 
 // Mock the executor module
 mock.module('../mcp/executor.js', () => ({
-  executeOnWorker: async (
-    _streamManager: unknown,
-    workerId: string,
-    toolName: string,
-    args: unknown
-  ) => {
+  executeOnWorker: async (workerId: string, toolName: string, args: unknown) => {
     return {
       result: { success: true, workerId, toolName, args },
     }
@@ -89,14 +84,9 @@ const mockStore = {
   commit: async () => {},
 } as unknown as Parameters<typeof createWorkerTools>[0]
 
-// Mock stream manager - cast through unknown for test mocking
-const mockStreamManager = {
-  publish: () => {},
-} as unknown as Parameters<typeof createWorkerTools>[1]
-
 describe('createWorkerTools', () => {
   it('creates tools from all workers with simple names', async () => {
-    const tools = await createWorkerTools(mockStore, mockStreamManager)
+    const tools = await createWorkerTools(mockStore)
 
     // Worker tools (3) + hub-native task tools (5: tasks_list, tasks_create, tasks_update, tasks_complete, tasks_cancel)
     expect(Object.keys(tools).length).toBeGreaterThanOrEqual(3)
@@ -110,7 +100,7 @@ describe('createWorkerTools', () => {
   })
 
   it('uses simple tool names without worker prefix', async () => {
-    const tools = await createWorkerTools(mockStore, mockStreamManager)
+    const tools = await createWorkerTools(mockStore)
 
     // Tool names should NOT have worker prefix
     for (const toolName of Object.keys(tools)) {
@@ -120,7 +110,7 @@ describe('createWorkerTools', () => {
   })
 
   it('tracks which worker provides each tool', async () => {
-    await createWorkerTools(mockStore, mockStreamManager)
+    await createWorkerTools(mockStore)
 
     // Check routing map
     expect(getWorkerForTool('read_file')).toBe('worker-1')
@@ -129,7 +119,7 @@ describe('createWorkerTools', () => {
   })
 
   it('preserves tool descriptions', async () => {
-    const tools = await createWorkerTools(mockStore, mockStreamManager)
+    const tools = await createWorkerTools(mockStore)
 
     const readFileTool = tools['read_file']
     expect(readFileTool).toBeDefined()
@@ -137,7 +127,7 @@ describe('createWorkerTools', () => {
   })
 
   it('sets needsApproval based on destructiveHint', async () => {
-    const tools = await createWorkerTools(mockStore, mockStreamManager)
+    const tools = await createWorkerTools(mockStore)
 
     // read_file is not destructive
     const readFileTool = tools['read_file']
@@ -156,7 +146,7 @@ describe('createWorkerTools', () => {
   })
 
   it('tool execute function routes to correct worker', async () => {
-    const tools = await createWorkerTools(mockStore, mockStreamManager)
+    const tools = await createWorkerTools(mockStore)
 
     const readFileTool = tools['read_file']
     expect(readFileTool).toBeDefined()
@@ -174,7 +164,7 @@ describe('createWorkerTools', () => {
 
 describe('JSON Schema to Zod conversion', () => {
   it('creates executable tools with proper structure', async () => {
-    const tools = await createWorkerTools(mockStore, mockStreamManager)
+    const tools = await createWorkerTools(mockStore)
 
     const tool = tools['read_file']
     expect(tool).toBeDefined()
@@ -185,7 +175,7 @@ describe('JSON Schema to Zod conversion', () => {
   })
 
   it('tools can be executed with arguments', async () => {
-    const tools = await createWorkerTools(mockStore, mockStreamManager)
+    const tools = await createWorkerTools(mockStore)
 
     const tool = tools['read_file']
     expect(tool).toBeDefined()
@@ -196,7 +186,7 @@ describe('JSON Schema to Zod conversion', () => {
   })
 
   it('tools work with number properties', async () => {
-    const tools = await createWorkerTools(mockStore, mockStreamManager)
+    const tools = await createWorkerTools(mockStore)
 
     const tool = tools['shell_exec']
     expect(tool).toBeDefined()
@@ -211,7 +201,7 @@ describe('duplicate tool handling', () => {
   it('first worker wins when multiple workers provide same tool', async () => {
     // This test uses the mock which has worker-1 and worker-2 with different tools
     // If we had duplicate tools, the first worker's version would be used
-    const tools = await createWorkerTools(mockStore, mockStreamManager)
+    const tools = await createWorkerTools(mockStore)
 
     // Verify routing goes to first worker
     expect(getWorkerForTool('read_file')).toBe('worker-1')
