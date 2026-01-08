@@ -46,7 +46,7 @@ const MODEL_COSTS: Record<string, ModelCost> = {
  * Get the cost configuration for a specific model
  */
 export function getModelCost(modelId: string): ModelCost {
-  return MODEL_COSTS[modelId] || MODEL_COSTS.default
+  return MODEL_COSTS[modelId] ?? MODEL_COSTS['default']!
 }
 
 /**

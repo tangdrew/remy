@@ -4,6 +4,7 @@
  * Tests PKCE generation, auth URL building, and token exchange.
  */
 
+import crypto from 'node:crypto'
 import { describe, expect, it } from 'bun:test'
 import { buildAuthorizationURL, exchangeCode, generatePKCE, refreshTokens } from './oauth'
 
@@ -45,16 +46,10 @@ describe('generatePKCE', () => {
     const pkce = await generatePKCE()
 
     // Verify we can compute the same challenge from the verifier
-    const encoder = new TextEncoder()
-    const data = encoder.encode(pkce.verifier)
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data)
-    const hashArray = new Uint8Array(hashBuffer)
+    const hash = crypto.createHash('sha256').update(pkce.verifier).digest('base64')
+    const expectedChallenge = hash.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
 
-    // Convert to base64url
-    const base64 = btoa(String.fromCharCode.apply(null, Array.from(hashArray)))
-    const base64url = base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
-
-    expect(pkce.challenge).toBe(base64url)
+    expect(pkce.challenge).toBe(expectedChallenge)
   })
 })
 

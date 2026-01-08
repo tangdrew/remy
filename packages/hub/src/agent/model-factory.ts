@@ -74,6 +74,6 @@ export async function getDefaultModelConfig(apiKey?: string): Promise<ModelConfi
       mode: 'apiKey',
       apiKey: resolvedApiKey,
     },
-    authMode: 'apiKey',
+    authMode: 'api-key',
   }
 }
