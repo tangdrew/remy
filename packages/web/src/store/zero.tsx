@@ -1,6 +1,7 @@
 import { Zero } from "@rocicorp/zero";
+import { ZeroProvider as ZeroProviderBase, useZero as useZeroBase, useQuery } from "@rocicorp/zero/react";
 import { schema, type Schema } from "../../../hub/src/db/zero-schema.generated";
-import { createContext, useContext, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 // Get the Zero cache URL from environment variable
 const ZERO_CACHE_URL = import.meta.env.VITE_ZERO_CACHE_URL || "http://localhost:4848";
@@ -12,22 +13,15 @@ export const zero = new Zero({
   userID: "web-client", // TODO: Make this dynamic per user/session
 });
 
-// Create React context for Zero
-const ZeroContext = createContext<Zero<Schema> | null>(null);
-
-// Provider component to wrap the app
+// Provider component to wrap the app - uses Zero's official provider
 export function ZeroProvider({ children }: { children: ReactNode }) {
-  return <ZeroContext.Provider value={zero}>{children}</ZeroContext.Provider>;
+  return <ZeroProviderBase zero={zero}>{children}</ZeroProviderBase>;
 }
 
 // Hook to access Zero instance
 export function useZero(): Zero<Schema> {
-  const context = useContext(ZeroContext);
-  if (!context) {
-    throw new Error("useZero must be used within a ZeroProvider");
-  }
-  return context;
+  return useZeroBase<Schema>();
 }
 
 // Re-export Zero's useQuery hook for convenience
-export { useQuery } from "@rocicorp/zero/react";
+export { useQuery };
