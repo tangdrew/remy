@@ -13,7 +13,6 @@
  * - Direct sync between hub and clients via Zero Sync (Postgres + zero-cache)
  */
 
-import { existsSync, mkdirSync } from 'node:fs'
 import { createServer } from '@remy/hub'
 import { setApprovalsDatabase } from '@remy/hub/approval/queries'
 import { createDrizzleDatabase } from '@remy/hub/db'
@@ -35,8 +34,6 @@ interface DevOptions {
   port?: string
   hubUrl?: string
   verbose?: boolean
-  dataDir?: string
-  inMemory?: boolean
   host?: string
 }
 
@@ -48,10 +45,6 @@ async function startDev(options: DevOptions): Promise<void> {
   const host = options.host ?? 'localhost'
   const hubUrl = options.hubUrl ?? `http://${host}:${port}`
   const verbose = options.verbose ?? false
-
-  // Determine data directory for persistent storage
-  const defaultDataDir = join(process.cwd(), '.data')
-  const dataDir = options.inMemory ? undefined : (options.dataDir ?? defaultDataDir)
 
   console.log('🚀 Starting Remy in development mode...\n')
 
@@ -100,16 +93,6 @@ async function startDev(options: DevOptions): Promise<void> {
   process.on('SIGTERM', () => shutdown('SIGTERM'))
 
   try {
-    // Create data directory if using persistent storage
-    if (dataDir) {
-      if (!existsSync(dataDir)) {
-        mkdirSync(dataDir, { recursive: true })
-      }
-      console.log(`📁 Using persistent storage at ${dataDir}`)
-    } else {
-      console.log('💾 Using in-memory database (data will not persist)')
-    }
-
     // 1. Initialize Drizzle database (Postgres via DATABASE_URL)
     console.log('🗄️  Initializing Drizzle database...')
     if (!process.env.DATABASE_URL) {
@@ -212,7 +195,5 @@ export const devCommand = new Command('dev')
   .option('-p, --port <port>', 'Hub server port', '7430')
   .option('--hub-url <url>', 'Hub URL for worker connection')
   .option('-v, --verbose', 'Enable verbose logging', false)
-  .option('--data-dir <path>', 'Directory for persistent database storage', '.data')
-  .option('--in-memory', 'Use in-memory database (no persistence)', false)
   .option('--host <host>', 'Host to bind servers to', '0.0.0.0')
   .action(startDev)
