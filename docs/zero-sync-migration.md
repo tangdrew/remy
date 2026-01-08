@@ -6,6 +6,34 @@
 **Estimated Effort:** 6-9 weeks  
 **Last Updated:** 2026-01-07
 
+### Next Steps (Pick Up Here)
+
+**Phase 4: Worker Protocol Migration** - Replace SSE with HTTP polling for workers
+
+1. **Implement HTTP worker API endpoints** in `packages/hub/src/api/workers.ts`:
+   - `POST /api/workers/register` - Worker registration
+   - `POST /api/workers/:id/heartbeat` - Keepalive
+   - `GET /api/workers/:id/poll-tasks` - Long-polling for tasks
+   - `POST /api/workers/:id/submit-result` - Result submission
+
+2. **Update worker connection class** in `packages/worker/src/stream/connection.ts`:
+   - Replace `EventSource` SSE with HTTP polling loop
+   - Add `pollLoop()` for task fetching
+   - Add `heartbeatLoop()` for keepalive
+   - Keep same public API for compatibility
+
+3. **Test the new protocol**:
+   - Worker registration and heartbeat
+   - Task polling and execution
+   - Result submission
+   - Reconnection handling
+
+4. **Remove legacy SSE code** after testing
+
+See [Section 7: Worker Protocol Migration](#7-worker-protocol-migration) for implementation details.
+
+---
+
 ### Progress Summary
 
 | Phase | Status | Notes |
@@ -1260,11 +1288,11 @@ packages/web/src/components/StreamDBLoader.tsx  # DELETED
 
 ```
 packages/hub/src/streams/
-├── publisher.ts          # DELETE
+├── publisher.ts          # STUBBED (Phase 2) - can delete
 ├── publisher.test.ts     # DELETE
-├── compaction.ts         # DELETE
-├── snapshots.ts          # DELETE
-├── retention.ts          # DELETE
+├── compaction.ts         # STUBBED (Phase 2) - can delete
+├── snapshots.ts          # STUBBED (Phase 2) - can delete
+├── retention.ts          # STUBBED (Phase 2) - can delete
 ├── server.ts             # DELETE
 └── server.test.ts        # DELETE
 
@@ -1276,19 +1304,31 @@ packages/core/src/state/
 └── index.ts              # DELETE
 
 packages/web/src/store/
-└── db.ts                 # DELETE (replace with zero.ts)
+└── db.ts                 # ✅ DELETED (Phase 3)
+
+packages/web/src/components/
+└── StreamDBLoader.tsx    # ✅ DELETED (Phase 3)
 ```
 
 ### Dependencies to Remove
 
-**package.json removals:**
+**packages/web/package.json:** (✅ Done in Phase 3)
 ```json
 {
   "dependencies": {
-    "@durable-streams/client": "REMOVE",
+    "@durable-streams/client": "✅ REMOVED",
+    "@durable-streams/state": "✅ REMOVED",
+    "@tanstack/db": "✅ REMOVED",
+    "@tanstack/react-db": "✅ REMOVED"
+  }
+}
+```
+
+**packages/hub/package.json:** (Phase 5)
+```json
+{
+  "dependencies": {
     "@durable-streams/server": "REMOVE",
-    "@durable-streams/state": "REMOVE",
-    "@tanstack/db": "REMOVE",
     "better-sqlite3": "REMOVE"
   }
 }
