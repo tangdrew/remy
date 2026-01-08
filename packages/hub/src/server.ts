@@ -15,7 +15,6 @@
 
 import type { Message, ToolConfig, ToolAccessLevel } from '@remy/core'
 import type { ClientCommand } from '@remy/core/protocol'
-// WorkerState and ToolCallState were used for outbox pattern, now deprecated
 import { createTracingLayerFromEnv } from '@remy/core/tracing'
 // CoreMessage type from AI SDK - using inline type for compatibility
 type CoreMessage = { role: 'user' | 'assistant' | 'system'; content: string }
@@ -30,9 +29,6 @@ import { createWorkerTools } from './agent/worker-tools'
 import { ApprovalManager } from './approval/manager'
 import type { HubDatabase } from './db/drizzle-client'
 import { workers } from './db/drizzle-schema'
-
-// STATE_STREAM was used for outbox pattern, now deprecated with Zero Sync migration
-
 import {
   cancelThreadToolCalls,
   createMessage,

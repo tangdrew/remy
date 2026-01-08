@@ -1,8 +1,11 @@
 /**
- * TanStack DB Hook for Remy Client
+ * Zero Sync Database Hook for Remy Client
  *
- * Provides reactive queries for threads, messages, approvals, and workers
- * using TanStack DB collections backed by Durable Streams.
+ * ⚠️ DEPRECATED: This file is non-functional and will be removed.
+ * Use Zero client from packages/web/src/store/zero.tsx instead.
+ *
+ * Previously provided reactive queries backed by Durable Streams.
+ * Now replaced by Zero (@rocicorp/zero) which uses Postgres logical replication.
  */
 
 import type { Approval, Message, Thread, ToolCall, Worker } from '@remy/core'
@@ -81,6 +84,8 @@ function rowToThread(row: ThreadRow): Thread {
     status: row.status as Thread['status'],
     sourceType: row.source_type as Thread['sourceType'],
     sourceId: row.source_id,
+    isTitleGenerated: false, // Default value - this hook is deprecated
+    toolConfig: null, // Default value - this hook is deprecated
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
   }
@@ -143,7 +148,7 @@ function rowToToolCall(row: ToolCallRow): ToolCall {
 }
 
 /**
- * Generic hook for subscribing to TanStack DB collection changes
+ * Generic hook for subscribing to Zero collection changes
  * Uses subscribeChanges for reactivity in TUI
  */
 function useCollectionQuery<TRow, TResult>(

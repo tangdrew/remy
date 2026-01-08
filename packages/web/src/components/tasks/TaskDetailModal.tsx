@@ -1,5 +1,5 @@
 import { useState, useEffect, useId } from "react";
-import type { TaskState } from "@remy/core/state/schema";
+import type { Task } from "@remy/core/types/task";
 import type { TaskStatus } from "@remy/core";
 import { updateTask, deleteTask } from "@/lib/hub-client";
 import {
@@ -23,7 +23,7 @@ import {
 import { Trash2, Calendar, Flag, Tag, FolderOpen } from "lucide-react";
 
 interface TaskDetailModalProps {
-  task: TaskState | null;
+  task: Task | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }

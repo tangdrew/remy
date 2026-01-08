@@ -1,7 +1,8 @@
 /**
  * Database queries for tool calls
  *
- * Uses Drizzle ORM with outbox pattern for reliable event publication.
+ * Uses Drizzle ORM for database operations.
+ * Data changes are automatically replicated via Postgres logical replication (Zero Sync).
  */
 
 import type { CreateToolCallInput, ToolCall, ToolCallStatus, UpdateToolCallInput } from '@remy/core'
@@ -89,18 +90,6 @@ export async function createToolCall(input: CreateToolCallInput): Promise<ToolCa
 
   const result = await db.transaction(async (tx) => {
     await tx.insert(toolCalls).values(toolCallData)
-
-    // TODO: Restore outbox pattern after migrating to Postgres
-    // const event = stateSchema.toolCalls.insert({
-    //   value: toolCallData,
-    // })
-
-    // await tx.insert(outbox)
-    //   .values({
-    //     stream_name: 'state:default',
-    //     event_json: JSON.stringify(event),
-    //   })
-
     return toolCallData
   })
 
@@ -172,11 +161,6 @@ export async function updateToolCall(
   }
 
   const result = await db.transaction(async (tx) => {
-    const [current] = await tx.select().from(toolCalls).where(eq(toolCalls.id, id)).limit(1)
-    if (!current) {
-      return null
-    }
-
     const updates: Partial<ToolCallRow> = {}
 
     if (input.workerId !== undefined) {
@@ -205,18 +189,6 @@ export async function updateToolCall(
       throw new Error('Failed to retrieve updated tool call')
     }
 
-    // TODO: Restore outbox pattern after migrating to Postgres
-    // const event = stateSchema.toolCalls.update({
-    //   value: updated,
-    //   oldValue: current,
-    // })
-
-    // await tx.insert(outbox)
-    //   .values({
-    //     stream_name: 'state:default',
-    //     event_json: JSON.stringify(event),
-    //   })
-
     return updated
   })
 
@@ -236,18 +208,6 @@ export async function deleteToolCall(id: string): Promise<boolean> {
     }
 
     await tx.delete(toolCalls).where(eq(toolCalls.id, id))
-
-    // TODO: Restore outbox pattern after migrating to Postgres
-    // const event = stateSchema.toolCalls.delete({
-    //   oldValue: current,
-    // })
-
-    // await tx.insert(outbox)
-    //   .values({
-    //     stream_name: 'state:default',
-    //     event_json: JSON.stringify(event),
-    //   })
-
     return true
   })
 

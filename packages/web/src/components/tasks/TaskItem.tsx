@@ -5,14 +5,14 @@ import {
   isDueToday,
   isOverdue,
 } from "@/lib/task-utils";
-import type { TaskState } from "@remy/core/state/schema";
+import type { Task } from "@remy/core/types/task";
 import { Check, Flag } from "lucide-react";
 
 interface TaskItemProps {
-  task: TaskState;
-  onClick?: (task: TaskState) => void;
+  task: Task;
+  onClick?: (task: Task) => void;
   className?: string;
-  onToggle?: (task: TaskState) => void;
+  onToggle?: (task: Task) => void;
   /** Show created date (subtle, for inbox views) */
   showCreatedDate?: boolean;
   /** Show completed date (for logbook view) */

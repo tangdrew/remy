@@ -1,4 +1,4 @@
-import type { TaskState } from "@remy/core/state/schema";
+import type { Task } from "@remy/core/types/task";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useTasks } from "@/store";
@@ -19,7 +19,7 @@ function usePrevious<T>(value: T): T | undefined {
 interface TaskMentionPopupProps {
 	query: string;
 	open: boolean;
-	onSelect: (task: TaskState) => void;
+	onSelect: (task: Task) => void;
 	onClose: () => void;
 }
 
