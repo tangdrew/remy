@@ -12,7 +12,6 @@
 
 import { Command } from 'commander'
 import { authCommand } from './commands/auth'
-import { compactCommand } from './commands/compact'
 import { devCommand } from './commands/dev'
 import { migrateCommand } from './commands/migrate'
 import { testCommand } from './commands/test'
@@ -23,7 +22,6 @@ program.name('remy').description('Remy PACS - Personal Agent Coordination System
 
 // Register commands
 program.addCommand(authCommand)
-program.addCommand(compactCommand)
 program.addCommand(devCommand)
 program.addCommand(migrateCommand)
 program.addCommand(testCommand)
