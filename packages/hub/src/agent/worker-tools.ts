@@ -22,7 +22,6 @@ import type { ApprovalManager } from '../approval/manager.js'
 import type { HubDatabase } from '../db/drizzle-client.js'
 import { executeOnWorker } from '../mcp/executor.js'
 import { getOnlineWorkers } from '../registry/workers.js'
-import type { StreamManager } from '../streams/index.js'
 import { createTaskTools } from './task-tools.js'
 
 /**
@@ -102,7 +101,6 @@ function jsonSchemaToZod(jsonSchema: Record<string, unknown>): z.ZodTypeAny {
  */
 export async function createWorkerTools(
   _db: HubDatabase,
-  streamManager: StreamManager,
   _approvalManager?: ApprovalManager
 ): Promise<Record<string, Tool>> {
   const tools: Record<string, Tool> = {}
@@ -167,13 +165,7 @@ export async function createWorkerTools(
 
             console.log(`[worker-tools] Executing ${toolName} on worker ${workerId}`)
 
-            const result = await executeOnWorker(
-              streamManager,
-              workerId,
-              toolName,
-              args,
-              30000 // timeout
-            )
+            const result = await executeOnWorker(workerId, toolName, args, 30000 /* timeout */)
 
             const duration = Date.now() - startTime
             if (result.error) {
@@ -218,8 +210,7 @@ export function getWorkerForTool(toolName: string): string | undefined {
  */
 export async function refreshWorkerTools(
   db: HubDatabase,
-  streamManager: StreamManager,
   approvalManager?: ApprovalManager
 ): Promise<Record<string, Tool>> {
-  return createWorkerTools(db, streamManager, approvalManager)
+  return createWorkerTools(db, approvalManager)
 }
