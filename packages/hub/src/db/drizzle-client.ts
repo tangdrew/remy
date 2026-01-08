@@ -24,7 +24,7 @@ import * as schema from './drizzle-schema'
  * // Transaction
  * await db.transaction(async (tx) => {
  *   await tx.insert(schema.threads).values({ ... });
- *   await tx.insert(schema.outbox).values({ ... });
+ *   await tx.insert(schema.messages).values({ ... });
  * });
  * ```
  */
