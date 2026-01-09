@@ -14,6 +14,7 @@ import type {
 } from '@remy/core/types'
 import { generateInitialSortOrder, generateSortOrder } from '@remy/core/utils/sort-order'
 import { and, asc, desc, eq, gt, gte, isNotNull, isNull, lt, ne } from 'drizzle-orm'
+import { getDb, initDb } from '../instance'
 import type { HubDatabase } from '../drizzle-client'
 import { tasks } from '../drizzle-schema'
 
@@ -84,24 +85,11 @@ function generateTaskId(): string {
 }
 
 /**
- * NOTE: These functions use a global db instance (set by setTasksDatabase).
- * TODO: Update all callers to pass db instance explicitly.
- */
-
-let _globalDb: HubDatabase | null = null
-
-/**
- * Set the database instance.
+ * @deprecated Use initDb() from '@remy/hub/db' instead.
+ * Kept for backwards compatibility during migration.
  */
 export function setTasksDatabase(db: HubDatabase): void {
-  _globalDb = db
-}
-
-function getDb(): HubDatabase {
-  if (!_globalDb) {
-    throw new Error('Database not initialized. Call setTasksDatabase() first.')
-  }
-  return _globalDb
+  initDb(db)
 }
 
 /**

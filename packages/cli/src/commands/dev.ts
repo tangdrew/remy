@@ -14,16 +14,7 @@
  */
 
 import { createServer } from '@remy/hub'
-import { setApprovalsDatabase } from '@remy/hub/approval/queries'
-import { createDrizzleDatabase } from '@remy/hub/db'
-import { setMessagesDatabase } from '@remy/hub/db/queries/messages'
-import { setScheduleRunsDatabase } from '@remy/hub/db/queries/schedule-runs'
-import { setSchedulesDatabase } from '@remy/hub/db/queries/schedules'
-import { setSettingsDatabase } from '@remy/hub/db/queries/settings'
-import { setTasksDatabase } from '@remy/hub/db/queries/tasks'
-import { setThreadsDatabase } from '@remy/hub/db/queries/threads'
-import { setToolCallsDatabase } from '@remy/hub/db/queries/tool-calls'
-import { setWorkersDatabase } from '@remy/hub/registry/workers'
+import { createDrizzleDatabase, initDb } from '@remy/hub/db'
 import type { PluginConfigs } from '@remy/hub/scheduler'
 import type { WorkerRuntime } from '@remy/worker'
 import { Command } from 'commander'
@@ -102,19 +93,8 @@ async function startDev(options: DevOptions): Promise<void> {
     }
     // Note: Schema should be pushed via `bun run db:push` before starting
     const drizzleDb = createDrizzleDatabase()
-    setThreadsDatabase(drizzleDb)
-    setMessagesDatabase(drizzleDb)
-    console.log('✅ Drizzle database initialized')
-
-    // 2. Set up remaining database dependencies
-    setToolCallsDatabase(drizzleDb)
-    setApprovalsDatabase(drizzleDb)
-    setWorkersDatabase(drizzleDb)
-    setSchedulesDatabase(drizzleDb)
-    setScheduleRunsDatabase(drizzleDb)
-    setTasksDatabase(drizzleDb)
-    setSettingsDatabase(drizzleDb)
-    console.log('✅ All database modules initialized')
+    initDb(drizzleDb)
+    console.log('✅ Database initialized')
 
     // 3. Load plugin configs for scheduled functions
     console.log('🔌 Loading plugin configurations...')

@@ -5,7 +5,17 @@
  * Used with Zero Sync for real-time client synchronization.
  */
 
-import { boolean, index, integer, jsonb, pgTable, real, text, timestamp } from 'drizzle-orm/pg-core'
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  real,
+  text,
+  timestamp,
+  unique,
+} from 'drizzle-orm/pg-core'
 
 // ============================================================================
 // BUSINESS TABLES
@@ -38,10 +48,48 @@ export const messages = pgTable(
       .references(() => threads.id, { onDelete: 'cascade' }),
     role: text('role').notNull(),
     content: text('content').notNull(),
+    status: text('status').notNull().default('completed'),
+    error: text('error'),
     created_at: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
   },
   (table) => ({
     threadIdx: index('idx_messages_thread').on(table.thread_id, table.created_at),
+    statusIdx: index('idx_messages_status').on(table.status),
+  })
+)
+
+export const messageParts = pgTable(
+  'message_parts',
+  {
+    id: text('id').primaryKey(),
+    message_id: text('message_id')
+      .notNull()
+      .references(() => messages.id, { onDelete: 'cascade' }),
+    part_index: integer('part_index').notNull(),
+
+    type: text('type').notNull(),
+    status: text('status').notNull().default('completed'),
+
+    content: text('content'),
+
+    tool_call_id: text('tool_call_id'),
+    tool_name: text('tool_name'),
+    tool_arguments: jsonb('tool_arguments'),
+
+    tool_result: jsonb('tool_result'),
+    tool_error: jsonb('tool_error'),
+
+    worker_id: text('worker_id'),
+    started_at: timestamp('started_at', { mode: 'string' }),
+    completed_at: timestamp('completed_at', { mode: 'string' }),
+
+    created_at: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+  },
+  (table) => ({
+    messageIdx: index('idx_parts_message').on(table.message_id, table.part_index),
+    typeStatusIdx: index('idx_parts_type_status').on(table.type, table.status),
+    toolCallIdIdx: index('idx_parts_tool_call_id').on(table.tool_call_id),
+    uniqueIdx: unique().on(table.message_id, table.part_index),
   })
 )
 
@@ -75,7 +123,7 @@ export const approvals = pgTable(
     thread_id: text('thread_id')
       .notNull()
       .references(() => threads.id, { onDelete: 'cascade' }),
-    call_id: text('call_id').notNull(),
+    part_id: text('part_id').notNull(),
     tool: text('tool').notNull(),
     arguments: jsonb('arguments').notNull(),
     summary: text('summary'),
@@ -248,6 +296,9 @@ export type NewThread = typeof threads.$inferInsert
 
 export type Message = typeof messages.$inferSelect
 export type NewMessage = typeof messages.$inferInsert
+
+export type MessagePart = typeof messageParts.$inferSelect
+export type NewMessagePart = typeof messageParts.$inferInsert
 
 export type ToolCall = typeof toolCalls.$inferSelect
 export type NewToolCall = typeof toolCalls.$inferInsert

@@ -10,6 +10,7 @@
 
 import { and, desc, eq } from 'drizzle-orm'
 import { generateSecret, hashSecret } from '../auth.js'
+import { getDb, initDb } from '../db/instance.js'
 import type { HubDatabase } from '../db/drizzle-client.js'
 import { clientSubscriptions, clients } from '../db/drizzle-schema.js'
 
@@ -27,22 +28,11 @@ export interface ClientRegistration {
 }
 
 /**
- * Global database instance
- */
-let _globalDb: HubDatabase | null = null
-
-/**
- * Set the database instance
+ * @deprecated Use initDb() from '@remy/hub/db' instead.
+ * Kept for backwards compatibility during migration.
  */
 export function setClientsDatabase(db: HubDatabase): void {
-  _globalDb = db
-}
-
-function getDb(): HubDatabase {
-  if (!_globalDb) {
-    throw new Error('Clients database not initialized. Call setClientsDatabase() first.')
-  }
-  return _globalDb
+  initDb(db)
 }
 
 /**

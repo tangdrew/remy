@@ -5,6 +5,7 @@
 import type { Approval, ApprovalStatus, CreateApprovalInput, UpdateApprovalInput } from '@remy/core'
 import { generateApprovalId } from '@remy/core'
 import { asc, desc, eq } from 'drizzle-orm'
+import { getDb, initDb } from '../db/instance'
 import type { HubDatabase } from '../db/drizzle-client'
 import { approvals } from '../db/drizzle-schema'
 
@@ -45,22 +46,11 @@ function rowToApproval(row: ApprovalRow): Approval {
 }
 
 /**
- * Global database instance for backward compatibility
- */
-let _globalDb: HubDatabase | null = null
-
-/**
- * Set the database instance
+ * @deprecated Use initDb() from '@remy/hub/db' instead.
+ * Kept for backwards compatibility during migration.
  */
 export function setApprovalsDatabase(db: HubDatabase): void {
-  _globalDb = db
-}
-
-function getDb(): HubDatabase {
-  if (!_globalDb) {
-    throw new Error('Approvals database not initialized. Call setApprovalsDatabase() first.')
-  }
-  return _globalDb
+  initDb(db)
 }
 
 /**

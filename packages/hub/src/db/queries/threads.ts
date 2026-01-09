@@ -14,6 +14,7 @@ import type {
 } from '@remy/core'
 import { generateThreadId } from '@remy/core'
 import { and, eq } from 'drizzle-orm'
+import { getDb, initDb } from '../instance'
 import type { HubDatabase } from '../drizzle-client'
 import { threads } from '../drizzle-schema'
 
@@ -51,24 +52,11 @@ function rowToThread(row: ThreadRow): Thread {
 }
 
 /**
- * NOTE: These functions use a global db instance (set by setThreadsDatabase).
- * TODO: Update all callers to pass db instance explicitly.
- */
-
-let _globalDb: HubDatabase | null = null
-
-/**
- * Set the database instance.
+ * @deprecated Use initDb() from '@remy/hub/db' instead.
+ * Kept for backwards compatibility during migration.
  */
 export function setThreadsDatabase(db: HubDatabase): void {
-  _globalDb = db
-}
-
-function getDb(): HubDatabase {
-  if (!_globalDb) {
-    throw new Error('Database not initialized. Call setThreadsDatabase() first.')
-  }
-  return _globalDb
+  initDb(db)
 }
 
 /**

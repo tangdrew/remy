@@ -39,27 +39,34 @@ export function createModel(config: ModelConfig): LanguageModel {
 /**
  * Default model configuration
  *
- * Detection order:
- * 1. OAuth tokens in auth.json
- * 2. ANTHROPIC_API_KEY environment variable
- * 3. API key passed as parameter
+ * Detection order (can be overridden by AUTH_MODE env var):
+ * 1. If AUTH_MODE=api-key, skip OAuth and use ANTHROPIC_API_KEY
+ * 2. OAuth tokens in auth.json (if AUTH_MODE is not set or is 'oauth')
+ * 3. ANTHROPIC_API_KEY environment variable
+ * 4. API key passed as parameter
  */
 export async function getDefaultModelConfig(apiKey?: string): Promise<ModelConfig> {
-  // Check for OAuth tokens first
-  const tokenStore = new FileTokenStore()
-  const tokens = await tokenStore.getTokens()
+  // Check if AUTH_MODE forces a specific mode
+  const authMode = process.env.AUTH_MODE?.toLowerCase()
 
-  if (tokens) {
-    // OAuth tokens available - use OAuth mode (zero cost for Max subscription)
-    const tokenProvider = createTokenProvider(tokenStore, OAUTH_CONFIG.CLIENT_ID)
-    return {
-      provider: 'anthropic',
-      modelId: 'claude-haiku-4-5-20251001',
-      auth: {
-        mode: 'oauth',
-        tokenProvider,
-      },
-      authMode: 'oauth',
+  // If AUTH_MODE=api-key, skip OAuth check entirely
+  if (authMode !== 'api-key') {
+    // Check for OAuth tokens first
+    const tokenStore = new FileTokenStore()
+    const tokens = await tokenStore.getTokens()
+
+    if (tokens) {
+      // OAuth tokens available - use OAuth mode (zero cost for Max subscription)
+      const tokenProvider = createTokenProvider(tokenStore, OAUTH_CONFIG.CLIENT_ID)
+      return {
+        provider: 'anthropic',
+        modelId: 'claude-haiku-4-5-20251001',
+        auth: {
+          mode: 'oauth',
+          tokenProvider,
+        },
+        authMode: 'oauth',
+      }
     }
   }
 

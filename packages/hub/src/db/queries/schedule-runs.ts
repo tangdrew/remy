@@ -5,6 +5,7 @@
 import type { CreateScheduleRunInput, ScheduleRun, UpdateScheduleRunInput } from '@remy/core'
 import { generateId, ID_PREFIXES } from '@remy/core/utils'
 import { and, desc, eq, gte, sql } from 'drizzle-orm'
+import { getDb, initDb } from '../instance'
 import type { HubDatabase } from '../drizzle-client'
 import { scheduleRuns } from '../drizzle-schema'
 
@@ -55,22 +56,11 @@ function rowToScheduleRun(row: ScheduleRunRow): ScheduleRun {
 }
 
 /**
- * Global database instance
- */
-let _globalDb: HubDatabase | null = null
-
-/**
- * Set the database instance
+ * @deprecated Use initDb() from '@remy/hub/db' instead.
+ * Kept for backwards compatibility during migration.
  */
 export function setScheduleRunsDatabase(db: HubDatabase): void {
-  _globalDb = db
-}
-
-function getDb(): HubDatabase {
-  if (!_globalDb) {
-    throw new Error('Database not initialized. Call setScheduleRunsDatabase() first.')
-  }
-  return _globalDb
+  initDb(db)
 }
 
 /**
