@@ -2,13 +2,20 @@ import type { TraceContext } from '@remy/core/tracing'
 import type { ModelMessage, LanguageModel, Tool } from 'ai'
 import { stepCountIs, streamText } from 'ai'
 
-import { createMessage } from '../db/queries/messages.js'
+import {
+  createMessage,
+  updateMessage,
+  getThreadMessagesWithParts,
+  type MessageWithParts,
+} from '../db/queries/messages.js'
 import {
   createToolCall,
   completeToolCall,
   failToolCall,
   cancelThreadToolCalls,
 } from '../db/queries/tool-calls.js'
+import { createPart, updatePart } from '../db/queries/message-parts.js'
+import { streamingManager } from '../streaming/manager.js'
 import { calculateCost, formatCost, type AuthMode } from './cost.js'
 
 export interface HubAgentConfig {
@@ -231,3 +238,220 @@ export async function runAgentConversation(
 
 // Export cost utilities for external use
 export { calculateCost, formatCost, getModelCost, type AuthMode, type ModelCost } from './cost.js'
+
+/**
+ * Convert MessageWithParts to ModelMessage for AI SDK
+ *
+ * Filters out:
+ * - Error messages (incomplete/failed streaming)
+ * - Messages that result in empty content arrays
+ */
+function convertMessagesToModelMessages(messages: MessageWithParts[]): ModelMessage[] {
+  return messages
+    .filter((msg) => msg.status !== 'error')
+    .map((msg): ModelMessage | null => {
+      // For messages with parts, reconstruct the content from parts
+      if (msg.parts && msg.parts.length > 0) {
+        // Build content from parts
+        const content: Array<{ type: string; text?: string; [key: string]: unknown }> = []
+
+        for (const part of msg.parts) {
+          if (part.type === 'text' && part.content) {
+            content.push({ type: 'text', text: part.content })
+          } else if (part.type === 'tool_call') {
+            content.push({
+              type: 'tool-call',
+              toolCallId: part.tool_call_id!,
+              toolName: part.tool_name!,
+              args: part.tool_arguments,
+            })
+          } else if (part.type === 'tool_result') {
+            content.push({
+              type: 'tool-result',
+              toolCallId: part.tool_call_id!,
+              toolName: part.tool_name!,
+              result: part.tool_result,
+              isError: !!part.tool_error,
+            })
+          }
+        }
+
+        // Skip messages with empty content arrays (e.g., streaming messages with no content yet)
+        if (content.length === 0) {
+          return null
+        }
+
+        return {
+          role: msg.role,
+          content,
+        } as ModelMessage
+      }
+
+      // For messages without parts (legacy), skip if content is empty
+      if (!msg.content) {
+        return null
+      }
+
+      return {
+        role: msg.role,
+        content: msg.content,
+      } as ModelMessage
+    })
+    .filter((msg): msg is ModelMessage => msg !== null)
+}
+
+/**
+ * Run agent with streaming support (Phase 4 implementation)
+ *
+ * This function implements the parts-based streaming model:
+ * - Creates message parts in database
+ * - Emits real-time deltas via streamingManager
+ * - Handles text, tool calls, and tool results as separate parts
+ */
+export async function runAgentWithStreaming(
+  threadId: string,
+  assistantMessageId: string,
+  agentConfig: ReturnType<typeof createHubAgent>,
+  workerTools: Record<string, Tool>,
+  context: ConversationContext
+): Promise<void> {
+  console.log(`[agent] Starting streaming for message ${assistantMessageId} in thread ${threadId}`)
+
+  // Get conversation history with parts
+  const messages = await getThreadMessagesWithParts(threadId)
+  const modelMessages = convertMessagesToModelMessages(messages)
+
+  let currentPartIndex = 0
+  let textContent = ''
+  let textPartId: string | null = null
+
+  try {
+    // Create initial text part (always part 0)
+    const textPart = await createPart({
+      messageId: assistantMessageId,
+      partIndex: currentPartIndex,
+      type: 'text',
+      status: 'streaming',
+      content: '',
+    })
+    textPartId = textPart.id
+
+    // Note: streamingManager.startStream is called by the server before this function
+    // Add the initial text part to the stream
+    streamingManager.addPart(assistantMessageId, currentPartIndex, {
+      type: 'text',
+      status: 'streaming',
+    })
+
+    // Use AI SDK streamText
+    const result = streamText({
+      model: agentConfig.model,
+      system: agentConfig.systemPrompt,
+      messages: modelMessages,
+      tools: workerTools,
+      stopWhen: stepCountIs(agentConfig.maxSteps),
+      onStepFinish: async ({ toolCalls, toolResults }) => {
+        // Handle tool calls
+        if (toolCalls && toolCalls.length > 0) {
+          for (const tc of toolCalls) {
+            currentPartIndex++
+
+            // Extract arguments from AI SDK tool call
+            const args = 'input' in tc && tc.input && typeof tc.input === 'object' ? tc.input : {}
+
+            // Create tool_call part in database
+            await createPart({
+              messageId: assistantMessageId,
+              partIndex: currentPartIndex,
+              type: 'tool_call',
+              status: 'pending',
+              toolCallId: tc.toolCallId,
+              toolName: tc.toolName,
+              toolArguments: args,
+            })
+
+            // Notify streaming manager
+            streamingManager.addPart(assistantMessageId, currentPartIndex, {
+              type: 'tool_call',
+              status: 'pending',
+              tool_call_id: tc.toolCallId,
+              tool_name: tc.toolName,
+              tool_arguments: args,
+            })
+
+            console.log(`[agent] Tool call part ${currentPartIndex}: ${tc.toolName}`)
+          }
+        }
+
+        // Handle tool results
+        if (toolResults && toolResults.length > 0) {
+          for (const tr of toolResults) {
+            currentPartIndex++
+
+            // Create tool_result part in database
+            await createPart({
+              messageId: assistantMessageId,
+              partIndex: currentPartIndex,
+              type: 'tool_result',
+              status: 'completed',
+              toolCallId: tr.toolCallId,
+              toolResult: 'output' in tr ? tr.output : undefined,
+              toolError: 'error' in tr && tr.error ? tr.error : undefined,
+            })
+
+            // Notify streaming manager
+            streamingManager.addPart(assistantMessageId, currentPartIndex, {
+              type: 'tool_result',
+              status: 'completed',
+              tool_call_id: tr.toolCallId,
+            })
+            streamingManager.completePart(assistantMessageId, currentPartIndex)
+
+            console.log(`[agent] Tool result part ${currentPartIndex}: ${tr.toolCallId}`)
+          }
+        }
+      },
+    })
+
+    // Stream text deltas
+    for await (const chunk of result.textStream) {
+      textContent += chunk
+      streamingManager.pushDelta(assistantMessageId, 0, chunk) // Text is always part 0
+    }
+
+    // Wait for all steps to complete
+    await result.steps
+
+    // Update text part with final content
+    if (textPartId) {
+      await updatePart(textPartId, {
+        content: textContent,
+        status: 'completed',
+      })
+    }
+    streamingManager.completePart(assistantMessageId, 0)
+
+    // Update message status to completed
+    await updateMessage(assistantMessageId, { status: 'completed' })
+    streamingManager.completeStream(assistantMessageId)
+
+    console.log(`[agent] Streaming completed for message ${assistantMessageId}`)
+
+    // Schedule cleanup after delay
+    streamingManager.cleanup(assistantMessageId)
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error'
+    console.error(`[agent] Streaming error for message ${assistantMessageId}:`, errorMessage)
+
+    // Update message to error status
+    await updateMessage(assistantMessageId, {
+      status: 'error',
+      error: errorMessage,
+    })
+
+    // Notify streaming manager of error
+    streamingManager.errorStream(assistantMessageId, errorMessage)
+
+    throw error
+  }
+}

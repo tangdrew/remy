@@ -8,6 +8,7 @@
 import type { CreateToolCallInput, ToolCall, ToolCallStatus, UpdateToolCallInput } from '@remy/core'
 import { generateToolCallId } from '@remy/core'
 import { and, asc, desc, eq } from 'drizzle-orm'
+import { getDb, initDb } from '../instance'
 import type { HubDatabase } from '../drizzle-client'
 import { toolCalls } from '../drizzle-schema'
 
@@ -48,28 +49,20 @@ function rowToToolCall(row: ToolCallRow): ToolCall {
 }
 
 /**
- * Global database instance for backward compatibility
- */
-let _globalDb: HubDatabase | null = null
-
-/**
- * Set the database instance
+ * @deprecated Use initDb() from '@remy/hub/db' instead.
+ * This entire module is deprecated - use message-parts.ts instead.
  */
 export function setToolCallsDatabase(db: HubDatabase): void {
-  _globalDb = db
-}
-
-function getDb(): HubDatabase {
-  if (!_globalDb) {
-    throw new Error('Tool calls database not initialized. Call setToolCallsDatabase() first.')
-  }
-  return _globalDb
+  console.warn('DEPRECATED: Use message-parts.ts instead')
+  initDb(db)
 }
 
 /**
  * Create a new tool call
+ * @deprecated Use message-parts.ts instead
  */
 export async function createToolCall(input: CreateToolCallInput): Promise<ToolCall> {
+  console.warn('DEPRECATED: Use message-parts.ts instead')
   const db = getDb()
   const id = input.id || generateToolCallId()
   const now = new Date().toISOString()
@@ -98,8 +91,10 @@ export async function createToolCall(input: CreateToolCallInput): Promise<ToolCa
 
 /**
  * Get a tool call by ID
+ * @deprecated Use message-parts.ts instead
  */
 export async function getToolCall(id: string): Promise<ToolCall | null> {
+  console.warn('DEPRECATED: Use message-parts.ts instead')
   const db = getDb()
   const [row] = await db.select().from(toolCalls).where(eq(toolCalls.id, id)).limit(1)
   return row ? rowToToolCall(row) : null
@@ -107,8 +102,10 @@ export async function getToolCall(id: string): Promise<ToolCall | null> {
 
 /**
  * List tool calls for a thread
+ * @deprecated Use message-parts.ts instead
  */
 export async function listToolCalls(threadId: string): Promise<ToolCall[]> {
+  console.warn('DEPRECATED: Use message-parts.ts instead')
   const db = getDb()
   const rows = await db
     .select()
@@ -121,8 +118,10 @@ export async function listToolCalls(threadId: string): Promise<ToolCall[]> {
 
 /**
  * List tool calls by status
+ * @deprecated Use message-parts.ts instead
  */
 export async function listToolCallsByStatus(status: ToolCallStatus): Promise<ToolCall[]> {
+  console.warn('DEPRECATED: Use message-parts.ts instead')
   const db = getDb()
   const rows = await db
     .select()
@@ -135,8 +134,10 @@ export async function listToolCallsByStatus(status: ToolCallStatus): Promise<Too
 
 /**
  * List tool calls by worker
+ * @deprecated Use message-parts.ts instead
  */
 export async function listToolCallsByWorker(workerId: string): Promise<ToolCall[]> {
+  console.warn('DEPRECATED: Use message-parts.ts instead')
   const db = getDb()
   const rows = await db
     .select()
@@ -149,11 +150,13 @@ export async function listToolCallsByWorker(workerId: string): Promise<ToolCall[
 
 /**
  * Update a tool call
+ * @deprecated Use message-parts.ts instead
  */
 export async function updateToolCall(
   id: string,
   input: UpdateToolCallInput
 ): Promise<ToolCall | null> {
+  console.warn('DEPRECATED: Use message-parts.ts instead')
   const db = getDb()
 
   if (Object.keys(input).length === 0) {
@@ -197,8 +200,10 @@ export async function updateToolCall(
 
 /**
  * Delete a tool call
+ * @deprecated Use message-parts.ts instead
  */
 export async function deleteToolCall(id: string): Promise<boolean> {
+  console.warn('DEPRECATED: Use message-parts.ts instead')
   const db = getDb()
 
   const result = await db.transaction(async (tx) => {
@@ -216,8 +221,10 @@ export async function deleteToolCall(id: string): Promise<boolean> {
 
 /**
  * Get pending tool calls (oldest first)
+ * @deprecated Use message-parts.ts instead
  */
 export async function getPendingToolCalls(limitCount?: number): Promise<ToolCall[]> {
+  console.warn('DEPRECATED: Use message-parts.ts instead')
   const db = getDb()
 
   const baseQuery = db
@@ -233,8 +240,10 @@ export async function getPendingToolCalls(limitCount?: number): Promise<ToolCall
 
 /**
  * Claim a pending tool call for a worker
+ * @deprecated Use message-parts.ts instead
  */
 export async function claimToolCall(id: string, workerId: string): Promise<ToolCall | null> {
+  console.warn('DEPRECATED: Use message-parts.ts instead')
   const existing = await getToolCall(id)
   if (!existing || existing.status !== 'pending') {
     return null
@@ -249,8 +258,10 @@ export async function claimToolCall(id: string, workerId: string): Promise<ToolC
 
 /**
  * Complete a tool call with success
+ * @deprecated Use message-parts.ts instead
  */
 export async function completeToolCall(id: string, result: unknown): Promise<ToolCall | null> {
+  console.warn('DEPRECATED: Use message-parts.ts instead')
   return updateToolCall(id, {
     status: 'completed',
     result,
@@ -260,8 +271,10 @@ export async function completeToolCall(id: string, result: unknown): Promise<Too
 
 /**
  * Fail a tool call with error
+ * @deprecated Use message-parts.ts instead
  */
 export async function failToolCall(id: string, error: unknown): Promise<ToolCall | null> {
+  console.warn('DEPRECATED: Use message-parts.ts instead')
   return updateToolCall(id, {
     status: 'failed',
     error,
@@ -271,8 +284,10 @@ export async function failToolCall(id: string, error: unknown): Promise<ToolCall
 
 /**
  * Cancel all pending tool calls for a thread
+ * @deprecated Use message-parts.ts instead
  */
 export async function cancelThreadToolCalls(threadId: string): Promise<number> {
+  console.warn('DEPRECATED: Use message-parts.ts instead')
   const db = getDb()
 
   const pendingCalls = await db

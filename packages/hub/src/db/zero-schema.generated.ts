@@ -17,7 +17,7 @@ const approvalsTable = {
             "optional": false,
             "customType": null as unknown as string
         },
-        "call_id": {
+        "part_id": {
             "type": "string",
             "optional": false,
             "customType": null as unknown as string
@@ -113,6 +113,88 @@ const clientsTable = {
     },
     "primaryKey": ["id"]
 } as const;
+const messagePartsTable = {
+    "name": "messageParts",
+    "columns": {
+        "id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "message_id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "part_index": {
+            "type": "number",
+            "optional": false,
+            "customType": null as unknown as number
+        },
+        "type": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "status": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "content": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "tool_call_id": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "tool_name": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "tool_arguments": {
+            "type": "json",
+            "optional": true,
+            "customType": null as unknown as ReadonlyJSONValue
+        },
+        "tool_result": {
+            "type": "json",
+            "optional": true,
+            "customType": null as unknown as ReadonlyJSONValue
+        },
+        "tool_error": {
+            "type": "json",
+            "optional": true,
+            "customType": null as unknown as ReadonlyJSONValue
+        },
+        "worker_id": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "started_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "completed_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "created_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        }
+    },
+    "primaryKey": ["id"],
+    "serverName": "message_parts"
+} as const;
 const messagesTable = {
     "name": "messages",
     "columns": {
@@ -134,6 +216,16 @@ const messagesTable = {
         "content": {
             "type": "string",
             "optional": false,
+            "customType": null as unknown as string
+        },
+        "status": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "error": {
+            "type": "string",
+            "optional": true,
             "customType": null as unknown as string
         },
         "created_at": {
@@ -684,6 +776,7 @@ export const schema = {
         "approvals": approvalsTable,
         "clientSubscriptions": clientSubscriptionsTable,
         "clients": clientsTable,
+        "messageParts": messagePartsTable,
         "messages": messagesTable,
         "scheduleRuns": scheduleRunsTable,
         "schedules": schedulesTable,
@@ -725,6 +818,13 @@ export type ClientSubscription = Row["clientSubscriptions"];
  * @deprecated Use Row["clients"] instead from "@rocicorp/zero".
  */
 export type Client = Row["clients"];
+/**
+ * Represents a row from the "messageParts" table.
+ * This type is auto-generated from your Drizzle schema definition.
+ *
+ * @deprecated Use Row["messageParts"] instead from "@rocicorp/zero".
+ */
+export type MessagePart = Row["messageParts"];
 /**
  * Represents a row from the "messages" table.
  * This type is auto-generated from your Drizzle schema definition.

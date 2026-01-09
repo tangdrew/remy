@@ -5,18 +5,18 @@
  */
 
 import { describe, test, expect, beforeAll, afterAll } from 'bun:test'
-import { createTestDatabase, cleanTestDatabase, type TestDatabase } from './test-utils'
+import { initTestDb, resetDb, cleanTestDatabase, type TestDatabase } from './test-utils'
 import { threads, messages, tasks } from './drizzle-schema'
 import { eq } from 'drizzle-orm'
 
 let db: TestDatabase
 
 beforeAll(async () => {
-  db = await createTestDatabase()
+  db = await initTestDb()
 })
 
 afterAll(async () => {
-  // PGlite cleans up automatically when process exits
+  resetDb()
 })
 
 describe('PGlite Test Database', () => {

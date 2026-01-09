@@ -20,6 +20,12 @@ import { hashSecret, validateBearerToken } from '../auth'
 import { registerWorker, updateHeartbeat, validateWorkerSecret } from '../registry/workers'
 import { handleWorkerResult } from '../mcp/executor'
 import type { WorkerRegisterEvent, ToolResultEvent } from '@remy/core/protocol/worker'
+import {
+  getPendingToolCalls,
+  claimToolCall,
+  completeToolCall,
+  failToolCall,
+} from '../db/queries/message-parts'
 
 /**
  * Create worker API router
@@ -148,8 +154,8 @@ export function createWorkerRouter(db: HubDatabase, refreshTools: () => Promise<
    * GET /api/workers/:id/poll-tasks
    * Long-polling endpoint for pending tasks (30s timeout)
    *
-   * Returns pending tool calls assigned to this worker.
-   * Marks returned tasks as 'running' with startedAt timestamp.
+   * Returns pending tool_call message parts.
+   * Claims returned tasks for this worker with 'streaming' status.
    */
   app.get('/:id/poll-tasks', async (c) => {
     const workerId = c.req.param('id')
@@ -170,36 +176,26 @@ export function createWorkerRouter(db: HubDatabase, refreshTools: () => Promise<
 
       // Long-polling loop
       while (Date.now() - startTime < POLL_TIMEOUT_MS) {
-        // Query pending tasks for this worker
-        const pendingTasks = await db
-          .select()
-          .from(toolCalls)
-          .where(and(eq(toolCalls.worker_id, workerId), eq(toolCalls.status, 'pending')))
-          .limit(10) // Return up to 10 tasks at a time
+        // Query pending tool_call parts
+        const pendingParts = await getPendingToolCalls(10)
 
-        if (pendingTasks.length > 0) {
-          // Mark tasks as running
-          const now = new Date().toISOString()
-          const taskIds = pendingTasks.map((task) => task.id)
-
-          for (const task of pendingTasks) {
-            await db
-              .update(toolCalls)
-              .set({
-                status: 'running',
-                started_at: now,
+        if (pendingParts.length > 0) {
+          // Claim tasks for this worker
+          const tasks = []
+          for (const part of pendingParts) {
+            const claimed = await claimToolCall(part.id, workerId)
+            if (claimed) {
+              tasks.push({
+                id: part.id,
+                tool: part.tool_name,
+                arguments: part.tool_arguments,
               })
-              .where(eq(toolCalls.id, task.id))
+            }
           }
 
-          // Return tasks
-          return c.json({
-            tasks: pendingTasks.map((task) => ({
-              callId: task.id,
-              tool: task.tool,
-              arguments: task.arguments,
-            })),
-          })
+          if (tasks.length > 0) {
+            return c.json({ tasks })
+          }
         }
 
         // Wait before next check
@@ -218,8 +214,8 @@ export function createWorkerRouter(db: HubDatabase, refreshTools: () => Promise<
    * POST /api/workers/:id/submit-result
    * Submit tool call result
    *
-   * Body: { callId, result?, error? }
-   * Updates tool_calls status and notifies agent loop via handleWorkerResult()
+   * Body: { partId, result?, error? }
+   * Updates message_parts status and marks tool_call as completed or error.
    */
   app.post('/:id/submit-result', async (c) => {
     const workerId = c.req.param('id')
@@ -235,58 +231,20 @@ export function createWorkerRouter(db: HubDatabase, refreshTools: () => Promise<
 
     try {
       const body = await c.req.json()
-      const { callId, result, error } = body
+      const { partId, result, error } = body
 
-      if (!callId) {
-        return c.json({ error: 'Missing callId' }, 400)
+      if (!partId) {
+        return c.json({ error: 'Missing partId' }, 400)
       }
 
-      // Get existing tool call
-      const [existingToolCall] = await db
-        .select()
-        .from(toolCalls)
-        .where(eq(toolCalls.id, callId))
-        .limit(1)
-
-      if (!existingToolCall) {
-        return c.json({ error: 'Tool call not found' }, 404)
+      // Update part with result or error
+      if (error) {
+        await failToolCall(partId, error)
+      } else {
+        await completeToolCall(partId, result)
       }
 
-      // Verify the tool call belongs to this worker
-      if (existingToolCall.worker_id !== workerId) {
-        return c.json({ error: 'Tool call not assigned to this worker' }, 403)
-      }
-
-      // Update tool call with result
-      const now = new Date().toISOString()
-      await db
-        .update(toolCalls)
-        .set({
-          status: error ? 'failed' : 'completed',
-          result: result ?? null,
-          error: error ?? null,
-          completed_at: now,
-        })
-        .where(eq(toolCalls.id, callId))
-
-      // CRITICAL: Notify agent loop via handleWorkerResult
-      // This resolves the pending promise in executeOnWorker
-      const resultEvent: ToolResultEvent = {
-        type: 'tool.result',
-        callId,
-        result,
-        error,
-      }
-      handleWorkerResult(resultEvent)
-
-      // Notify clients subscribed to the thread
-      // Zero Sync handles real-time updates automatically
-      const threadId = existingToolCall.thread_id
-      const { getClientsForThread } = await import('../registry/clients')
-      const subscribedClients = await getClientsForThread(threadId)
-      console.log(`[workers] Tool result would notify ${subscribedClients.length} clients`)
-
-      return c.json({ success: true })
+      return c.json({ ok: true })
     } catch (error) {
       console.error('[workers.submit-result] Error:', error)
       return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)

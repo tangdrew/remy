@@ -22,7 +22,8 @@ import { eq } from 'drizzle-orm'
 import { Effect } from 'effect'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
-import { createHubAgent, runAgentConversation } from './agent'
+import { streamSSE } from 'hono/streaming'
+import { createHubAgent, runAgentConversation, runAgentWithStreaming } from './agent'
 import { createModel, getDefaultModelConfig, type ModelConfig } from './agent/model-factory'
 import { generateThreadTitle } from './agent/title-generator'
 import { createWorkerTools } from './agent/worker-tools'
@@ -40,6 +41,9 @@ import {
   updateThreadStatus,
 } from './db/queries'
 import { getThread } from './db/queries/threads'
+import { getMessage, getMessageWithStatus, updateMessage } from './db/queries/messages'
+import { getMessageParts } from './db/queries/message-parts'
+import { streamingManager, type StreamSubscriber } from './streaming/manager'
 import { parseTaskMentions, formatTaskContext } from './utils/parse-mentions'
 import { getAvailableTools } from './mcp/tools'
 import { getClientsForThread, subscribeToThread, unsubscribeFromThread } from './registry/clients'
@@ -403,6 +407,152 @@ export async function createServer(options: ServerOptions): Promise<Server> {
       return c.json({ toolCalls: calls })
     } catch (error) {
       log(`Error fetching tool calls: ${error}`)
+      return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
+    }
+  })
+
+  /**
+   * GET /messages/:messageId/stream
+   * SSE endpoint for streaming message parts
+   *
+   * Returns completed parts immediately if message is done, otherwise
+   * subscribes to real-time updates from StreamingManager.
+   */
+  app.get('/messages/:messageId/stream', async (c) => {
+    const messageId = c.req.param('messageId')
+    if (!messageId) {
+      return c.text('Missing message ID', 400)
+    }
+
+    const message = await getMessageWithStatus(messageId)
+    if (!message) {
+      return c.notFound()
+    }
+
+    // If already complete, return parts and close
+    if (message.status === 'completed') {
+      const parts = await getMessageParts(messageId)
+      return streamSSE(c, async (stream) => {
+        for (const part of parts) {
+          await stream.writeSSE({
+            event: 'part',
+            data: JSON.stringify(part),
+          })
+        }
+        await stream.writeSSE({ event: 'complete', data: '' })
+      })
+    }
+
+    // If error, return error and close
+    if (message.status === 'error') {
+      return streamSSE(c, async (stream) => {
+        await stream.writeSSE({
+          event: 'error',
+          data: message.error || 'Unknown error',
+        })
+      })
+    }
+
+    // Streaming - subscribe to updates
+    return streamSSE(c, async (stream) => {
+      const subscriber: StreamSubscriber = {
+        sendPart: (index, part) =>
+          stream.writeSSE({
+            event: 'part',
+            data: JSON.stringify({ index, ...part }),
+          }),
+        sendDelta: (index, delta) =>
+          stream.writeSSE({
+            event: 'delta',
+            data: JSON.stringify({ index, delta }),
+          }),
+        sendPartDone: (index) =>
+          stream.writeSSE({
+            event: 'part_done',
+            data: JSON.stringify({ index }),
+          }),
+        sendComplete: () => stream.writeSSE({ event: 'complete', data: '' }),
+        sendError: (message) => stream.writeSSE({ event: 'error', data: message }),
+      }
+
+      // Get catchup data and subscribe
+      const catchup = streamingManager.subscribe(messageId, subscriber)
+
+      // Send catchup
+      for (const [index, partState] of catchup.parts) {
+        await subscriber.sendPart(index, partState.info)
+        if (partState.content) {
+          await subscriber.sendDelta(index, partState.content)
+        }
+        if (partState.complete) {
+          await subscriber.sendPartDone(index)
+        }
+      }
+
+      // Connection stays open until complete/error/disconnect
+      // Hono handles cleanup via AbortController
+    })
+  })
+
+  /**
+   * POST /threads/:threadId/run
+   * Trigger agent execution for a thread
+   *
+   * Validates thread and assistant message exist, starts streaming,
+   * and runs agent in background.
+   */
+  app.post('/threads/:threadId/run', async (c) => {
+    const threadId = c.req.param('threadId')
+    if (!threadId) {
+      return c.text('Missing thread ID', 400)
+    }
+
+    try {
+      const body = await c.req.json()
+      const { assistantMessageId } = body
+
+      if (!assistantMessageId) {
+        return c.json({ error: 'Missing assistantMessageId' }, 400)
+      }
+
+      const thread = await getThread(threadId)
+      if (!thread) {
+        return c.notFound()
+      }
+
+      const message = await getMessageWithStatus(assistantMessageId)
+      if (!message || message.status !== 'streaming') {
+        return c.json({ error: 'Invalid assistant message' }, 400)
+      }
+
+      // Start streaming state
+      streamingManager.startStream(assistantMessageId)
+
+      // Extract clientId from request body (optional, defaults to 'api-client')
+      const clientId = body.clientId || 'api-client'
+
+      // Run agent in background (don't await)
+      runAgentWithStreaming(
+        threadId,
+        assistantMessageId,
+        agentConfig,
+        workerTools,
+        { threadId, clientId }
+      ).catch((err) => {
+        console.error('[run] Agent error:', err)
+        streamingManager.errorStream(
+          assistantMessageId,
+          err instanceof Error ? err.message : 'Unknown error'
+        )
+        updateMessage(assistantMessageId, {
+          status: 'error',
+          error: err instanceof Error ? err.message : 'Unknown error',
+        })
+      })
+
+      return c.json({ ok: true })
+    } catch (error) {
+      log(`Error starting agent run: ${error}`)
       return c.json({ error: error instanceof Error ? error.message : 'Unknown error' }, 500)
     }
   })
@@ -1133,61 +1283,39 @@ async function handleClientCommand(
             })
         }
 
-        // Trigger AI SDK agent for LLM processing (async execution)
+        // Trigger AI SDK agent for LLM processing using streaming approach
         if (agentConfig) {
-          console.log('[DEBUG] Triggering AI SDK agent for thread:', threadId)
+          console.log('[DEBUG] Triggering AI SDK agent (streaming) for thread:', threadId)
 
-          // Fetch full conversation history for multi-turn support
-          const conversationHistory = await listMessages(threadId)
-          let coreMessages = messagesToCoreMessages(conversationHistory)
-          console.log(`[DEBUG] Loaded ${coreMessages.length} messages from conversation history`)
+          // Create assistant message placeholder with streaming status
+          const assistantMessage = await createMessage({
+            threadId,
+            role: 'assistant',
+            content: '', // Content will be added as parts
+            status: 'streaming',
+          })
+          console.log('[DEBUG] Created assistant message placeholder:', assistantMessage.id)
 
-          // Parse task mentions from content and inject task context if found
-          let taskContext = ''
-          if (content.includes('@task[')) {
-            const parsed = await parseTaskMentions(content)
-            taskContext = formatTaskContext(parsed.tasks)
+          // Start streaming state
+          streamingManager.startStream(assistantMessage.id)
 
-            if (taskContext) {
-              console.log(
-                `[DEBUG] Parsed ${parsed.tasks.length} task mention(s), injecting context`
-              )
-              // Prepend task context as a system message
-              coreMessages = [{ role: 'system' as const, content: taskContext }, ...coreMessages]
-            }
-          }
-
-          // Run asynchronously without blocking the command response
-          // Wrap in Effect for distributed tracing
-          const conversationEffect = Effect.gen(function* () {
-            yield* Effect.annotateCurrentSpan('threadId', threadId)
-            yield* Effect.annotateCurrentSpan('clientId', clientId)
-            yield* Effect.annotateCurrentSpan('messageCount', coreMessages.length)
-            yield* Effect.annotateCurrentSpan('toolCount', Object.keys(workerTools).length)
-            if (taskContext) {
-              yield* Effect.annotateCurrentSpan('taskMentionsInjected', true)
-            }
-
-            const result = yield* Effect.tryPromise({
-              try: () =>
-                runAgentConversation(
-                  agentConfig,
-                  coreMessages,
-                  { threadId, clientId },
-                  workerTools
-                ),
-              catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+          // Run agent with streaming in background
+          runAgentWithStreaming(
+            threadId,
+            assistantMessage.id,
+            agentConfig,
+            workerTools,
+            { threadId, clientId }
+          ).catch((error) => {
+            console.error('[ERROR] AI SDK agent streaming failed:', error)
+            streamingManager.errorStream(
+              assistantMessage.id,
+              error instanceof Error ? error.message : 'Unknown error'
+            )
+            updateMessage(assistantMessage.id, {
+              status: 'error',
+              error: error instanceof Error ? error.message : 'Unknown error',
             })
-
-            yield* Effect.annotateCurrentSpan('responseLength', result.text.length)
-            yield* Effect.annotateCurrentSpan('finishReason', result.finishReason ?? 'unknown')
-
-            return result
-          }).pipe(Effect.withSpan('agent.conversation'))
-
-          runEffect(conversationEffect).catch((error) => {
-            console.error('[ERROR] AI SDK agent failed:', error)
-            // Errors now handled by Zero Sync
           })
         } else {
           console.log('[DEBUG] No AI SDK agent config, skipping LLM processing')

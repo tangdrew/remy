@@ -9,8 +9,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { mkdir, rm, writeFile, readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { createTestDatabase, cleanTestDatabase, type TestDatabase } from '../db/test-utils'
-import { setTasksDatabase, createTask, getTask } from '../db/queries/tasks'
+import { initTestDb, resetDb, type TestDatabase } from '../db/test-utils'
+import { createTask, getTask } from '../db/queries/tasks'
 import {
   initTaskService,
   getSyncEngine,
@@ -71,12 +71,8 @@ beforeAll(async () => {
   await mkdir(TEST_DIR, { recursive: true })
   await mkdir(TEST_VAULT_PATH, { recursive: true })
 
-  // Create in-memory PGlite database with schema
-  db = await createTestDatabase()
-
-  // Set global database for task queries (cast to any for type compatibility)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  setTasksDatabase(db as any)
+  // Initialize test database singleton
+  db = await initTestDb()
 
   // Initialize task service with Obsidian config
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -84,6 +80,9 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
+  // Reset database singleton
+  resetDb()
+
   // Clean up test directory
   if (existsSync(TEST_DIR)) {
     await rm(TEST_DIR, { recursive: true })

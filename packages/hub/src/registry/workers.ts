@@ -11,6 +11,7 @@ import type { WorkerRegisterEvent } from '@remy/core/protocol/worker'
 import type { Worker, WorkerStatus } from '@remy/core/types/worker'
 import { asc, eq } from 'drizzle-orm'
 import { hashSecret, timingSafeEqual } from '../auth.js'
+import { getDb, initDb } from '../db/instance.js'
 import type { HubDatabase } from '../db/drizzle-client.js'
 import { workers } from '../db/drizzle-schema.js'
 
@@ -44,22 +45,11 @@ function mapWorkerRow(row: {
 }
 
 /**
- * Global database instance
- */
-let _globalDb: HubDatabase | null = null
-
-/**
- * Set the database instance
+ * @deprecated Use initDb() from '@remy/hub/db' instead.
+ * Kept for backwards compatibility during migration.
  */
 export function setWorkersDatabase(db: HubDatabase): void {
-  _globalDb = db
-}
-
-function getDb(): HubDatabase {
-  if (!_globalDb) {
-    throw new Error('Workers database not initialized. Call setWorkersDatabase() first.')
-  }
-  return _globalDb
+  initDb(db)
 }
 
 /**

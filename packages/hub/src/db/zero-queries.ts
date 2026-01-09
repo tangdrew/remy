@@ -80,6 +80,19 @@ const messageQueries = {
 }
 
 // ============================================================================
+// Message Part Queries
+// ============================================================================
+
+const messagePartQueries = {
+  /**
+   * Get message parts for a specific message, ordered by part_index
+   */
+  byMessage: defineQuery(z.object({ messageId: z.string() }), ({ args: { messageId } }) =>
+    zql.messageParts.where('message_id', messageId).orderBy('part_index', 'asc')
+  ),
+}
+
+// ============================================================================
 // Task Queries
 // ============================================================================
 
@@ -244,6 +257,7 @@ const toolCallQueries = {
 export const queries = defineQueries({
   threads: threadQueries,
   messages: messageQueries,
+  messageParts: messagePartQueries,
   tasks: taskQueries,
   approvals: approvalQueries,
   schedules: scheduleQueries,
@@ -256,6 +270,7 @@ export const queries = defineQueries({
 export {
   threadQueries,
   messageQueries,
+  messagePartQueries,
   taskQueries,
   approvalQueries,
   scheduleQueries,
