@@ -13,8 +13,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { mkdir, rm, writeFile, readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { createTestDatabase, type TestDatabase } from '../../db/test-utils'
-import { setTasksDatabase, createTask, getTask, updateTask } from '../../db/queries/tasks'
+import { initTestDb, resetDb, type TestDatabase } from '../../db/test-utils'
+import { createTask, getTask, updateTask } from '../../db/queries/tasks'
 import { ObsidianTasksSyncEngine, type SyncEngineConfig } from './sync'
 
 const TEST_DIR = '.data/test-obsidian-sync'
@@ -65,15 +65,14 @@ beforeAll(async () => {
   await mkdir(TEST_DIR, { recursive: true })
   await mkdir(TEST_VAULT_PATH, { recursive: true })
 
-  // Create in-memory PGlite database with schema
-  db = await createTestDatabase()
-
-  // Set global database for task queries (cast to any for type compatibility)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  setTasksDatabase(db as any)
+  // Initialize test database singleton
+  db = await initTestDb()
 })
 
 afterAll(async () => {
+  // Reset database singleton
+  resetDb()
+
   // Clean up test directory
   if (existsSync(TEST_DIR)) {
     await rm(TEST_DIR, { recursive: true })

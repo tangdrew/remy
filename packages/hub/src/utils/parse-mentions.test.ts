@@ -6,23 +6,20 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { createTestDatabase, type TestDatabase } from '../db/test-utils'
-import { createTask, setTasksDatabase } from '../db/queries/tasks'
+import { initTestDb, resetDb, type TestDatabase } from '../db/test-utils'
+import { createTask } from '../db/queries/tasks'
 import { formatTaskContext, parseTaskMentions } from './parse-mentions'
 
 let db: TestDatabase
 
 beforeAll(async () => {
-  // Create in-memory PGlite database with schema
-  db = await createTestDatabase()
-
-  // Set global database for task queries (cast to any for type compatibility)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  setTasksDatabase(db as any)
+  // Initialize test database singleton
+  db = await initTestDb()
 })
 
 afterAll(async () => {
-  // PGlite cleans up automatically
+  // Reset database singleton
+  resetDb()
 })
 
 describe('parseTaskMentions', () => {

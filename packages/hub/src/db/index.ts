@@ -12,5 +12,8 @@
 export type { HubDatabase } from './drizzle-client.ts'
 export { createDrizzleDatabase } from './drizzle-client.ts'
 
+// Database singleton
+export { initDb, getDb, resetDb, isDbInitialized } from './instance.ts'
+
 // Schema (Postgres)
 export * from './drizzle-schema.ts'
