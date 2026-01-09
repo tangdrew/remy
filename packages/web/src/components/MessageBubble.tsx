@@ -3,12 +3,15 @@
  */
 
 import type { Message } from "@remy/core";
-import { Bot, Sparkles, User } from "lucide-react";
+import { Loader2, Sparkles, User } from "lucide-react";
+import type { ReactNode } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
+import { useMessageStream } from "../hooks/useMessageStream";
+import { queries, useQuery } from "../store/zero";
 import { Markdown } from "./Markdown";
+import { MessagePart } from "./MessagePart";
 import { TaskMentionChip } from "./TaskMentionChip";
-import type { ReactNode } from "react";
 
 interface MessageBubbleProps {
 	message: Message;
@@ -16,7 +19,7 @@ interface MessageBubbleProps {
 
 /**
  * Parse message content and replace @task[id](title) mentions with TaskMentionChip components
- * 
+ *
  * @param content - Raw message content with task mention markers
  * @returns Array of strings and JSX elements to render
  */
@@ -60,11 +63,45 @@ export function MessageBubble({ message }: MessageBubbleProps) {
 	const isUser = message.role === "user";
 	const isSystem = message.role === "system";
 
-	// Format timestamp
-	const timestamp = new Date(message.createdAt).toLocaleString(undefined, {
-		hour: "numeric",
-		minute: "numeric",
-	});
+	// Get message parts from Zero database (for completed messages)
+	const [zeroParts] = useQuery(
+		queries.messageParts.byMessage({ messageId: message.id }),
+	);
+
+	// Get streaming parts if message is streaming
+	// @ts-expect-error - status field exists in database but not in core Message type yet
+	const messageStatus = message.status || "completed";
+	const { parts: streamingParts } = useMessageStream(message.id, messageStatus);
+
+	// Use streaming parts while streaming, Zero parts when complete
+	const isStreaming = messageStatus === "streaming";
+
+	// Normalize streaming parts to match Zero parts structure
+	const normalizedStreamingParts = Array.from(streamingParts.values())
+		.sort((a, b) => a.index - b.index)
+		.map((part) => ({
+			part_index: part.index,
+			type: part.type,
+			status: part.status,
+			content: part.content,
+			tool_call_id: part.toolCallId,
+			tool_name: part.toolName,
+			tool_arguments: part.arguments,
+			tool_result: part.result,
+			tool_error: part.error,
+		}));
+
+	const parts = isStreaming ? normalizedStreamingParts : zeroParts || [];
+
+	// Format timestamp (Zero uses created_at, core Message type uses createdAt)
+	// @ts-expect-error - Zero uses snake_case while core type uses camelCase
+	const createdAt = message.created_at || message.createdAt;
+	const timestamp = createdAt
+		? new Date(createdAt).toLocaleString(undefined, {
+				hour: "numeric",
+				minute: "numeric",
+			})
+		: "";
 
 	if (isSystem) {
 		return (
@@ -75,6 +112,10 @@ export function MessageBubble({ message }: MessageBubbleProps) {
 			</div>
 		);
 	}
+
+	// For user messages, use legacy content rendering (with task mentions)
+	// For assistant messages with parts (or streaming), render parts instead
+	const shouldRenderParts = !isUser && (parts.length > 0 || isStreaming);
 
 	return (
 		<div
@@ -117,13 +158,28 @@ export function MessageBubble({ message }: MessageBubbleProps) {
 					</span>
 				</div>
 
-				<div className="text-sm leading-relaxed text-foreground/90 markdown-content">
-					{isUser && message.content.includes("@task[") ? (
-						<div>{renderContentWithMentions(message.content)}</div>
-					) : (
-						<Markdown>{message.content}</Markdown>
-					)}
-				</div>
+				{/* Render parts if available, otherwise fallback to content */}
+				{shouldRenderParts ? (
+					<div className="space-y-2">
+						{parts.map((part) => (
+							<MessagePart key={part.part_index} part={part} />
+						))}
+						{isStreaming && parts.length === 0 && (
+							<div className="flex items-center gap-2 text-sm text-muted-foreground">
+								<Loader2 className="size-4 animate-spin" />
+								<span>Thinking...</span>
+							</div>
+						)}
+					</div>
+				) : (
+					<div className="text-sm leading-relaxed text-foreground/90 markdown-content">
+						{isUser && message.content.includes("@task[") ? (
+							<div>{renderContentWithMentions(message.content)}</div>
+						) : (
+							<Markdown>{message.content}</Markdown>
+						)}
+					</div>
+				)}
 			</div>
 		</div>
 	);

@@ -10,8 +10,12 @@ import { drizzle } from 'drizzle-orm/pglite'
 import { PGlite } from '@electric-sql/pglite'
 import { sql } from 'drizzle-orm'
 import * as schema from './drizzle-schema'
+import { initDb, resetDb } from './instance'
 
 export type TestDatabase = ReturnType<typeof drizzle<typeof schema>>
+
+// Re-export resetDb for test cleanup
+export { resetDb }
 
 /**
  * Create an in-memory PGlite database for tests.
@@ -56,6 +60,8 @@ async function createSchema(db: TestDatabase): Promise<void> {
       thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
       role TEXT NOT NULL,
       content TEXT NOT NULL,
+      status TEXT DEFAULT 'completed' NOT NULL,
+      error TEXT,
       created_at TIMESTAMP DEFAULT NOW() NOT NULL
     )
   `)
@@ -268,4 +274,29 @@ export async function cleanTestDatabase(db: TestDatabase): Promise<void> {
   await db.execute(sql`DELETE FROM workers`)
   await db.execute(sql`DELETE FROM threads`)
   await db.execute(sql`DELETE FROM settings`)
+}
+
+/**
+ * Initialize test database and set up the singleton.
+ *
+ * Usage in tests:
+ *   beforeAll(async () => { await initTestDb() })
+ *   afterAll(() => { resetDb() })
+ *
+ * Or for per-test isolation:
+ *   beforeEach(async () => { await initTestDb() })
+ *   afterEach(() => { resetDb() })
+ */
+export async function initTestDb(): Promise<TestDatabase> {
+  // Reset any existing db first to ensure clean state
+  resetDb()
+
+  // Create fresh test database
+  const db = await createTestDatabase()
+
+  // Initialize the singleton
+  // Note: TestDatabase is compatible with HubDatabase for query purposes
+  initDb(db as any)
+
+  return db
 }

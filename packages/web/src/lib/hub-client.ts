@@ -343,6 +343,45 @@ export function getEventsUrl(): string {
 }
 
 /**
+ * Trigger agent execution for a thread
+ *
+ * Called after creating user + assistant messages via Zero mutations.
+ * The agent will stream responses via the SSE endpoint.
+ *
+ * @param threadId - Thread to run agent on
+ * @param assistantMessageId - Pre-created assistant message placeholder
+ * @param clientId - Client ID for tracking (optional, defaults to configured client)
+ */
+export async function triggerRun(
+  threadId: string,
+  assistantMessageId: string,
+  clientId?: string
+): Promise<void> {
+  const response = await fetch(`${config.hubUrl}/threads/${threadId}/run`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      assistantMessageId,
+      clientId: clientId ?? config.clientId,
+    }),
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(`Failed to trigger run: ${response.statusText} - ${text}`);
+  }
+}
+
+/**
+ * Get the URL for message stream SSE endpoint
+ */
+export function getMessageStreamUrl(messageId: string): string {
+  return `${config.hubUrl}/messages/${messageId}/stream`;
+}
+
+/**
  * Get the current client ID
  */
 export function getClientId(): string {

@@ -8,6 +8,7 @@
 import type { Setting, ToolConfig } from '@remy/core'
 import { SETTING_KEYS } from '@remy/core'
 import { eq } from 'drizzle-orm'
+import { getDb, initDb } from '../instance'
 import type { HubDatabase } from '../drizzle-client'
 import { settings } from '../drizzle-schema'
 
@@ -33,24 +34,11 @@ function rowToSetting(row: SettingRow): Setting {
 }
 
 /**
- * NOTE: These functions use a global db instance (set by setSettingsDatabase).
- * TODO: Update all callers to pass db instance explicitly.
- */
-
-let _globalDb: HubDatabase | null = null
-
-/**
- * Set the database instance.
+ * @deprecated Use initDb() from '@remy/hub/db' instead.
+ * Kept for backwards compatibility during migration.
  */
 export function setSettingsDatabase(db: HubDatabase): void {
-  _globalDb = db
-}
-
-function getDb(): HubDatabase {
-  if (!_globalDb) {
-    throw new Error('Settings database not initialized. Call setSettingsDatabase() first.')
-  }
-  return _globalDb
+  initDb(db)
 }
 
 /**
