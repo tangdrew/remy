@@ -11,11 +11,13 @@ import { approvals } from '../db/drizzle-schema'
 
 /**
  * Database row type (snake_case)
+ * Note: Schema uses part_id (references message_parts.id)
+ * We map this to callId for API compatibility during migration
  */
 interface ApprovalRow {
   id: string
   thread_id: string
-  call_id: string
+  part_id: string
   tool: string
   arguments: unknown // jsonb column returns unknown in Postgres
   summary: string | null
@@ -33,7 +35,7 @@ function rowToApproval(row: ApprovalRow): Approval {
   return {
     id: row.id,
     threadId: row.thread_id,
-    callId: row.call_id,
+    callId: row.part_id, // Map part_id to callId for API compatibility
     tool: row.tool,
     arguments: row.arguments as string, // jsonb is already parsed by Postgres driver
     summary: row.summary,
@@ -64,7 +66,7 @@ export async function createApproval(input: CreateApprovalInput): Promise<Approv
   const approvalData = {
     id,
     thread_id: input.threadId,
-    call_id: input.callId,
+    part_id: input.callId, // Map callId to part_id in database
     tool: input.tool,
     arguments: input.arguments, // jsonb columns accept objects directly in Postgres
     summary: input.summary || null,
@@ -90,11 +92,11 @@ export async function getApproval(id: string): Promise<Approval | null> {
 }
 
 /**
- * Get approval by call ID
+ * Get approval by call ID (part_id in database)
  */
 export async function getApprovalByCallId(callId: string): Promise<Approval | null> {
   const db = getDb()
-  const [row] = await db.select().from(approvals).where(eq(approvals.call_id, callId)).limit(1)
+  const [row] = await db.select().from(approvals).where(eq(approvals.part_id, callId)).limit(1)
   return row ? rowToApproval(row) : null
 }
 
