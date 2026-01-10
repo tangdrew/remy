@@ -2,99 +2,64 @@
 
 This directory contains the Drizzle ORM implementation for the hub database.
 
+## Architecture (Post Zero Sync Migration)
+
+As of 2026-01-09, the database layer uses:
+- **Postgres** as the primary database
+- **Drizzle ORM** for type-safe queries
+- **Zero Sync** for real-time client synchronization via `zero-cache`
+
+The legacy SQLite/outbox/durable-streams architecture has been fully removed.
+
 ## Files
 
 ### `drizzle-schema.ts`
-Complete Drizzle schema definition including:
-- All business tables (threads, messages, tool_calls, approvals, workers, schedules, clients, client_subscriptions, session_mappings)
-- Outbox table for reliable event publication using the transactional outbox pattern
+Complete Drizzle schema definition for Postgres including:
+- Business tables: threads, messages, message_parts, tool_calls, approvals
+- Infrastructure tables: workers, schedules, schedule_runs, clients, tasks
+- Support tables: client_subscriptions, session_mappings, settings
 
 ### `drizzle-client.ts`
-Database client factory using Bun's native SQLite (`bun:sqlite`) for better performance and reliability:
-- Creates database connections with WAL mode enabled
-- Configures foreign key enforcement
-- Exports type-safe database instance
+Database client factory for Postgres:
+- Creates async database connections via `postgres` driver
+- Exports type-safe Drizzle database instance
+- Supports both direct connections and connection pooling
 
-### `drizzle-migrate.ts`
-Migration utility that creates all tables and indexes:
-- Creates all business tables
-- Creates outbox table with proper indexes
-- Can be run directly: `bun run packages/hub/src/db/drizzle-migrate.ts`
+### Queries
 
-## Outbox Table
+Query modules in `queries/` directory:
+- `threads.ts` - Thread CRUD operations
+- `messages.ts` - Message management
+- `message-parts.ts` - Message parts (streaming content)
+- `tool-calls.ts` - Tool call tracking
+- `tasks.ts` - Task management
+- `schedules.ts` - Schedule CRUD
 
-The outbox table implements the **transactional outbox pattern** for reliable event publication:
+## Zero Sync Integration
 
-```typescript
-export const outbox = sqliteTable('outbox', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  stream_name: text('stream_name').notNull(),
-  event_json: text('event_json').notNull(),
-  txid: text('txid'),
-  created_at: text('created_at').notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
-  published_at: text('published_at'),
-}, (table) => ({
-  unpublishedIdx: index('idx_outbox_unpublished').on(table.stream_name, table.id),
-}));
-```
+The database integrates with Zero Sync for real-time updates:
 
-### Usage Pattern
+1. **Postgres** serves as the source of truth
+2. **zero-cache** replicates via Postgres logical replication
+3. **Web/TUI clients** connect to zero-cache via WebSocket
+4. **Workers** use HTTP polling (no sync needed)
 
-1. **Write Phase**: Business logic writes to business tables + outbox in same transaction
-```typescript
-db.transaction((tx) => {
-  // Insert business data
-  tx.insert(threads).values({ ... }).run();
-  
-  // Insert event to outbox
-  tx.insert(outbox).values({
-    stream_name: 'state:default',
-    event_json: JSON.stringify(event),
-    txid: 'tx-123',
-  }).run();
-});
-```
+Schema files for Zero:
+- `zero-schema.generated.ts` - Generated Zero client schema
+- `zero-queries.ts` - Query definitions for Zero sync
 
-2. **Publish Phase**: Separate publisher process reads unpublished events
-```typescript
-const unpublished = db
-  .select()
-  .from(outbox)
-  .where(isNull(outbox.published_at))
-  .orderBy(asc(outbox.id))
-  .limit(100)
-  .all();
+## Running Migrations
 
-// Publish to Durable Streams...
-
-// Mark as published
-db.update(outbox)
-  .set({ published_at: now })
-  .where(eq(outbox.id, event.id))
-  .run();
-```
-
-## Why Bun SQLite?
-
-The implementation uses `bun:sqlite` instead of `better-sqlite3` because:
-- Native to Bun runtime (no native module compilation)
-- Better performance (up to 2x faster)
-- No segfault issues that occur with better-sqlite3 on some Bun versions
-- Simpler deployment (no build step needed)
-
-## Testing
-
-Run the test suite:
 ```bash
-bun test packages/hub/src/db/outbox.test.ts
-```
+# Generate migrations from schema changes
+bun run db:generate
 
-All 8 tests should pass, covering:
-- Table creation
-- Auto-increment ID
-- Sequential IDs
-- Unpublished event queries
-- Transactional outbox pattern
-- Transaction rollback
-- Published timestamp updates
-- Multi-stream support
+# Apply migrations to database
+bun run db:migrate
+
+# Push schema directly (dev only)
+bun run db:push
+
+# Open Drizzle Studio
+bun run db:studio
+```

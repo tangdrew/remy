@@ -1,16 +1,22 @@
 /**
  * Remy Hub HTTP Server
  *
- * Provides SSE endpoints for worker/client connections:
+ * Provides HTTP and SSE endpoints for client/worker communication:
  * - GET /health - Health check
- * - GET /workers/:workerId/commands - Worker SSE stream (receives commands)
- * - GET /clients/:clientId/events - Client SSE stream (receives events)
- * - POST /workers/:workerId/events - Worker sends events to hub
- * - POST /clients/:clientId/commands - Client sends commands to hub
+ * - GET /messages/:messageId/stream - SSE stream for message parts (streaming responses)
+ * - GET /clients/:clientId/events - Client SSE stream (deprecated, returns empty)
+ * - POST /clients/:clientId/commands - Client commands to hub
+ * - /api/workers/* - Worker HTTP polling API (replaced SSE)
+ * - /api/zero/* - Zero sync endpoints
  *
  * Design: Deep module
  * - Simple interface: createServer(options)
  * - Hides: routing, SSE details, connection management, error handling
+ *
+ * Architecture (post Zero Sync migration):
+ * - Client sync: Zero (Postgres → zero-cache → WebSocket → Zero Client)
+ * - Worker protocol: HTTP polling (replaced SSE for workers)
+ * - LLM streaming: SSE per message (/messages/:id/stream)
  */
 
 import type { Message, ToolConfig, ToolAccessLevel } from '@remy/core'

@@ -8,6 +8,7 @@
  * the corresponding plugin config is provided via setFunctionContext().
  */
 
+import { and, inArray, lt } from 'drizzle-orm'
 import { functionRegistry } from '../function-registry.js'
 import {
   ObsidianTasksSyncEngine,
@@ -16,6 +17,7 @@ import {
 } from '../../plugins/obsidian-tasks/sync.js'
 import type { ObsidianConfig } from '@remy/tools/obsidian/types'
 import type { HubDatabase } from '../../db/drizzle-client.js'
+import { tasks } from '../../db/drizzle-schema.js'
 
 /**
  * Plugin configurations that can be passed to scheduled functions
@@ -144,24 +146,24 @@ export function registerBuiltinFunctions(): void {
       // Calculate cutoff date
       const cutoff = new Date()
       cutoff.setDate(cutoff.getDate() - days)
+      const cutoffIso = cutoff.toISOString()
 
-      // TODO: Implement actual cleanup query
-      // For now, return 0 deleted as we need to add the tasks table query
       console.log(
-        `[scheduler/functions] tasks.cleanup: would delete tasks older than ${cutoff.toISOString()}`
+        `[scheduler/functions] tasks.cleanup: deleting tasks older than ${cutoffIso}`
       )
 
-      // Placeholder - actual implementation needs:
-      // import { tasks } from '../../db/drizzle-schema.js'
-      // const result = await _db.delete(tasks)
-      //   .where(and(
-      //     inArray(tasks.status, statuses),
-      //     lt(tasks.completedAt, cutoff.toISOString())
-      //   ))
-      //   .run()
-      // return { deletedCount: result.changes }
+      // Delete old completed/cancelled tasks
+      const result = await _db
+        .delete(tasks)
+        .where(
+          and(inArray(tasks.status, statuses), lt(tasks.completed_at, cutoffIso))
+        )
 
-      return { deletedCount: 0 }
+      // Postgres returns rowCount, not changes
+      const deletedCount = result.rowCount ?? 0
+
+      console.log(`[scheduler/functions] tasks.cleanup: deleted ${deletedCount} tasks`)
+      return { deletedCount }
     },
   })
   registered.push('tasks.cleanup')
