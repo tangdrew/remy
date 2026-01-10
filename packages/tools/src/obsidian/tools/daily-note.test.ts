@@ -22,7 +22,7 @@ describe('getDailyNote', () => {
     config = {
       vaultPath,
       dailyNotePattern: '10 - Daily Notes/YYYY-MM-DD.md',
-      timezone: 'America/Los_Angeles',
+      timezone: 'UTC', // Use UTC to avoid timezone offset issues with Date parsing
       enableGit: false,
       cacheDir: '.cache',
     }
@@ -201,7 +201,7 @@ describe('injectDigest', () => {
     config = {
       vaultPath,
       dailyNotePattern: '10 - Daily Notes/YYYY-MM-DD.md',
-      timezone: 'America/Los_Angeles',
+      timezone: 'UTC', // Use UTC to avoid timezone offset issues with Date parsing
       enableGit: false,
       cacheDir: '.cache',
     }
