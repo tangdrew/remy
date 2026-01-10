@@ -5,8 +5,11 @@
  */
 
 import crypto from 'node:crypto'
-import { describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
 import { buildAuthorizationURL, exchangeCode, generatePKCE, refreshTokens } from './oauth'
+
+// Save original fetch to restore after tests
+const originalFetch = globalThis.fetch
 
 describe('generatePKCE', () => {
   it('generates verifier and challenge', async () => {
@@ -109,8 +112,23 @@ describe('buildAuthorizationURL', () => {
 })
 
 describe('exchangeCode', () => {
-  // Note: These are integration tests that would need mocking in real scenarios
-  // For now, we test the structure and error handling
+  beforeEach(() => {
+    // Mock fetch to avoid real HTTP requests
+    globalThis.fetch = mock(async () => {
+      return new Response(
+        JSON.stringify({
+          access_token: 'test-access-token',
+          refresh_token: 'test-refresh-token',
+          expires_in: 3600,
+        }),
+        { status: 200 }
+      )
+    }) as unknown as typeof fetch
+  })
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+  })
 
   it('throws error when code is empty', async () => {
     await expect(
@@ -132,24 +150,94 @@ describe('exchangeCode', () => {
 
   it('handles code with hash fragment', async () => {
     // The OpenCode implementation splits on # to handle code#state format
-    // We should handle this gracefully even if the exchange fails
-    const result = exchangeCode({
+    const result = await exchangeCode({
       code: 'test-code#test-state',
       verifier: 'test-verifier',
     })
 
-    // Should not throw synchronously
-    expect(result).toBeInstanceOf(Promise)
+    expect(result.accessToken).toBe('test-access-token')
+    expect(result.refreshToken).toBe('test-refresh-token')
+  })
+
+  it('returns tokens on successful exchange', async () => {
+    const result = await exchangeCode({
+      code: 'valid-code',
+      verifier: 'valid-verifier',
+    })
+
+    expect(result.accessToken).toBe('test-access-token')
+    expect(result.refreshToken).toBe('test-refresh-token')
+    expect(result.expiresAtMs).toBeGreaterThan(Date.now())
+  })
+
+  it('throws on non-ok response', async () => {
+    globalThis.fetch = mock(async () => {
+      return new Response('{"error": "invalid_grant"}', { status: 400 })
+    }) as unknown as typeof fetch
+
+    await expect(
+      exchangeCode({
+        code: 'invalid-code',
+        verifier: 'test-verifier',
+      })
+    ).rejects.toThrow(/Token exchange failed/)
   })
 })
 
 describe('refreshTokens', () => {
+  beforeEach(() => {
+    // Mock fetch to avoid real HTTP requests
+    globalThis.fetch = mock(async () => {
+      return new Response(
+        JSON.stringify({
+          access_token: 'refreshed-access-token',
+          refresh_token: 'new-refresh-token',
+          expires_in: 3600,
+        }),
+        { status: 200 }
+      )
+    }) as unknown as typeof fetch
+  })
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+  })
+
   it('throws error when refreshToken is empty', async () => {
     await expect(refreshTokens('')).rejects.toThrow()
   })
 
-  it('returns promise', () => {
-    const result = refreshTokens('test-refresh-token')
-    expect(result).toBeInstanceOf(Promise)
+  it('returns tokens on successful refresh', async () => {
+    const result = await refreshTokens('valid-refresh-token')
+
+    expect(result.accessToken).toBe('refreshed-access-token')
+    expect(result.refreshToken).toBe('new-refresh-token')
+    expect(result.expiresAtMs).toBeGreaterThan(Date.now())
+  })
+
+  it('preserves original refresh token if not returned', async () => {
+    globalThis.fetch = mock(async () => {
+      return new Response(
+        JSON.stringify({
+          access_token: 'refreshed-access-token',
+          // No refresh_token in response
+          expires_in: 3600,
+        }),
+        { status: 200 }
+      )
+    }) as unknown as typeof fetch
+
+    const result = await refreshTokens('original-refresh-token')
+
+    expect(result.accessToken).toBe('refreshed-access-token')
+    expect(result.refreshToken).toBe('original-refresh-token')
+  })
+
+  it('throws on non-ok response', async () => {
+    globalThis.fetch = mock(async () => {
+      return new Response('{"error": "invalid_grant"}', { status: 401 })
+    }) as unknown as typeof fetch
+
+    await expect(refreshTokens('expired-refresh-token')).rejects.toThrow(/Token refresh failed/)
   })
 })

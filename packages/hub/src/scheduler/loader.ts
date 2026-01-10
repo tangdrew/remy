@@ -188,7 +188,7 @@ export async function parseScheduleFile(filePath: string): Promise<ScheduleFile>
     config: frontmatter.config,
     cron: frontmatter.cron,
     runAt: frontmatter.run_at ? new Date(frontmatter.run_at) : undefined,
-    timezone: frontmatter.timezone || 'America/New_York',
+    timezone: frontmatter.timezone || 'UTC',
     enabled: frontmatter.enabled ?? true,
     prompt: body,
     threadTitleTemplate: frontmatter.thread_title_template,
