@@ -3,14 +3,22 @@
  * Following TDD approach - tests written before implementation
  */
 
-import { beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import { WebFetchPlugin } from './index.js'
+
+// Save original fetch to restore after tests
+const originalFetch = globalThis.fetch
 
 describe('WebFetchPlugin', () => {
   let plugin: WebFetchPlugin
 
   beforeEach(() => {
     plugin = new WebFetchPlugin()
+  })
+
+  afterEach(() => {
+    // Restore original fetch after each test to prevent test pollution
+    globalThis.fetch = originalFetch
   })
 
   describe('Plugin Metadata', () => {
