@@ -2,32 +2,16 @@
 
 > Comprehensive guide for migrating Remy from SQLite/Outbox/Durable Streams to Zero Sync (Postgres + zero-cache)
 
-**Status:** Phase 4 Complete  
-**Estimated Effort:** 6-9 weeks  
-**Last Updated:** 2026-01-08
+**Status:** ✅ Migration Complete
+**Estimated Effort:** 6-9 weeks
+**Last Updated:** 2026-01-09
 
-### Next Steps (Pick Up Here)
+### Migration Complete
 
-**Phase 5: Cleanup** - Remove legacy sync code and finalize migration
-
-1. **Remove legacy SSE endpoints** from `packages/hub/src/server.ts`:
-   - `GET /workers/:workerId/commands` - SSE stream (deprecated)
-   - `POST /workers/:workerId/events` - Legacy event handler
-
-2. **Remove StreamManager worker code** from `packages/hub/src/streams/index.ts`:
-   - Worker subscription handling (marked @deprecated)
-   - Keep client SSE functionality
-
-3. **Remove outbox and durable streams code**:
-   - Delete `packages/hub/src/streams/publisher.ts`
-   - Delete `packages/hub/src/streams/compaction.ts`
-   - Delete `packages/hub/src/streams/snapshots.ts`
-   - Delete `packages/hub/src/streams/retention.ts`
-   - Delete `packages/hub/src/streams/server.ts`
-
-4. **Update package dependencies**:
-   - Remove unused sync-related packages
-   - Clean up imports
+All phases of the Zero Sync migration have been completed. The codebase now uses:
+- **Postgres** as the primary database (replaced SQLite)
+- **Zero Sync** for real-time client synchronization (replaced outbox/durable-streams)
+- **HTTP polling** for workers (replaced SSE)
 
 ---
 
@@ -39,7 +23,23 @@
 | 2. zero-cache Setup | ✅ Complete | zero-cache deployed, replicating from Postgres |
 | 3. Web Client Migration | ✅ Complete | TanstackDB replaced with Zero React hooks |
 | 4. Worker Protocol | ✅ Complete | SSE → HTTP polling |
-| 5. Cleanup | ⏳ Not Started | Remove legacy sync code |
+| 5. Cleanup | ✅ Complete | Legacy sync code removed (2026-01-09) |
+
+### Phase 5 Cleanup Summary (2026-01-09)
+
+**Removed:**
+- `outbox`, `stream_manifest`, `compaction_history` tables from schema
+- `compact-streams.ts` scheduler function
+- `2026-01-06_add_epoch_tracking.sql` migration
+- Legacy SSE endpoint documentation
+
+**Updated:**
+- Server header comments to reflect current architecture
+- `DRIZZLE_MIGRATION.md` documentation
+- Implemented `tasks.cleanup` scheduled function
+
+**Created:**
+- `2026-01-09_drop_outbox_tables.sql` migration to clean up database
 
 ---
 

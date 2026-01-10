@@ -1,5 +1,4 @@
-import { pgTable, text, timestamp, index, foreignKey, boolean, jsonb, integer, real, serial } from "drizzle-orm/pg-core"
-import { sql } from "drizzle-orm"
+import { pgTable, text, timestamp, index, foreignKey, boolean, jsonb, integer, real } from "drizzle-orm/pg-core"
 
 
 
@@ -219,56 +218,7 @@ export const toolCalls = pgTable("tool_calls", {
 		}).onDelete("cascade"),
 ]);
 
-export const outbox = pgTable("outbox", {
-	id: serial().primaryKey().notNull(),
-	streamName: text("stream_name").notNull(),
-	eventJson: jsonb("event_json").notNull(),
-	txid: text(),
-	createdAt: timestamp("created_at", { mode: 'string' }).defaultNow().notNull(),
-	publishedAt: timestamp("published_at", { mode: 'string' }),
-	epoch: integer().default(1).notNull(),
-	schemaVersion: integer("schema_version").default(1).notNull(),
-	compactedAt: timestamp("compacted_at", { mode: 'string' }),
-}, (table) => [
-	index("idx_outbox_epoch").using("btree", table.streamName.asc().nullsLast().op("int4_ops"), table.epoch.asc().nullsLast().op("text_ops"), table.id.asc().nullsLast().op("text_ops")),
-	index("idx_outbox_unpublished").using("btree", table.streamName.asc().nullsLast().op("text_ops"), table.id.asc().nullsLast().op("text_ops")).where(sql`(published_at IS NULL)`),
-]);
-
-export const streamManifest = pgTable("stream_manifest", {
-	streamName: text("stream_name").primaryKey().notNull(),
-	currentEpoch: integer("current_epoch").default(1).notNull(),
-	earliestOffset: text("earliest_offset").default('-1').notNull(),
-	latestOffset: text("latest_offset"),
-	latestSnapshotOffset: text("latest_snapshot_offset"),
-	latestSnapshotEpoch: integer("latest_snapshot_epoch"),
-	latestSnapshotEventCount: integer("latest_snapshot_event_count"),
-	retentionPolicy: text("retention_policy"),
-	lastCompactedAt: timestamp("last_compacted_at", { mode: 'string' }),
-	compactionCount: integer("compaction_count").default(0).notNull(),
-	totalEventsPublished: integer("total_events_published").default(0).notNull(),
-	totalEventsCompacted: integer("total_events_compacted").default(0).notNull(),
-	createdAt: timestamp("created_at", { mode: 'string' }).defaultNow().notNull(),
-	updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().notNull(),
-}, (table) => [
-	index("idx_manifest_compaction").using("btree", table.lastCompactedAt.asc().nullsLast().op("int4_ops"), table.currentEpoch.asc().nullsLast().op("int4_ops")),
-]);
-
-export const compactionHistory = pgTable("compaction_history", {
-	id: serial().primaryKey().notNull(),
-	streamName: text("stream_name").notNull(),
-	fromEpoch: integer("from_epoch").notNull(),
-	toEpoch: integer("to_epoch").notNull(),
-	fromOffset: text("from_offset").notNull(),
-	toOffset: text("to_offset").notNull(),
-	snapshotOffset: text("snapshot_offset"),
-	snapshotEventCount: integer("snapshot_event_count"),
-	eventsRemoved: integer("events_removed").notNull(),
-	eventsRetained: integer("events_retained").notNull(),
-	durationMs: integer("duration_ms"),
-	status: text().notNull(),
-	errorMessage: text("error_message"),
-	startedAt: timestamp("started_at", { mode: 'string' }).notNull(),
-	completedAt: timestamp("completed_at", { mode: 'string' }),
-}, (table) => [
-	index("idx_compaction_history_stream").using("btree", table.streamName.asc().nullsLast().op("text_ops"), table.startedAt.asc().nullsLast().op("text_ops")),
-]);
+// NOTE: outbox, streamManifest, and compactionHistory tables have been removed
+// as part of Phase 5 Zero Sync Migration cleanup (2026-01-09)
+// These tables were part of the legacy SQLite/outbox/durable-streams architecture
+// Zero Sync now handles all data synchronization via Postgres logical replication
