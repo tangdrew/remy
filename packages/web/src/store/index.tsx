@@ -12,6 +12,7 @@
 
 import type { Message, Thread } from "@remy/core";
 import type { Task } from "@remy/core/types/task";
+import type { Habit, HabitEntry } from "@remy/core/types/habit";
 import { useMemo } from "react";
 import { useQuery, queries } from "./zero";
 
@@ -77,6 +78,52 @@ function convertTask(row: any): Task {
     completedAt: row.completed_at ? new Date(row.completed_at) : null,
     createdAt: row.created_at ? new Date(row.created_at) : new Date(),
     updatedAt: row.updated_at ? new Date(row.updated_at) : new Date(),
+  };
+}
+
+/**
+ * Convert Zero habit row (snake_case, number timestamps) to Habit (camelCase, Date objects)
+ */
+function convertHabit(row: any): Habit {
+  // Parse frequency from database columns
+  const frequency =
+    row.frequency_type === "daily"
+      ? { type: "daily" as const }
+      : {
+          type: "times_per_period" as const,
+          count: row.frequency_count ?? 1,
+          period: row.frequency_period ?? "week",
+        };
+
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description ?? null,
+    frequency,
+    trackingType: row.tracking_type ?? "boolean",
+    targetValue: row.target_value ?? null,
+    unit: row.unit ?? null,
+    color: row.color ?? null,
+    icon: row.icon ?? null,
+    enabled: row.enabled ?? true,
+    sortOrder: row.sort_order ?? "",
+    createdAt: row.created_at ? new Date(row.created_at) : new Date(),
+    updatedAt: row.updated_at ? new Date(row.updated_at) : new Date(),
+  };
+}
+
+/**
+ * Convert Zero habit entry row (snake_case, number timestamps) to HabitEntry (camelCase, Date objects)
+ */
+function convertHabitEntry(row: any): HabitEntry {
+  return {
+    id: row.id,
+    habitId: row.habit_id,
+    date: row.date, // Already ISO string (YYYY-MM-DD)
+    completed: row.completed ?? false,
+    value: row.value ?? null,
+    notes: row.notes ?? null,
+    createdAt: row.created_at ? new Date(row.created_at) : new Date(),
   };
 }
 
@@ -198,6 +245,107 @@ export function useApprovals() {
 
   return useMemo(() => {
     return rows;
+  }, [rows]);
+}
+
+// ============================================================================
+// Habit Hooks
+// ============================================================================
+
+/**
+ * Hook to get all habits with automatic reactivity
+ * Habits are ordered by sortOrder (for manual ordering)
+ */
+export function useHabits(): Habit[] {
+  const [rows] = useQuery(queries.habits.all());
+
+  return useMemo(() => {
+    return rows.map(convertHabit);
+  }, [rows]);
+}
+
+/**
+ * Hook to get enabled habits only
+ */
+export function useEnabledHabits(): Habit[] {
+  const [rows] = useQuery(queries.habits.enabled());
+
+  return useMemo(() => {
+    return rows.map(convertHabit);
+  }, [rows]);
+}
+
+/**
+ * Hook to get a single habit by ID
+ */
+export function useHabit(habitId: string): Habit | undefined {
+  const [rows] = useQuery(queries.habits.byId({ id: habitId }));
+
+  return useMemo(() => {
+    if (rows.length === 0) return undefined;
+    return convertHabit(rows[0]);
+  }, [rows]);
+}
+
+// ============================================================================
+// Habit Entry Hooks
+// ============================================================================
+
+/**
+ * Hook to get entries for a specific habit
+ * Entries are ordered by date descending (most recent first)
+ */
+export function useHabitEntries(habitId: string): HabitEntry[] {
+  const [rows] = useQuery(queries.habitEntries.byHabit({ habitId }));
+
+  return useMemo(() => {
+    return rows.map(convertHabitEntry);
+  }, [rows]);
+}
+
+/**
+ * Hook to get entries for a specific habit within a date range
+ */
+export function useHabitEntriesInRange(
+  habitId: string,
+  startDate: string,
+  endDate: string
+): HabitEntry[] {
+  const [rows] = useQuery(
+    queries.habitEntries.byHabitAndDateRange({ habitId, startDate, endDate })
+  );
+
+  return useMemo(() => {
+    return rows.map(convertHabitEntry);
+  }, [rows]);
+}
+
+/**
+ * Hook to get a single habit entry by ID
+ */
+export function useHabitEntry(entryId: string): HabitEntry | undefined {
+  const [rows] = useQuery(queries.habitEntries.byId({ id: entryId }));
+
+  return useMemo(() => {
+    if (rows.length === 0) return undefined;
+    return convertHabitEntry(rows[0]);
+  }, [rows]);
+}
+
+/**
+ * Hook to get entry for a specific habit and date
+ */
+export function useHabitEntryByDate(
+  habitId: string,
+  date: string
+): HabitEntry | undefined {
+  const [rows] = useQuery(
+    queries.habitEntries.byHabitAndDate({ habitId, date })
+  );
+
+  return useMemo(() => {
+    if (rows.length === 0) return undefined;
+    return convertHabitEntry(rows[0]);
   }, [rows]);
 }
 

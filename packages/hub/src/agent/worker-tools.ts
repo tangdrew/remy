@@ -27,6 +27,7 @@ import {
 } from '../mcp/executor.js'
 import { getOnlineWorkers } from '../registry/workers.js'
 import { createTaskTools } from './task-tools.js'
+import { createHabitCheckinTools } from './tools/habit-checkin.js'
 
 // Re-export context functions for use by the agent
 export { setToolExecutionContext, clearToolExecutionContext }
@@ -122,6 +123,13 @@ export async function createWorkerTools(
   const taskTools = createTaskTools()
   for (const [toolName, taskTool] of Object.entries(taskTools)) {
     tools[toolName] = taskTool
+    toolToWorkerMap.set(toolName, 'hub-native')
+  }
+
+  // Add habit check-in tools (hub-native)
+  const habitTools = createHabitCheckinTools()
+  for (const [toolName, habitTool] of Object.entries(habitTools)) {
+    tools[toolName] = habitTool
     toolToWorkerMap.set(toolName, 'hub-native')
   }
 

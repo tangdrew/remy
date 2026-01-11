@@ -188,6 +188,7 @@ export const mutators = defineMutators({
     /**
      * Upsert a habit entry (create or update by date)
      * Supports backfilling entries for past dates
+     * Uses deterministic IDs to ensure one entry per habit per date
      */
     upsert: defineMutator(
       z.object({
@@ -200,29 +201,17 @@ export const mutators = defineMutators({
         timestamp: z.number(),
       }),
       async ({ tx, args }) => {
-        // Try to update first, if not found, insert
-        // Zero doesn't have native upsert, so we use update with fallback to insert
-        try {
-          await tx.mutate.habitEntries.update({
-            id: args.id,
-            habit_id: args.habit_id,
-            date: args.date,
-            completed: args.completed,
-            value: args.value,
-            notes: args.notes,
-          })
-        } catch {
-          // If update fails (entry doesn't exist), insert instead
-          await tx.mutate.habitEntries.insert({
-            id: args.id,
-            habit_id: args.habit_id,
-            date: args.date,
-            completed: args.completed,
-            value: args.value,
-            notes: args.notes,
-            created_at: args.timestamp,
-          })
-        }
+        // Zero mutators don't expose queries, so implement upsert as delete + insert.
+        await tx.mutate.habitEntries.delete({ id: args.id })
+        await tx.mutate.habitEntries.insert({
+          id: args.id,
+          habit_id: args.habit_id,
+          date: args.date,
+          completed: args.completed,
+          value: args.value,
+          notes: args.notes,
+          created_at: args.timestamp,
+        })
       }
     ),
 

@@ -1,21 +1,5 @@
 import { relations } from "drizzle-orm/relations";
-import { threads, messages, schedules, scheduleRuns, sessionMappings, tasks, clients, clientSubscriptions, approvals, toolCalls } from "./schema";
-
-export const messagesRelations = relations(messages, ({one}) => ({
-	thread: one(threads, {
-		fields: [messages.threadId],
-		references: [threads.id]
-	}),
-}));
-
-export const threadsRelations = relations(threads, ({many}) => ({
-	messages: many(messages),
-	sessionMappings: many(sessionMappings),
-	tasks: many(tasks),
-	clientSubscriptions: many(clientSubscriptions),
-	approvals: many(approvals),
-	toolCalls: many(toolCalls),
-}));
+import { schedules, scheduleRuns, threads, tasks, toolCalls, messages, messageParts, approvals, clients, clientSubscriptions, sessionMappings, habits, habitEntries } from "./schema";
 
 export const scheduleRunsRelations = relations(scheduleRuns, ({one}) => ({
 	schedule: one(schedules, {
@@ -28,16 +12,47 @@ export const schedulesRelations = relations(schedules, ({many}) => ({
 	scheduleRuns: many(scheduleRuns),
 }));
 
-export const sessionMappingsRelations = relations(sessionMappings, ({one}) => ({
+export const tasksRelations = relations(tasks, ({one}) => ({
 	thread: one(threads, {
-		fields: [sessionMappings.threadId],
+		fields: [tasks.threadId],
 		references: [threads.id]
 	}),
 }));
 
-export const tasksRelations = relations(tasks, ({one}) => ({
+export const threadsRelations = relations(threads, ({many}) => ({
+	tasks: many(tasks),
+	toolCalls: many(toolCalls),
+	messages: many(messages),
+	approvals: many(approvals),
+	clientSubscriptions: many(clientSubscriptions),
+	sessionMappings: many(sessionMappings),
+}));
+
+export const toolCallsRelations = relations(toolCalls, ({one}) => ({
 	thread: one(threads, {
-		fields: [tasks.threadId],
+		fields: [toolCalls.threadId],
+		references: [threads.id]
+	}),
+}));
+
+export const messagePartsRelations = relations(messageParts, ({one}) => ({
+	message: one(messages, {
+		fields: [messageParts.messageId],
+		references: [messages.id]
+	}),
+}));
+
+export const messagesRelations = relations(messages, ({one, many}) => ({
+	messageParts: many(messageParts),
+	thread: one(threads, {
+		fields: [messages.threadId],
+		references: [threads.id]
+	}),
+}));
+
+export const approvalsRelations = relations(approvals, ({one}) => ({
+	thread: one(threads, {
+		fields: [approvals.threadId],
 		references: [threads.id]
 	}),
 }));
@@ -57,16 +72,20 @@ export const clientsRelations = relations(clients, ({many}) => ({
 	clientSubscriptions: many(clientSubscriptions),
 }));
 
-export const approvalsRelations = relations(approvals, ({one}) => ({
+export const sessionMappingsRelations = relations(sessionMappings, ({one}) => ({
 	thread: one(threads, {
-		fields: [approvals.threadId],
+		fields: [sessionMappings.threadId],
 		references: [threads.id]
 	}),
 }));
 
-export const toolCallsRelations = relations(toolCalls, ({one}) => ({
-	thread: one(threads, {
-		fields: [toolCalls.threadId],
-		references: [threads.id]
+export const habitEntriesRelations = relations(habitEntries, ({one}) => ({
+	habit: one(habits, {
+		fields: [habitEntries.habitId],
+		references: [habits.id]
 	}),
+}));
+
+export const habitsRelations = relations(habits, ({many}) => ({
+	habitEntries: many(habitEntries),
 }));

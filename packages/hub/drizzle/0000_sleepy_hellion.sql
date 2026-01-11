@@ -1,0 +1,1 @@
+-- Baseline migration (schema already exists). No-op.
