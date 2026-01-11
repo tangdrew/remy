@@ -20,9 +20,16 @@ import { z } from 'zod'
 
 import type { ApprovalManager } from '../approval/manager.js'
 import type { HubDatabase } from '../db/drizzle-client.js'
-import { executeOnWorker } from '../mcp/executor.js'
+import {
+  executeOnWorker,
+  setToolExecutionContext,
+  clearToolExecutionContext,
+} from '../mcp/executor.js'
 import { getOnlineWorkers } from '../registry/workers.js'
 import { createTaskTools } from './task-tools.js'
+
+// Re-export context functions for use by the agent
+export { setToolExecutionContext, clearToolExecutionContext }
 
 /**
  * Tracks which worker provides each tool for routing

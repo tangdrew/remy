@@ -95,11 +95,11 @@ export async function createMessage(
 }
 
 /**
- * Update a message's status and/or error
+ * Update a message's content, status, and/or error
  */
 export async function updateMessage(
   id: string,
-  input: { status?: 'streaming' | 'completed' | 'error'; error?: string }
+  input: { content?: string; status?: 'streaming' | 'completed' | 'error'; error?: string }
 ): Promise<MessageWithStatus | null> {
   const db = getDb()
 
@@ -109,6 +109,9 @@ export async function updateMessage(
   }
 
   const updateData: Partial<typeof current> = {}
+  if (input.content !== undefined) {
+    updateData.content = input.content
+  }
   if (input.status !== undefined) {
     updateData.status = input.status
   }

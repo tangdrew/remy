@@ -1,8 +1,10 @@
 /**
  * Thread Detail Route - Individual thread chat view
  * Shows the full chat interface for a specific thread with sidebar
- * Handles streaming, message sending, and real-time updates
  * Uses client-only rendering because Zero requires client-side IndexedDB
+ *
+ * Streaming is handled at the MessageBubble level via useMessageStream hook.
+ * Zero sync provides instant local updates for message creation.
  */
 
 import {
@@ -10,13 +12,7 @@ import {
 	useNavigate,
 	useParams,
 } from "@tanstack/react-router";
-import { lazy, Suspense, useCallback, useState } from "react";
-import type { ToolCall } from "../../components/ToolCallBlock";
-import {
-	type ToolCallInfo,
-	type ToolResultInfo,
-	useHubEvents,
-} from "../../hooks/useHubEvents";
+import { lazy, Suspense, useCallback } from "react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 
 // Lazy load components for client-only rendering
@@ -41,9 +37,6 @@ export const Route = createFileRoute("/threads/$threadId")({
 function ThreadDetailRoute() {
 	const { threadId } = useParams({ from: "/threads/$threadId" });
 	const navigate = useNavigate();
-	const [streamingContent, setStreamingContent] = useState("");
-	const [isStreaming, setIsStreaming] = useState(false);
-	const [activeToolCalls, setActiveToolCalls] = useState<ToolCall[]>([]);
 	const isMobile = !useMediaQuery("(min-width: 768px)");
 
 	// Handle thread selection from sidebar
@@ -58,64 +51,6 @@ function ThreadDetailRoute() {
 		},
 		[navigate, threadId],
 	);
-
-	// Handle tool call events
-	const handleToolCalling = useCallback((info: ToolCallInfo) => {
-		setActiveToolCalls((prev) => {
-			// Avoid duplicates
-			if (prev.some((tc) => tc.callId === info.callId)) {
-				return prev;
-			}
-			return [
-				...prev,
-				{
-					callId: info.callId,
-					tool: info.tool,
-					status: "calling" as const,
-					arguments: info.arguments,
-				},
-			];
-		});
-	}, []);
-
-	const handleToolResult = useCallback((info: ToolResultInfo) => {
-		setActiveToolCalls((prev) =>
-			prev.map((tc) =>
-				tc.callId === info.callId
-					? {
-							...tc,
-							status: info.error ? ("error" as const) : ("success" as const),
-							result: info.result,
-							error: info.error,
-						}
-					: tc,
-			),
-		);
-	}, []);
-
-	// Handle streaming events from hub
-	useHubEvents({
-		onStreamingStart: (streamThreadId) => {
-			if (streamThreadId === threadId) {
-				setStreamingContent("");
-				setIsStreaming(true);
-				// Don't clear tool calls here - they should persist until user sends a new message
-			}
-		},
-		onStreamingDelta: (streamThreadId, delta) => {
-			if (streamThreadId === threadId) {
-				setStreamingContent((prev) => prev + delta);
-			}
-		},
-		onStreamingEnd: (streamThreadId) => {
-			if (streamThreadId === threadId) {
-				setIsStreaming(false);
-				// Keep the streaming content visible until ChatView refetches
-			}
-		},
-		onToolCalling: handleToolCalling,
-		onToolResult: handleToolResult,
-	});
 
 	return (
 		/* Main Content */
@@ -147,20 +82,7 @@ function ThreadDetailRoute() {
 						</div>
 					}
 				>
-					<ChatView
-						threadId={threadId}
-						streamingContent={streamingContent}
-						isStreaming={isStreaming}
-						activeToolCalls={activeToolCalls}
-						onStreamingEnd={() => {
-							// Clear streaming content after ChatView has refetched
-							setStreamingContent("");
-						}}
-						onMessageSent={() => {
-							// Clear tool calls when user sends a new message
-							setActiveToolCalls([]);
-						}}
-					/>
+					<ChatView threadId={threadId} />
 				</Suspense>
 			</div>
 		</div>

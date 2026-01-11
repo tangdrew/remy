@@ -18,6 +18,8 @@ import type { ToolDefinition, ToolError } from '../types'
 export interface ToolCallCommand {
   type: 'tool.call'
   callId: string
+  /** Part ID for result submission (from poll-tasks) */
+  partId?: string
   tool: string
   arguments: unknown
   /** Trace context for distributed tracing */
@@ -73,6 +75,8 @@ export interface WorkerHeartbeatEvent {
 export interface ToolResultEvent {
   type: 'tool.result'
   callId: string
+  /** Part ID for result submission (hub uses this to update the message_part) */
+  partId?: string
   result?: unknown
   error?: ToolError
 }

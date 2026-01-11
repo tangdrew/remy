@@ -2,36 +2,24 @@
  * ChatView - Combined message list and input for a thread
  * Handles message loading and real-time updates with smart auto-scroll
  *
- * Uses Zero for real-time message sync and SSE for streaming content.
+ * Uses Zero for real-time message sync.
+ * Streaming is handled at the MessageBubble level via useMessageStream hook.
  */
 
-import { MessageCircle, Sparkles, ChevronLeft, Settings } from "lucide-react";
+import { MessageCircle, ChevronLeft, Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Link } from "@tanstack/react-router";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { queries, useQuery } from "../store/zero";
-import { Markdown } from "./Markdown";
 import { MessageBubble } from "./MessageBubble";
 import { MessageInput } from "./MessageInput";
-import { type ToolCall, ToolCallList } from "./ToolCallBlock";
 import { ThreadSettingsModal } from "./ThreadSettingsModal";
 
 interface ChatViewProps {
 	threadId: string;
-	/** Content being streamed from the assistant */
-	streamingContent?: string;
-	/** Whether the assistant is currently streaming a response */
-	isStreaming?: boolean;
-	/** Active tool calls during streaming */
-	activeToolCalls?: ToolCall[];
-	/** Called when streaming ends - triggers message refetch */
-	onStreamingEnd?: () => void;
-	/** Called when user sends a message - clears tool calls */
-	onMessageSent?: () => void;
 }
 
 /**
@@ -69,115 +57,9 @@ function EmptyState() {
 	);
 }
 
-/**
- * Streaming message component - shows the assistant's response as it streams
- */
-function StreamingMessage({
-	content,
-	toolCalls = [],
-}: {
-	content: string;
-	toolCalls?: ToolCall[];
-}) {
-	return (
-		<div className="group flex w-full gap-4 px-6 py-6 transition-colors">
-			{/* Avatar column */}
-			<div className="shrink-0 pt-1">
-				<Avatar className="size-7 border border-border/50 shadow-sm bg-primary/10">
-					<AvatarFallback className="text-[10px] font-medium text-primary">
-						<Sparkles className="size-4 animate-pulse" />
-					</AvatarFallback>
-				</Avatar>
-			</div>
-
-			{/* Content column */}
-			<div className="flex-1 min-w-0 space-y-1">
-				<div className="flex items-center gap-2">
-					<span className="text-xs font-semibold text-foreground/80">Remy</span>
-					<span className="text-[10px] text-muted-foreground flex items-center gap-1">
-						<span className="inline-block w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-						typing...
-					</span>
-				</div>
-
-				{/* Tool calls section - Below content now */}
-				<div className="text-sm leading-relaxed text-foreground/90 markdown-content">
-					{content ? (
-						<>
-							<Markdown>{content}</Markdown>
-							<span className="inline-block w-2 h-4 ml-0.5 bg-primary/60 animate-pulse" />
-						</>
-					) : toolCalls.length === 0 ? (
-						<span className="inline-flex items-center gap-1 text-muted-foreground">
-							<span
-								className="inline-block w-1.5 h-1.5 rounded-full bg-muted-foreground/50 animate-bounce"
-								style={{ animationDelay: "0ms" }}
-							/>
-							<span
-								className="inline-block w-1.5 h-1.5 rounded-full bg-muted-foreground/50 animate-bounce"
-								style={{ animationDelay: "150ms" }}
-							/>
-							<span
-								className="inline-block w-1.5 h-1.5 rounded-full bg-muted-foreground/50 animate-bounce"
-								style={{ animationDelay: "300ms" }}
-							/>
-						</span>
-					) : null}
-				</div>
-
-				{toolCalls.length > 0 && (
-					<ToolCallList toolCalls={toolCalls} className="mt-3" />
-				)}
-			</div>
-		</div>
-	);
-}
-
-/**
- * Convert Zero tool call to UI tool call format
- */
-function zeroToToolCall(tc: {
-	id: string;
-	tool: string;
-	status?: string | null;
-	arguments: unknown;
-	result?: unknown;
-	error?: unknown;
-}): ToolCall {
-	return {
-		callId: tc.id,
-		tool: tc.tool,
-		status:
-			tc.status === "completed"
-				? "success"
-				: tc.status === "failed"
-					? "error"
-					: "calling",
-		arguments: tc.arguments,
-		result: tc.result,
-		error:
-			tc.error && typeof tc.error === "object" && "message" in tc.error
-				? (tc.error as { message: string }).message
-				: tc.error
-					? String(tc.error)
-					: undefined,
-	};
-}
-
-export function ChatView({
-	threadId,
-	streamingContent,
-	isStreaming,
-	activeToolCalls = [],
-	onStreamingEnd,
-	onMessageSent,
-}: ChatViewProps) {
+export function ChatView({ threadId }: ChatViewProps) {
 	// Use Zero for real-time message sync
 	const [messages] = useQuery(queries.messages.byThread({ threadId }));
-	const [zeroToolCalls] = useQuery(queries.toolCalls.byThread({ threadId }));
-
-	// Convert Zero tool calls to UI format
-	const persistedToolCalls = (zeroToolCalls || []).map(zeroToToolCall);
 
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -198,16 +80,6 @@ export function ChatView({
 		previousMessageCount.current = 0;
 	}, [threadId]);
 
-	// Handle streaming end callback
-	const wasStreamingRef = useRef(false);
-	useEffect(() => {
-		if (wasStreamingRef.current && !isStreaming) {
-			// Streaming just ended - Zero will automatically sync the final message
-			onStreamingEnd?.();
-		}
-		wasStreamingRef.current = isStreaming ?? false;
-	}, [isStreaming, onStreamingEnd]);
-
 	// Track if user has scrolled up by attaching listener to the actual viewport
 	useEffect(() => {
 		const scrollAreaRoot = scrollAreaRef.current;
@@ -227,62 +99,31 @@ export function ChatView({
 
 		viewport.addEventListener("scroll", handleScroll);
 		return () => viewport.removeEventListener("scroll", handleScroll);
-	}, [isLoading, messageList.length]); // Re-attach if DOM changes (though viewport shouldn't change often)
+	}, [isLoading, messageList.length]);
 
-	// Smart auto-scroll: scroll to bottom on new messages or streaming updates
+	// Smart auto-scroll: scroll to bottom on new messages
 	useEffect(() => {
-		if (messageList.length === 0 && !isStreaming) return;
+		if (messageList.length === 0) return;
 
 		// Scroll to bottom if:
 		// 1. New messages arrived (count increased)
-		// 2. OR User hasn't scrolled up (initial load or staying at bottom)
-		// 3. OR Streaming content is being received
+		// 2. User hasn't scrolled up (initial load or staying at bottom)
 		const hasNewMessages = messageList.length > previousMessageCount.current;
 		previousMessageCount.current = messageList.length;
 
-		if (
-			(hasNewMessages && !userHasScrolledUp) ||
-			(!userHasScrolledUp && (messageList.length > 0 || isStreaming))
-		) {
+		if ((hasNewMessages && !userHasScrolledUp) || !userHasScrolledUp) {
 			// Small timeout to ensure DOM is updated
 			setTimeout(() => {
 				messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
 			}, 100);
 		}
-	}, [messageList, userHasScrolledUp, isStreaming, streamingContent]);
+	}, [messageList, userHasScrolledUp]);
 
 	// Handle message sent - Zero syncs automatically
 	const handleMessageSent = () => {
 		// User just sent a message, so force scroll to bottom
 		setUserHasScrolledUp(false);
-		// Clear tool calls from previous turn
-		onMessageSent?.();
-		// Note: Zero will automatically sync the user's message and assistant's response
 	};
-
-	// Determine if we should show the streaming message
-	// Hide it if the final assistant message has already arrived to prevent duplicate display
-	const shouldShowStreaming = (() => {
-		if (!isStreaming) return false;
-
-		const lastMessage = messageList[messageList.length - 1];
-		if (!lastMessage || lastMessage.role !== "assistant") return true;
-
-		// If the last message is from the assistant and its content matches
-		// the beginning of what we're streaming, the final message has arrived
-		if (streamingContent && streamingContent.length > 20) {
-			const streamStart = streamingContent.slice(0, 50).trim();
-			const messageStart = lastMessage.content.slice(0, 50).trim();
-			if (
-				messageStart === streamStart ||
-				lastMessage.content.includes(streamStart)
-			) {
-				return false; // Final message already arrived
-			}
-		}
-
-		return true;
-	})();
 
 	return (
 		<div className="flex flex-col h-full overflow-hidden">
@@ -330,7 +171,7 @@ export function ChatView({
 						<MessageSkeleton />
 						<MessageSkeleton />
 					</div>
-				) : messageList.length === 0 && !isStreaming ? (
+				) : messageList.length === 0 ? (
 					<EmptyState />
 				) : (
 					<ScrollArea ref={scrollAreaRef} className="h-full w-full">
@@ -341,31 +182,6 @@ export function ChatView({
 							{messageList.map((message) => (
 								<MessageBubble key={message.id} message={message} />
 							))}
-							{/* Show streaming message when assistant is responding, but hide if final message already arrived */}
-							{shouldShowStreaming && (
-								<StreamingMessage
-									content={streamingContent || ""}
-									toolCalls={activeToolCalls}
-								/>
-							)}
-							{/* Show tool calls: use activeToolCalls during/after streaming, or persistedToolCalls on page load */}
-							{!shouldShowStreaming &&
-								(activeToolCalls.length > 0 ||
-									persistedToolCalls.length > 0) && (
-									<div className="flex w-full gap-4 px-6 py-2">
-										{/* Spacer to align with message content (avatar width) */}
-										<div className="shrink-0 size-7" />
-										<div className="flex-1 min-w-0">
-											<ToolCallList
-												toolCalls={
-													activeToolCalls.length > 0
-														? activeToolCalls
-														: persistedToolCalls
-												}
-											/>
-										</div>
-									</div>
-								)}
 							<div ref={messagesEndRef} className="h-4" />
 						</div>
 					</ScrollArea>

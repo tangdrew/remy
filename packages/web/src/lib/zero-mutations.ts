@@ -1,12 +1,12 @@
 /**
  * Zero Mutations for Remy Web Client
- * 
+ *
  * Client-side mutations for Zero sync.
  * Used to insert optimistic updates that sync to the server.
  */
 
 import type { Zero } from "@rocicorp/zero"
-import type { Schema } from "./zero-schema"
+import type { Schema } from "../../../hub/src/db/zero-schema.generated"
 
 /**
  * Generate a unique ID with the given prefix
@@ -20,17 +20,48 @@ export function generateId(prefix: string): string {
 }
 
 /**
+ * Type for Zero client with CRUD mutations
+ * The generated schema has enableLegacyMutators: false, but zero-cache
+ * still supports CRUD mutations via Postgres replication.
+ */
+type ZeroWithMutations = Zero<Schema> & {
+  mutate: {
+    messages: {
+      insert: (row: {
+        id: string
+        thread_id: string
+        role: string
+        content: string
+        status: string
+        created_at: number
+      }) => Promise<void>
+    }
+    messageParts: {
+      insert: (row: {
+        id: string
+        message_id: string
+        part_index: number
+        type: string
+        status: string
+        content: string
+        created_at: number
+      }) => Promise<void>
+    }
+  }
+}
+
+/**
  * Send a message and create assistant placeholder
- * 
+ *
  * Creates:
  * 1. User message with status 'completed'
  * 2. User text part with content
  * 3. Assistant message placeholder with status 'streaming'
- * 
+ *
  * After calling this, the client should:
  * 1. POST /threads/:id/run with assistantMessageId
  * 2. Connect to GET /messages/:assistantMessageId/stream SSE endpoint
- * 
+ *
  * @param zero - Zero client instance
  * @param threadId - Thread ID to add messages to
  * @param content - User message content
@@ -45,9 +76,12 @@ export async function sendMessage(
   const assistantMessageId = generateId('msg')
   const userPartId = generateId('part')
   const now = Date.now()
-  
+
+  // Cast to our extended type for CRUD mutations
+  const z = zero as ZeroWithMutations
+
   // Insert user message
-  await zero.mutate.messages.insert({
+  await z.mutate.messages.insert({
     id: userMessageId,
     thread_id: threadId,
     role: 'user',
@@ -55,9 +89,9 @@ export async function sendMessage(
     status: 'completed',
     created_at: now,
   })
-  
+
   // Insert user message text part
-  await zero.mutate.messageParts.insert({
+  await z.mutate.messageParts.insert({
     id: userPartId,
     message_id: userMessageId,
     part_index: 0,
@@ -66,9 +100,9 @@ export async function sendMessage(
     content,
     created_at: now,
   })
-  
+
   // Insert assistant message placeholder
-  await zero.mutate.messages.insert({
+  await z.mutate.messages.insert({
     id: assistantMessageId,
     thread_id: threadId,
     role: 'assistant',
@@ -76,6 +110,6 @@ export async function sendMessage(
     status: 'streaming',
     created_at: now,
   })
-  
+
   return { userMessageId, assistantMessageId }
 }
