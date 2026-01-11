@@ -186,7 +186,9 @@ export function createWorkerRouter(db: HubDatabase, refreshTools: () => Promise<
             const claimed = await claimToolCall(part.id, workerId)
             if (claimed) {
               tasks.push({
-                id: part.id,
+                // Return both partId (for result submission) and callId (for worker tracking)
+                partId: part.id,
+                callId: part.tool_call_id || part.id, // Use tool_call_id if available
                 tool: part.tool_name,
                 arguments: part.tool_arguments,
               })
@@ -231,16 +233,21 @@ export function createWorkerRouter(db: HubDatabase, refreshTools: () => Promise<
 
     try {
       const body = await c.req.json()
-      const { partId, result, error } = body
+      const { partId, result, error: toolError } = body
+
+      console.log(`[workers.submit-result] Received result for partId=${partId}`)
 
       if (!partId) {
+        console.error('[workers.submit-result] Missing partId in body:', body)
         return c.json({ error: 'Missing partId' }, 400)
       }
 
       // Update part with result or error
-      if (error) {
-        await failToolCall(partId, error)
+      if (toolError) {
+        console.log(`[workers.submit-result] Marking part ${partId} as failed`)
+        await failToolCall(partId, toolError)
       } else {
+        console.log(`[workers.submit-result] Marking part ${partId} as completed`)
         await completeToolCall(partId, result)
       }
 

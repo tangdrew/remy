@@ -334,18 +334,20 @@ export class WorkerRuntime {
   private handleToolCall(command: {
     type: 'tool.call'
     callId: string
+    partId?: string // Part ID for result submission (from poll-tasks)
     tool: string
     arguments: unknown
     /** Trace context from hub for distributed tracing */
     traceContext?: TraceContext
   }): void {
-    const { callId, tool, arguments: args, traceContext } = command
+    const { callId, partId, tool, arguments: args, traceContext } = command
 
     // Create abort controller for cancellation support
     const controller = new AbortController()
 
     // Execute tool call asynchronously with trace context
-    const promise = this.executeToolCall(callId, tool, args, controller.signal, traceContext)
+    // Pass partId for result submission (falls back to callId for backwards compatibility)
+    const promise = this.executeToolCall(callId, partId || callId, tool, args, controller.signal, traceContext)
 
     // Track active call
     this.activeToolCalls.set(callId, {
@@ -382,6 +384,7 @@ export class WorkerRuntime {
    */
   private async executeToolCall(
     callId: string,
+    partId: string, // Part ID for result submission
     tool: string,
     args: unknown,
     signal: AbortSignal,
@@ -429,19 +432,21 @@ export class WorkerRuntime {
     try {
       const result = await this.runEffect(effect)
 
-      // Send success result
+      // Send success result with partId for hub's submit-result endpoint
       const event: WorkerEvent = {
         type: 'tool.result',
         callId,
+        partId, // Hub expects partId for database update
         result,
       }
 
       await this.connection.send(event)
     } catch (error) {
-      // Send error result
+      // Send error result with partId for hub's submit-result endpoint
       const event: WorkerEvent = {
         type: 'tool.result',
         callId,
+        partId, // Hub expects partId for database update
         error: {
           message: error instanceof Error ? error.message : String(error),
           code: 'EXECUTION_ERROR',
