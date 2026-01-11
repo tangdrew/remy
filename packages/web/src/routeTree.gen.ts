@@ -17,6 +17,7 @@ import { Route as TopologyIndexRouteImport } from './routes/topology/index'
 import { Route as ThreadsIndexRouteImport } from './routes/threads/index'
 import { Route as TasksIndexRouteImport } from './routes/tasks/index'
 import { Route as SchedulesIndexRouteImport } from './routes/schedules/index'
+import { Route as HabitsIndexRouteImport } from './routes/habits/index'
 import { Route as ThreadsThreadIdRouteImport } from './routes/threads/$threadId'
 import { Route as TasksUpcomingRouteImport } from './routes/tasks/upcoming'
 import { Route as TasksTodayRouteImport } from './routes/tasks/today'
@@ -26,6 +27,9 @@ import { Route as TasksLogbookRouteImport } from './routes/tasks/logbook'
 import { Route as TasksInboxRouteImport } from './routes/tasks/inbox'
 import { Route as TasksAnytimeRouteImport } from './routes/tasks/anytime'
 import { Route as SchedulesIdRouteImport } from './routes/schedules/$id'
+import { Route as HabitsNewRouteImport } from './routes/habits/new'
+import { Route as HabitsIdRouteImport } from './routes/habits/$id'
+import { Route as HabitsIdEditRouteImport } from './routes/habits/$id.edit'
 
 const TasksRoute = TasksRouteImport.update({
   id: '/tasks',
@@ -65,6 +69,11 @@ const TasksIndexRoute = TasksIndexRouteImport.update({
 const SchedulesIndexRoute = SchedulesIndexRouteImport.update({
   id: '/schedules/',
   path: '/schedules/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HabitsIndexRoute = HabitsIndexRouteImport.update({
+  id: '/habits/',
+  path: '/habits/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ThreadsThreadIdRoute = ThreadsThreadIdRouteImport.update({
@@ -112,11 +121,28 @@ const SchedulesIdRoute = SchedulesIdRouteImport.update({
   path: '/schedules/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HabitsNewRoute = HabitsNewRouteImport.update({
+  id: '/habits/new',
+  path: '/habits/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HabitsIdRoute = HabitsIdRouteImport.update({
+  id: '/habits/$id',
+  path: '/habits/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HabitsIdEditRoute = HabitsIdEditRouteImport.update({
+  id: '/edit',
+  path: '/edit',
+  getParentRoute: () => HabitsIdRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/settings': typeof SettingsRoute
   '/tasks': typeof TasksRouteWithChildren
+  '/habits/$id': typeof HabitsIdRouteWithChildren
+  '/habits/new': typeof HabitsNewRoute
   '/schedules/$id': typeof SchedulesIdRoute
   '/tasks/anytime': typeof TasksAnytimeRoute
   '/tasks/inbox': typeof TasksInboxRoute
@@ -126,15 +152,19 @@ export interface FileRoutesByFullPath {
   '/tasks/today': typeof TasksTodayRoute
   '/tasks/upcoming': typeof TasksUpcomingRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
+  '/habits': typeof HabitsIndexRoute
   '/schedules': typeof SchedulesIndexRoute
   '/tasks/': typeof TasksIndexRoute
   '/threads': typeof ThreadsIndexRoute
   '/topology': typeof TopologyIndexRoute
   '/workers': typeof WorkersIndexRoute
+  '/habits/$id/edit': typeof HabitsIdEditRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/settings': typeof SettingsRoute
+  '/habits/$id': typeof HabitsIdRouteWithChildren
+  '/habits/new': typeof HabitsNewRoute
   '/schedules/$id': typeof SchedulesIdRoute
   '/tasks/anytime': typeof TasksAnytimeRoute
   '/tasks/inbox': typeof TasksInboxRoute
@@ -144,17 +174,21 @@ export interface FileRoutesByTo {
   '/tasks/today': typeof TasksTodayRoute
   '/tasks/upcoming': typeof TasksUpcomingRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
+  '/habits': typeof HabitsIndexRoute
   '/schedules': typeof SchedulesIndexRoute
   '/tasks': typeof TasksIndexRoute
   '/threads': typeof ThreadsIndexRoute
   '/topology': typeof TopologyIndexRoute
   '/workers': typeof WorkersIndexRoute
+  '/habits/$id/edit': typeof HabitsIdEditRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/settings': typeof SettingsRoute
   '/tasks': typeof TasksRouteWithChildren
+  '/habits/$id': typeof HabitsIdRouteWithChildren
+  '/habits/new': typeof HabitsNewRoute
   '/schedules/$id': typeof SchedulesIdRoute
   '/tasks/anytime': typeof TasksAnytimeRoute
   '/tasks/inbox': typeof TasksInboxRoute
@@ -164,11 +198,13 @@ export interface FileRoutesById {
   '/tasks/today': typeof TasksTodayRoute
   '/tasks/upcoming': typeof TasksUpcomingRoute
   '/threads/$threadId': typeof ThreadsThreadIdRoute
+  '/habits/': typeof HabitsIndexRoute
   '/schedules/': typeof SchedulesIndexRoute
   '/tasks/': typeof TasksIndexRoute
   '/threads/': typeof ThreadsIndexRoute
   '/topology/': typeof TopologyIndexRoute
   '/workers/': typeof WorkersIndexRoute
+  '/habits/$id/edit': typeof HabitsIdEditRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -176,6 +212,8 @@ export interface FileRouteTypes {
     | '/'
     | '/settings'
     | '/tasks'
+    | '/habits/$id'
+    | '/habits/new'
     | '/schedules/$id'
     | '/tasks/anytime'
     | '/tasks/inbox'
@@ -185,15 +223,19 @@ export interface FileRouteTypes {
     | '/tasks/today'
     | '/tasks/upcoming'
     | '/threads/$threadId'
+    | '/habits'
     | '/schedules'
     | '/tasks/'
     | '/threads'
     | '/topology'
     | '/workers'
+    | '/habits/$id/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/settings'
+    | '/habits/$id'
+    | '/habits/new'
     | '/schedules/$id'
     | '/tasks/anytime'
     | '/tasks/inbox'
@@ -203,16 +245,20 @@ export interface FileRouteTypes {
     | '/tasks/today'
     | '/tasks/upcoming'
     | '/threads/$threadId'
+    | '/habits'
     | '/schedules'
     | '/tasks'
     | '/threads'
     | '/topology'
     | '/workers'
+    | '/habits/$id/edit'
   id:
     | '__root__'
     | '/'
     | '/settings'
     | '/tasks'
+    | '/habits/$id'
+    | '/habits/new'
     | '/schedules/$id'
     | '/tasks/anytime'
     | '/tasks/inbox'
@@ -222,19 +268,24 @@ export interface FileRouteTypes {
     | '/tasks/today'
     | '/tasks/upcoming'
     | '/threads/$threadId'
+    | '/habits/'
     | '/schedules/'
     | '/tasks/'
     | '/threads/'
     | '/topology/'
     | '/workers/'
+    | '/habits/$id/edit'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SettingsRoute: typeof SettingsRoute
   TasksRoute: typeof TasksRouteWithChildren
+  HabitsIdRoute: typeof HabitsIdRouteWithChildren
+  HabitsNewRoute: typeof HabitsNewRoute
   SchedulesIdRoute: typeof SchedulesIdRoute
   ThreadsThreadIdRoute: typeof ThreadsThreadIdRoute
+  HabitsIndexRoute: typeof HabitsIndexRoute
   SchedulesIndexRoute: typeof SchedulesIndexRoute
   ThreadsIndexRoute: typeof ThreadsIndexRoute
   TopologyIndexRoute: typeof TopologyIndexRoute
@@ -297,6 +348,13 @@ declare module '@tanstack/react-router' {
       path: '/schedules'
       fullPath: '/schedules'
       preLoaderRoute: typeof SchedulesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/habits/': {
+      id: '/habits/'
+      path: '/habits'
+      fullPath: '/habits'
+      preLoaderRoute: typeof HabitsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/threads/$threadId': {
@@ -362,6 +420,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SchedulesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/habits/new': {
+      id: '/habits/new'
+      path: '/habits/new'
+      fullPath: '/habits/new'
+      preLoaderRoute: typeof HabitsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/habits/$id': {
+      id: '/habits/$id'
+      path: '/habits/$id'
+      fullPath: '/habits/$id'
+      preLoaderRoute: typeof HabitsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/habits/$id/edit': {
+      id: '/habits/$id/edit'
+      path: '/edit'
+      fullPath: '/habits/$id/edit'
+      preLoaderRoute: typeof HabitsIdEditRouteImport
+      parentRoute: typeof HabitsIdRoute
+    }
   }
 }
 
@@ -389,12 +468,27 @@ const TasksRouteChildren: TasksRouteChildren = {
 
 const TasksRouteWithChildren = TasksRoute._addFileChildren(TasksRouteChildren)
 
+interface HabitsIdRouteChildren {
+  HabitsIdEditRoute: typeof HabitsIdEditRoute
+}
+
+const HabitsIdRouteChildren: HabitsIdRouteChildren = {
+  HabitsIdEditRoute: HabitsIdEditRoute,
+}
+
+const HabitsIdRouteWithChildren = HabitsIdRoute._addFileChildren(
+  HabitsIdRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SettingsRoute: SettingsRoute,
   TasksRoute: TasksRouteWithChildren,
+  HabitsIdRoute: HabitsIdRouteWithChildren,
+  HabitsNewRoute: HabitsNewRoute,
   SchedulesIdRoute: SchedulesIdRoute,
   ThreadsThreadIdRoute: ThreadsThreadIdRoute,
+  HabitsIndexRoute: HabitsIndexRoute,
   SchedulesIndexRoute: SchedulesIndexRoute,
   ThreadsIndexRoute: ThreadsIndexRoute,
   TopologyIndexRoute: TopologyIndexRoute,

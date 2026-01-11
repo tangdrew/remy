@@ -113,6 +113,129 @@ const clientsTable = {
     },
     "primaryKey": ["id"]
 } as const;
+const habitEntriesTable = {
+    "name": "habitEntries",
+    "columns": {
+        "id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "habit_id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "date": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "completed": {
+            "type": "boolean",
+            "optional": true,
+            "customType": null as unknown as boolean
+        },
+        "value": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "notes": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "created_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        }
+    },
+    "primaryKey": ["id"],
+    "serverName": "habit_entries"
+} as const;
+const habitsTable = {
+    "name": "habits",
+    "columns": {
+        "id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "name": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "description": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "frequency_type": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "frequency_count": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "frequency_period": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "tracking_type": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "target_value": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "unit": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "color": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "icon": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "enabled": {
+            "type": "boolean",
+            "optional": true,
+            "customType": null as unknown as boolean
+        },
+        "sort_order": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "created_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "updated_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        }
+    },
+    "primaryKey": ["id"]
+} as const;
 const messagePartsTable = {
     "name": "messageParts",
     "columns": {
@@ -776,6 +899,8 @@ export const schema = {
         "approvals": approvalsTable,
         "clientSubscriptions": clientSubscriptionsTable,
         "clients": clientsTable,
+        "habitEntries": habitEntriesTable,
+        "habits": habitsTable,
         "messageParts": messagePartsTable,
         "messages": messagesTable,
         "scheduleRuns": scheduleRunsTable,
@@ -818,6 +943,20 @@ export type ClientSubscription = Row["clientSubscriptions"];
  * @deprecated Use Row["clients"] instead from "@rocicorp/zero".
  */
 export type Client = Row["clients"];
+/**
+ * Represents a row from the "habitEntries" table.
+ * This type is auto-generated from your Drizzle schema definition.
+ *
+ * @deprecated Use Row["habitEntries"] instead from "@rocicorp/zero".
+ */
+export type HabitEntry = Row["habitEntries"];
+/**
+ * Represents a row from the "habits" table.
+ * This type is auto-generated from your Drizzle schema definition.
+ *
+ * @deprecated Use Row["habits"] instead from "@rocicorp/zero".
+ */
+export type Habit = Row["habits"];
 /**
  * Represents a row from the "messageParts" table.
  * This type is auto-generated from your Drizzle schema definition.

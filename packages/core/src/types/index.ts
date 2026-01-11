@@ -13,6 +13,18 @@ export type {
   UpdateApprovalInput,
 } from './approval'
 
+// Habit types
+export type {
+  CreateHabitEntryInput,
+  CreateHabitInput,
+  Habit,
+  HabitEntry,
+  HabitFrequency,
+  HabitPeriod,
+  HabitTrackingType,
+  UpdateHabitEntryInput,
+  UpdateHabitInput,
+} from './habit'
 // Message types
 export type {
   CreateMessageInput,
