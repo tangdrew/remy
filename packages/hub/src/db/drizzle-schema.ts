@@ -287,6 +287,51 @@ export const settings = pgTable('settings', {
   updated_at: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
 })
 
+export const habits = pgTable(
+  'habits',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    description: text('description'),
+    frequency_type: text('frequency_type').notNull(), // 'daily' | 'times_per_period'
+    frequency_count: real('frequency_count'), // null for daily, number for times_per_period
+    frequency_period: text('frequency_period'), // 'day' | 'week' | 'month' | 'quarter'
+    tracking_type: text('tracking_type').notNull().default('boolean'),
+    target_value: real('target_value'), // Float for numeric targets (e.g., 10000.0 steps)
+    unit: text('unit'),
+    color: text('color'),
+    icon: text('icon'),
+    enabled: boolean('enabled').default(true).notNull(),
+    sort_order: text('sort_order'),
+    created_at: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+    updated_at: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
+  },
+  (table) => ({
+    enabledIdx: index('idx_habits_enabled').on(table.enabled),
+  })
+)
+
+export const habitEntries = pgTable(
+  'habit_entries',
+  {
+    id: text('id').primaryKey(),
+    habit_id: text('habit_id')
+      .notNull()
+      .references(() => habits.id, { onDelete: 'cascade' }),
+    date: text('date').notNull(), // YYYY-MM-DD - user-selectable for backfill/editing
+    completed: boolean('completed').default(false).notNull(),
+    value: real('value'), // Float for numeric habit values (e.g., 12847.5 steps)
+    notes: text('notes'),
+    created_at: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+  },
+  (table) => ({
+    habitDateIdx: index('idx_habit_entries_habit_date').on(table.habit_id, table.date),
+    dateIdx: index('idx_habit_entries_date').on(table.date),
+    // Unique constraint: one entry per habit per date
+    uniqueHabitDate: unique('uq_habit_entries_habit_date').on(table.habit_id, table.date),
+  })
+)
+
 // ============================================================================
 // TYPE EXPORTS
 // ============================================================================
@@ -329,3 +374,9 @@ export type NewTask = typeof tasks.$inferInsert
 
 export type Setting = typeof settings.$inferSelect
 export type NewSetting = typeof settings.$inferInsert
+
+export type DbHabit = typeof habits.$inferSelect
+export type NewDbHabit = typeof habits.$inferInsert
+
+export type DbHabitEntry = typeof habitEntries.$inferSelect
+export type NewDbHabitEntry = typeof habitEntries.$inferInsert

@@ -8,19 +8,35 @@
 
 import type {
   ClientCommand,
+  CreateHabitInput,
+  CreateHabitEntryInput,
   CreateScheduleInput,
   CreateTaskInput,
+  Habit,
+  HabitEntry,
   Message,
   Schedule,
   Task,
   Thread,
   TopologyData,
+  UpdateHabitInput,
+  UpdateHabitEntryInput,
   UpdateScheduleInput,
   UpdateTaskInput,
   UpdateWorkerInput,
   Worker,
 } from "@remy/core";
 import { getHubConfig } from "./config";
+import { zero } from "../store/zero";
+import {
+  createHabit as createHabitMutation,
+  updateHabit as updateHabitMutation,
+  deleteHabit as deleteHabitMutation,
+  upsertHabitEntry as upsertHabitEntryMutation,
+  updateHabitEntry as updateHabitEntryMutation,
+  deleteHabitEntry as deleteHabitEntryMutation,
+  generateHabitEntryId,
+} from "./zero-mutations";
 
 const config = getHubConfig();
 
@@ -1142,4 +1158,109 @@ export async function updateToolDefaults(
   if (!response.ok) {
     throw new Error(`Failed to update tool defaults: ${response.statusText}`);
   }
+}
+
+// ============================================================================
+// Habit Mutations (Zero-based)
+// ============================================================================
+
+/**
+ * Create a new habit using Zero mutations
+ *
+ * Uses Zero custom mutator for optimistic updates.
+ * No REST endpoint needed - syncs via Zero.
+ *
+ * @param input - Habit creation data
+ * @returns Habit ID
+ */
+export async function createHabit(input: CreateHabitInput): Promise<string> {
+  // Convert CreateHabitInput to the format expected by the mutation helper
+  const mutationInput = {
+    id: input.id,
+    name: input.name,
+    description: input.description,
+    frequency: input.frequency,
+    trackingType: input.trackingType,
+    targetValue: input.targetValue,
+    unit: input.unit,
+    color: input.color,
+    icon: input.icon,
+    enabled: input.enabled,
+    sortOrder: input.sortOrder,
+  };
+
+  return createHabitMutation(zero, mutationInput);
+}
+
+/**
+ * Update an existing habit using Zero mutations
+ *
+ * @param id - Habit ID
+ * @param updates - Partial habit data to update
+ */
+export async function updateHabit(
+  id: string,
+  updates: UpdateHabitInput
+): Promise<void> {
+  return updateHabitMutation(zero, id, updates);
+}
+
+/**
+ * Delete a habit using Zero mutations
+ *
+ * @param id - Habit ID
+ */
+export async function deleteHabit(id: string): Promise<void> {
+  return deleteHabitMutation(zero, id);
+}
+
+// ============================================================================
+// Habit Entry Mutations (Zero-based)
+// ============================================================================
+
+/**
+ * Upsert a habit entry (create or update) using Zero mutations
+ *
+ * Supports backfilling entries for past dates.
+ * Uses deterministic IDs to ensure one entry per habit per date.
+ *
+ * @param input - Habit entry data
+ * @returns Entry ID
+ */
+export async function upsertHabitEntry(
+  input: CreateHabitEntryInput
+): Promise<string> {
+  // Generate deterministic ID if not provided
+  const id = input.id ?? generateHabitEntryId(input.habitId, input.date);
+
+  return upsertHabitEntryMutation(
+    zero,
+    input.habitId,
+    input.date,
+    input.completed,
+    input.value,
+    input.notes
+  );
+}
+
+/**
+ * Update an existing habit entry using Zero mutations
+ *
+ * @param id - Entry ID
+ * @param updates - Partial entry data to update
+ */
+export async function updateHabitEntry(
+  id: string,
+  updates: UpdateHabitEntryInput
+): Promise<void> {
+  return updateHabitEntryMutation(zero, id, updates);
+}
+
+/**
+ * Delete a habit entry using Zero mutations
+ *
+ * @param id - Entry ID
+ */
+export async function deleteHabitEntry(id: string): Promise<void> {
+  return deleteHabitEntryMutation(zero, id);
 }
