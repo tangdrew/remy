@@ -11,6 +11,7 @@ import {
 	MessageSquare,
 	Network,
 	Settings,
+	Target,
 	Users,
 } from "lucide-react";
 import { cn } from "../lib/utils";
@@ -30,6 +31,7 @@ interface NavItem {
 const navItems: NavItem[] = [
 	{ to: "/threads", label: "Threads", icon: MessageSquare },
 	{ to: "/tasks", label: "Tasks", icon: CheckSquare },
+	{ to: "/habits", label: "Habits", icon: Target },
 	{ to: "/workers", label: "Workers", icon: Users },
 	{ to: "/schedules", label: "Schedules", icon: Calendar },
 	{ to: "/topology", label: "Topology", icon: Network },

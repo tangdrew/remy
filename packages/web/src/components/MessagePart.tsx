@@ -10,6 +10,7 @@
 
 import { Brain, CheckCircle, Loader2, Terminal, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { HabitCheckinForm } from "./habits/HabitCheckinForm";
 import { Markdown } from "./Markdown";
 
 interface MessagePartProps {
@@ -52,6 +53,7 @@ function formatValue(value: unknown): string {
 }
 
 export function MessagePart({ part }: MessagePartProps) {
+
 	// Text content
 	if (part.type === "text" && part.content) {
 		return (
@@ -112,7 +114,46 @@ export function MessagePart({ part }: MessagePartProps) {
 		);
 	}
 
-	// Tool result
+	// Tool result - Special rendering for habit_checkin
+	if (part.type === "tool_result" && part.tool_call_id) {
+		// Check if this is a habit_checkin tool result by looking at the tool_name
+		// We need to find the corresponding tool_call part to get the tool_name
+		// For now, we'll check the result structure to identify habit_checkin results
+		const resultData = part.tool_result as unknown;
+		if (
+			resultData &&
+			typeof resultData === "object" &&
+			"success" in resultData &&
+			"entry" in resultData &&
+			resultData.entry &&
+			typeof resultData.entry === "object" &&
+			"habitName" in resultData.entry
+		) {
+			return (
+				<HabitCheckinForm
+					result={
+						resultData as {
+							success: boolean;
+							entry: {
+								id: string;
+								habitId: string;
+								habitName: string;
+								date: string;
+								completed: boolean;
+								value?: number;
+								notes?: string;
+							};
+							message?: string;
+							error?: string;
+						}
+					}
+				/>
+			);
+		}
+
+	}
+
+	// Tool result - General rendering
 	if (part.type === "tool_result") {
 		const hasError = part.tool_error !== undefined && part.tool_error !== null;
 

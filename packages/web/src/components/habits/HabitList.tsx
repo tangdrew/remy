@@ -1,8 +1,3 @@
-/**
- * HabitList Component
- * Displays list of habits with quick check-in for today
- */
-
 import type { Habit } from "@remy/core/types/habit";
 import { Link } from "@tanstack/react-router";
 import { CheckCircle2, Circle, Plus, Target } from "lucide-react";
@@ -19,7 +14,6 @@ interface HabitListProps {
 }
 
 export function HabitList({ habits }: HabitListProps) {
-	// Get today's date in YYYY-MM-DD format
 	const today = new Date().toISOString().split("T")[0];
 
 	if (habits.length === 0) {
@@ -47,7 +41,6 @@ export function HabitList({ habits }: HabitListProps) {
 				</Button>
 			</div>
 
-			{/* Today's Progress Summary */}
 			<TodaysSummary habits={habits} today={today} />
 
 			<div className="grid gap-3">
@@ -64,12 +57,6 @@ interface TodaysSummaryProps {
 	today: string;
 }
 
-/**
- * Today's Progress Summary Card
- * Shows active habit count and today's date
- * Note: Detailed completion stats would require querying all entries,
- * which violates React's rules of hooks. For now, we show total habits.
- */
 function TodaysSummary({ habits, today }: TodaysSummaryProps) {
 	const total = habits.length;
 

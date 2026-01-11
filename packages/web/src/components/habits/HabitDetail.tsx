@@ -1,8 +1,3 @@
-/**
- * HabitDetail Component
- * Shows habit details with calendar view and check-in interface
- */
-
 import type { Habit } from "@remy/core/types/habit";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Edit, Trash2 } from "lucide-react";
@@ -79,14 +74,14 @@ export function HabitDetail({ habit }: HabitDetailProps) {
 
 		setIsSavingEntry(true);
 		try {
-			const value =
-				habit.trackingType === "numeric" ? Number(entryValue) : undefined;
-			const completed =
-				habit.trackingType === "numeric"
-					? habit.targetValue
-						? value >= habit.targetValue
-						: value > 0
-					: entryCompleted;
+		const value =
+			habit.trackingType === "numeric" ? Number(entryValue) : undefined;
+		const completed =
+			habit.trackingType === "numeric"
+				? habit.targetValue && value !== undefined
+					? value >= habit.targetValue
+					: value !== undefined && value > 0
+				: entryCompleted;
 
 			await upsertHabitEntry(
 				zero,
@@ -105,7 +100,6 @@ export function HabitDetail({ habit }: HabitDetailProps) {
 
 	return (
 		<div className="flex flex-col gap-6">
-			{/* Habit Info Card */}
 			<Card className="p-6 shadow-sm">
 				<div className="flex items-start justify-between mb-4">
 					<div className="flex-1">
@@ -157,7 +151,6 @@ export function HabitDetail({ habit }: HabitDetailProps) {
 				</div>
 			</Card>
 
-			{/* Log Entry */}
 			<Card className="p-6 shadow-sm">
 				<h3 className="text-lg font-semibold mb-4">Log Entry</h3>
 				<div className="grid gap-4 md:grid-cols-2">
@@ -222,7 +215,6 @@ export function HabitDetail({ habit }: HabitDetailProps) {
 				</div>
 			</Card>
 
-			{/* Contribution Chart */}
 			<Card className="p-6 shadow-sm">
 				<h3 className="text-lg font-semibold mb-4">Progress Over Time</h3>
 				<HabitContributionChart
@@ -232,7 +224,6 @@ export function HabitDetail({ habit }: HabitDetailProps) {
 				/>
 			</Card>
 
-			{/* Calendar/History */}
 			<Card className="p-6 shadow-sm">
 				<h3 className="text-lg font-semibold mb-4">Monthly View</h3>
 				<HabitCalendar habit={habit} />

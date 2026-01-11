@@ -120,10 +120,11 @@ export async function deleteHabit(zero: ZeroWithMutators, id: string): Promise<v
 /**
  * Upsert a habit entry (create or update)
  * Supports backfilling entries for past dates
+ * Uses deterministic IDs based on habit_id and date to prevent duplicates
  *
  * @param zero - Zero client instance (must have mutators registered)
  * @param entry - Entry data to upsert
- * @returns The ID of the entry (generated if new)
+ * @returns The ID of the entry (deterministic based on habit_id and date)
  */
 export async function upsertHabitEntry(
   zero: ZeroWithMutators,
@@ -136,7 +137,10 @@ export async function upsertHabitEntry(
     notes?: string
   }
 ): Promise<string> {
-  const id = entry.id ?? generateId('entry')
+  // Use deterministic ID based on habit_id and date to ensure uniqueness
+  // Sanitize date by removing hyphens
+  const sanitizedDate = entry.date.replace(/-/g, '')
+  const id = entry.id ?? `entry_${entry.habit_id}_${sanitizedDate}`
   const timestamp = Date.now()
 
   const mutateRequest = mutators.habitEntries.upsert({

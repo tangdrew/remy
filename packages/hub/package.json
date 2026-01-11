@@ -4,10 +4,10 @@
   "module": "src/index.ts",
   "type": "module",
   "scripts": {
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
-    "db:push": "drizzle-kit push",
-    "db:studio": "drizzle-kit studio"
+    "db:generate": "bash -lc 'set -a; source ../../.env; set +a; drizzle-kit generate'",
+    "db:migrate": "bash -lc 'set -a; source ../../.env; set +a; drizzle-kit migrate'",
+    "db:push": "bash -lc 'set -a; source ../../.env; set +a; drizzle-kit push'",
+    "db:studio": "bash -lc 'set -a; source ../../.env; set +a; drizzle-kit studio'"
   },
   "exports": {
     ".": "./src/index.ts",
