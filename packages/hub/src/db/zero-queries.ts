@@ -247,6 +247,77 @@ const toolCallQueries = {
 }
 
 // ============================================================================
+// Habit Queries
+// ============================================================================
+
+const habitQueries = {
+  /**
+   * Get all habits, ordered by sort order
+   */
+  all: defineQuery(() => zql.habits.orderBy('sort_order', 'asc')),
+
+  /**
+   * Get enabled habits only
+   */
+  enabled: defineQuery(() => zql.habits.where('enabled', true).orderBy('sort_order', 'asc')),
+
+  /**
+   * Get a single habit by ID
+   */
+  byId: defineQuery(z.object({ id: z.string() }), ({ args: { id } }) =>
+    zql.habits.where('id', id).limit(1)
+  ),
+}
+
+// ============================================================================
+// Habit Entry Queries
+// ============================================================================
+
+const habitEntryQueries = {
+  /**
+   * Get entries for a specific habit, ordered by date descending
+   */
+  byHabit: defineQuery(z.object({ habitId: z.string() }), ({ args: { habitId } }) =>
+    zql.habitEntries.where('habit_id', habitId).orderBy('date', 'desc')
+  ),
+
+  /**
+   * Get entries for a specific habit within a date range
+   */
+  byHabitAndDateRange: defineQuery(
+    z.object({
+      habitId: z.string(),
+      startDate: z.string(), // ISO date string (YYYY-MM-DD)
+      endDate: z.string(), // ISO date string (YYYY-MM-DD)
+    }),
+    ({ args: { habitId, startDate, endDate } }) =>
+      zql.habitEntries
+        .where(({ cmp, and }) =>
+          and(cmp('habit_id', habitId), cmp('date', '>=', startDate), cmp('date', '<=', endDate))
+        )
+        .orderBy('date', 'asc')
+  ),
+
+  /**
+   * Get a single entry by ID
+   */
+  byId: defineQuery(z.object({ id: z.string() }), ({ args: { id } }) =>
+    zql.habitEntries.where('id', id).limit(1)
+  ),
+
+  /**
+   * Get entry for a specific habit and date
+   */
+  byHabitAndDate: defineQuery(
+    z.object({ habitId: z.string(), date: z.string() }),
+    ({ args: { habitId, date } }) =>
+      zql.habitEntries
+        .where(({ cmp, and }) => and(cmp('habit_id', habitId), cmp('date', date)))
+        .limit(1)
+  ),
+}
+
+// ============================================================================
 // Export Query Registry
 // ============================================================================
 
@@ -264,6 +335,8 @@ export const queries = defineQueries({
   scheduleRuns: scheduleRunQueries,
   workers: workerQueries,
   toolCalls: toolCallQueries,
+  habits: habitQueries,
+  habitEntries: habitEntryQueries,
 })
 
 // Export individual query groups for convenience
@@ -277,4 +350,6 @@ export {
   scheduleRunQueries,
   workerQueries,
   toolCallQueries,
+  habitQueries,
+  habitEntryQueries,
 }
