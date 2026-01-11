@@ -7,8 +7,10 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { sendMessage } from "@/lib/hub-client";
+import { triggerRun } from "@/lib/hub-client";
+import { sendMessage } from "@/lib/zero-mutations";
 import { cn } from "@/lib/utils";
+import { useZero } from "../store/zero";
 import { TaskMentionPopup } from "./TaskMentionPopup";
 import type { Task } from "@remy/core/types/task";
 
@@ -95,6 +97,7 @@ export function MessageInput({
 	className,
 	onMessageSent,
 }: MessageInputProps) {
+	const zero = useZero();
 	const [isSending, setIsSending] = useState(false);
 	const [isEmpty, setIsEmpty] = useState(true);
 	const editorRef = useRef<HTMLDivElement>(null);
@@ -139,17 +142,23 @@ export function MessageInput({
 
 		setIsSending(true);
 		try {
-			await sendMessage(content, threadId);
+			// Create messages via Zero mutations (instant local update)
+			const { assistantMessageId } = await sendMessage(zero, threadId, content);
+
+			// Clear editor immediately for responsive feel
 			editor.innerHTML = "";
 			updateEmptyState();
 			onMessageSent?.();
+
+			// Trigger agent run on hub (streaming will happen via useMessageStream in MessageBubble)
+			await triggerRun(threadId, assistantMessageId);
 		} catch (error) {
 			console.error("Failed to send message:", error);
 		} finally {
 			setIsSending(false);
 			editor.focus();
 		}
-	}, [isSending, threadId, onMessageSent, updateEmptyState]);
+	}, [zero, isSending, threadId, onMessageSent, updateEmptyState]);
 
 	// Handle task selection from popup
 	const handleTaskSelect = useCallback(

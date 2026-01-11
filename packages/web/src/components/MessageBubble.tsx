@@ -2,7 +2,6 @@
  * MessageBubble - Individual message display with role-based styling
  */
 
-import type { Message } from "@remy/core";
 import { Loader2, Sparkles, User } from "lucide-react";
 import type { ReactNode } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -13,8 +12,21 @@ import { Markdown } from "./Markdown";
 import { MessagePart } from "./MessagePart";
 import { TaskMentionChip } from "./TaskMentionChip";
 
+/**
+ * Zero message row type (snake_case from database)
+ */
+interface ZeroMessage {
+	id: string;
+	thread_id: string;
+	role: string;
+	content: string;
+	status: string | null;
+	error: string | null;
+	created_at: number | null;
+}
+
 interface MessageBubbleProps {
-	message: Message;
+	message: ZeroMessage;
 }
 
 /**
@@ -69,7 +81,6 @@ export function MessageBubble({ message }: MessageBubbleProps) {
 	);
 
 	// Get streaming parts if message is streaming
-	// @ts-expect-error - status field exists in database but not in core Message type yet
 	const messageStatus = message.status || "completed";
 	const { parts: streamingParts } = useMessageStream(message.id, messageStatus);
 
@@ -93,11 +104,9 @@ export function MessageBubble({ message }: MessageBubbleProps) {
 
 	const parts = isStreaming ? normalizedStreamingParts : zeroParts || [];
 
-	// Format timestamp (Zero uses created_at, core Message type uses createdAt)
-	// @ts-expect-error - Zero uses snake_case while core type uses camelCase
-	const createdAt = message.created_at || message.createdAt;
-	const timestamp = createdAt
-		? new Date(createdAt).toLocaleString(undefined, {
+	// Format timestamp
+	const timestamp = message.created_at
+		? new Date(message.created_at).toLocaleString(undefined, {
 				hour: "numeric",
 				minute: "numeric",
 			})

@@ -574,7 +574,7 @@ export async function createServer(options: ServerOptions): Promise<Server> {
   app.get('/workers', async (c) => {
     try {
       const { getOnlineWorkers } = await import('./registry/workers')
-      const workers = getOnlineWorkers()
+      const workers = await getOnlineWorkers()
       return c.json({ workers })
     } catch (error) {
       log(`Error fetching workers: ${error}`)
