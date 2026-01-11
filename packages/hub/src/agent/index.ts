@@ -8,15 +8,14 @@ import {
   getThreadMessagesWithParts,
   type MessageWithParts,
 } from '../db/queries/messages.js'
-import {
-  createToolCall,
-  completeToolCall,
-  failToolCall,
-  cancelThreadToolCalls,
-} from '../db/queries/tool-calls.js'
 import { createPart, updatePart } from '../db/queries/message-parts.js'
 import { streamingManager } from '../streaming/manager.js'
 import { calculateCost, formatCost, type AuthMode } from './cost.js'
+import {
+  setToolExecutionContext,
+  clearToolExecutionContext,
+  getToolExecutionContext,
+} from '../mcp/executor.js'
 
 export interface HubAgentConfig {
   model: LanguageModel
@@ -74,6 +73,23 @@ export async function runAgentConversation(
   console.log(`[agent] Starting conversation for thread ${threadId}, client ${clientId}`)
   console.log(`[agent] Step ${stepIndex} started`)
 
+  // Create assistant message FIRST (before tool execution) so we have a messageId
+  // for creating tool_call parts. This enables workers to find pending tool calls.
+  const assistantMessage = await createMessage({
+    threadId,
+    role: 'assistant',
+    content: '', // Will be updated with final content
+    status: 'streaming',
+  })
+
+  // Set up tool execution context so executeOnWorker can create message parts
+  // nextPartIndex starts at 1 because text part is always part 0
+  setToolExecutionContext({
+    messageId: assistantMessage.id,
+    threadId,
+    nextPartIndex: 1,
+  })
+
   try {
     // Use AI SDK 6's streamText with tool loop and full conversation history
     const result = streamText({
@@ -83,18 +99,16 @@ export async function runAgentConversation(
       tools: workerTools,
       stopWhen: stepCountIs(agentConfig.maxSteps),
       onStepFinish: async ({ toolCalls, toolResults, finishReason }) => {
-        // Notify about tool calls and save to database
+        // Note: tool_call parts are created by executeOnWorker in the executor
+        // We just log here for debugging
         if (toolCalls && toolCalls.length > 0) {
           for (const toolCall of toolCalls) {
-            // Normalize arguments - AI SDK may provide them in different formats
-            // Ensure we have a proper object for storage
-            // Note: AI SDK v6 ToolCallPart has 'input' property containing the parsed arguments
+            // Debug log for argument tracking
             const args =
               'input' in toolCall && toolCall.input && typeof toolCall.input === 'object'
                 ? toolCall.input
                 : {}
 
-            // Debug log for argument tracking
             if (Object.keys(args).length === 0) {
               console.log(
                 `[agent] Tool call ${toolCall.toolName} has empty args. Raw toolCall:`,
@@ -102,35 +116,27 @@ export async function runAgentConversation(
               )
             }
 
-            // Save tool call to database
-            try {
-              await createToolCall({
-                id: toolCall.toolCallId,
-                threadId,
-                tool: toolCall.toolName,
-                arguments: args,
-              })
-            } catch (error) {
-              console.error('[agent] Failed to save tool call:', error)
-            }
-
             console.log(`[agent] Tool calling: ${toolCall.toolName} (${toolCall.toolCallId})`)
           }
         }
 
-        // Notify about tool results and update database
+        // Handle tool results - create tool_result parts
         if (toolResults && toolResults.length > 0) {
+          const execContext = getToolExecutionContext()
           for (const toolResult of toolResults) {
-            // Update tool call in database with result
-            try {
-              if ('error' in toolResult && toolResult.error) {
-                await failToolCall(toolResult.toolCallId, toolResult.error)
-              } else {
-                await completeToolCall(toolResult.toolCallId, toolResult.output)
-              }
-            } catch (error) {
-              console.error('[agent] Failed to update tool call:', error)
-            }
+            // Get next part index from context
+            const partIndex = execContext ? execContext.nextPartIndex++ : 0
+
+            // Create tool_result part in database
+            await createPart({
+              messageId: assistantMessage.id,
+              partIndex,
+              type: 'tool_result',
+              status: 'completed',
+              toolCallId: toolResult.toolCallId,
+              toolResult: 'output' in toolResult ? toolResult.output : undefined,
+              toolError: 'error' in toolResult && toolResult.error ? toolResult.error : undefined,
+            })
 
             console.log(`[agent] Tool result: ${toolResult.toolCallId}`)
           }
@@ -188,26 +194,14 @@ export async function runAgentConversation(
       console.log(`[agent] Usage cost: ${formatCost(cost)}${cost.isOAuth ? ' (OAuth - free)' : ''}`)
     }
 
-    // Save assistant message to database
-    const assistantMessage = await createMessage({
-      threadId,
-      role: 'assistant',
+    // Update assistant message with final content (we created it earlier with empty content)
+    await updateMessage(assistantMessage.id, {
       content: finalText,
+      status: 'completed',
     })
 
     console.log(`[agent] Message saved: ${assistantMessage.id}`)
     console.log(`[agent] Streaming ended for thread ${threadId}`)
-
-    // Clean up any pending tool calls that weren't completed
-    // This can happen if the AI decides to end the conversation mid-tool-call
-    // or if there's an error during tool execution
-    const cancelledCount = await cancelThreadToolCalls(threadId)
-    if (cancelledCount > 0) {
-      console.log(
-        `[agent] Cancelled ${cancelledCount} pending tool calls for thread ${threadId} on completion`
-      )
-    }
-
     console.log(`[agent] Thread completed: ${threadId}`)
 
     return {
@@ -216,16 +210,14 @@ export async function runAgentConversation(
       usage: finalResult.usage,
     }
   } catch (error) {
-    // Clean up pending tool calls on error
+    // Update message to error status
     try {
-      const cancelledCount = await cancelThreadToolCalls(threadId)
-      if (cancelledCount > 0) {
-        console.log(
-          `[agent] Cancelled ${cancelledCount} pending tool calls for thread ${threadId} on error`
-        )
-      }
-    } catch (cleanupError) {
-      console.error('[agent] Failed to cancel pending tool calls on error:', cleanupError)
+      await updateMessage(assistantMessage.id, {
+        status: 'error',
+        error: error instanceof Error ? error.message : 'Unknown error',
+      })
+    } catch (updateError) {
+      console.error('[agent] Failed to update message status on error:', updateError)
     }
 
     console.error(
@@ -233,6 +225,9 @@ export async function runAgentConversation(
       error instanceof Error ? error.message : 'Unknown error'
     )
     throw error
+  } finally {
+    // Always clear the tool execution context
+    clearToolExecutionContext()
   }
 }
 
@@ -259,11 +254,15 @@ function convertMessagesToModelMessages(messages: MessageWithParts[]): ModelMess
           if (part.type === 'text' && part.content) {
             content.push({ type: 'text', text: part.content })
           } else if (part.type === 'tool_call') {
+            // Ensure args is always an object (API requires non-null input)
+            const args = part.tool_arguments && typeof part.tool_arguments === 'object'
+              ? part.tool_arguments
+              : {}
             content.push({
               type: 'tool-call',
               toolCallId: part.tool_call_id!,
               toolName: part.tool_name!,
-              args: part.tool_arguments,
+              args,
             })
           } else if (part.type === 'tool_result') {
             content.push({
@@ -321,15 +320,22 @@ export async function runAgentWithStreaming(
   const messages = await getThreadMessagesWithParts(threadId)
   const modelMessages = convertMessagesToModelMessages(messages)
 
-  let currentPartIndex = 0
   let textContent = ''
   let textPartId: string | null = null
+
+  // Set up tool execution context so executeOnWorker can create message parts
+  // nextPartIndex starts at 1 because text part is always part 0
+  setToolExecutionContext({
+    messageId: assistantMessageId,
+    threadId,
+    nextPartIndex: 1,
+  })
 
   try {
     // Create initial text part (always part 0)
     const textPart = await createPart({
       messageId: assistantMessageId,
-      partIndex: currentPartIndex,
+      partIndex: 0,
       type: 'text',
       status: 'streaming',
       content: '',
@@ -338,7 +344,7 @@ export async function runAgentWithStreaming(
 
     // Note: streamingManager.startStream is called by the server before this function
     // Add the initial text part to the stream
-    streamingManager.addPart(assistantMessageId, currentPartIndex, {
+    streamingManager.addPart(assistantMessageId, 0, {
       type: 'text',
       status: 'streaming',
     })
@@ -351,47 +357,31 @@ export async function runAgentWithStreaming(
       tools: workerTools,
       stopWhen: stepCountIs(agentConfig.maxSteps),
       onStepFinish: async ({ toolCalls, toolResults }) => {
-        // Handle tool calls
+        // Note: tool_call parts are created by executeOnWorker in the executor
+        // We just notify the streaming manager here for real-time UI updates
         if (toolCalls && toolCalls.length > 0) {
           for (const tc of toolCalls) {
-            currentPartIndex++
-
-            // Extract arguments from AI SDK tool call
             const args = 'input' in tc && tc.input && typeof tc.input === 'object' ? tc.input : {}
 
-            // Create tool_call part in database
-            await createPart({
-              messageId: assistantMessageId,
-              partIndex: currentPartIndex,
-              type: 'tool_call',
-              status: 'pending',
-              toolCallId: tc.toolCallId,
-              toolName: tc.toolName,
-              toolArguments: args,
-            })
-
-            // Notify streaming manager
-            streamingManager.addPart(assistantMessageId, currentPartIndex, {
-              type: 'tool_call',
-              status: 'pending',
-              tool_call_id: tc.toolCallId,
-              tool_name: tc.toolName,
-              tool_arguments: args,
-            })
-
-            console.log(`[agent] Tool call part ${currentPartIndex}: ${tc.toolName}`)
+            // Tool call part was already created by executor
+            // Just notify streaming manager for UI
+            // Note: We don't know the exact partIndex here since executor manages it
+            // but the streaming manager can still show tool call status
+            console.log(`[agent] Tool call completed: ${tc.toolName} (${tc.toolCallId})`)
           }
         }
 
-        // Handle tool results
+        // Handle tool results - create tool_result parts
         if (toolResults && toolResults.length > 0) {
+          const execContext = getToolExecutionContext()
           for (const tr of toolResults) {
-            currentPartIndex++
+            // Get next part index from context
+            const partIndex = execContext ? execContext.nextPartIndex++ : 0
 
             // Create tool_result part in database
             await createPart({
               messageId: assistantMessageId,
-              partIndex: currentPartIndex,
+              partIndex,
               type: 'tool_result',
               status: 'completed',
               toolCallId: tr.toolCallId,
@@ -400,14 +390,14 @@ export async function runAgentWithStreaming(
             })
 
             // Notify streaming manager
-            streamingManager.addPart(assistantMessageId, currentPartIndex, {
+            streamingManager.addPart(assistantMessageId, partIndex, {
               type: 'tool_result',
               status: 'completed',
               tool_call_id: tr.toolCallId,
             })
-            streamingManager.completePart(assistantMessageId, currentPartIndex)
+            streamingManager.completePart(assistantMessageId, partIndex)
 
-            console.log(`[agent] Tool result part ${currentPartIndex}: ${tr.toolCallId}`)
+            console.log(`[agent] Tool result part ${partIndex}: ${tr.toolCallId}`)
           }
         }
       },
@@ -453,5 +443,8 @@ export async function runAgentWithStreaming(
     streamingManager.errorStream(assistantMessageId, errorMessage)
 
     throw error
+  } finally {
+    // Always clear the tool execution context
+    clearToolExecutionContext()
   }
 }
