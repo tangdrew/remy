@@ -122,9 +122,10 @@ export function MessageBubble({ message }: MessageBubbleProps) {
 		);
 	}
 
-	// For user messages, use legacy content rendering (with task mentions)
-	// For assistant messages with parts (or streaming), render parts instead
-	const shouldRenderParts = !isUser && (parts.length > 0 || isStreaming);
+	// Render parts if available (both user and assistant messages)
+	// User messages now use parts-based storage via Zero mutations
+	// Fall back to legacy content rendering only if no parts exist
+	const shouldRenderParts = parts.length > 0 || isStreaming;
 
 	return (
 		<div

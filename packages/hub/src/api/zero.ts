@@ -12,10 +12,25 @@
  */
 
 import type { Context } from 'hono'
-import { handleQueryRequest } from '@rocicorp/zero/server'
-import { mustGetQuery } from '@rocicorp/zero'
+import { handleQueryRequest, handleMutateRequest } from '@rocicorp/zero/server'
+import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
+import { mustGetQuery, mustGetMutator } from '@rocicorp/zero'
 import { queries, type ZeroContext } from '../db/zero-queries'
 import { schema } from '../db/zero-schema.generated'
+import { mutators } from '../db/zero-mutators'
+import { getDb } from '../db'
+
+// Create ZQL database adapter for server-side mutations
+// This allows the same mutator code to run on both client and server
+let zqlDb: ReturnType<typeof zeroDrizzle> | null = null
+
+function getZqlDb() {
+  if (!zqlDb) {
+    const drizzleDb = getDb()
+    zqlDb = zeroDrizzle(schema, drizzleDb)
+  }
+  return zqlDb
+}
 
 /**
  * Get the user context from the request.
@@ -104,41 +119,107 @@ export async function zeroQueryHandler(c: Context) {
  * POST /api/zero/mutate
  *
  * Handles mutation requests from zero-cache.
- * zero-cache calls this when clients execute mutations (create/update/delete).
+ * zero-cache calls this when clients execute custom mutations.
  *
- * For now, we don't have custom mutators defined - mutations go directly
- * through zero-cache to Postgres via logical replication.
+ * This endpoint uses Zero's handleMutateRequest with zeroDrizzle adapter
+ * so the same mutator code runs on both client and server.
  *
- * When we add custom mutators, this endpoint will:
- * 1. Receive the mutation name and arguments
- * 2. Validate permissions
- * 3. Execute business logic
- * 4. Return the result
+ * The mutator name comes in with pipe separator (e.g., "messages|send")
+ * which is converted to dot separator for lookup (e.g., "messages.send").
  */
 export async function zeroMutateHandler(c: Context) {
   try {
-    // Get the mutation from zero-cache
+    // Get the push body from zero-cache
     const body = await c.req.json()
 
     // Get user context for permission checking
     const ctx = getContext(c)
 
-    // TODO: Implement custom mutators when needed
-    // For now, zero-cache handles mutations directly via Postgres replication
-    // This endpoint is here for future permission checks and business logic
-
     console.log('[zero.mutate] Received mutation request:', {
-      mutationCount: Array.isArray(body) ? body.length : 1,
+      clientGroupID: body.clientGroupID,
+      mutationCount: body.mutations?.length ?? 0,
       userID: ctx.userID,
     })
 
-    // Return success - zero-cache handles the actual mutation via Postgres
-    return c.json({ success: true })
+    // Get the ZQL database adapter
+    const zql = getZqlDb()
+
+    // Extract query string params from URL
+    const url = new URL(c.req.url)
+    const queryParams: Record<string, string> = {}
+    url.searchParams.forEach((value, key) => {
+      queryParams[key] = value
+    })
+
+    // Use Zero's handleMutateRequest to process mutations
+    // Pass queryParams and body directly (not Request) since we've consumed the body
+    const response = await handleMutateRequest(
+      zql,
+      async (transact, mutation) => {
+        // Convert pipe separator to dot separator for mutator lookup
+        // e.g., "messages|send" -> "messages.send"
+        const mutatorName = mutation.name.replace(/\|/g, '.')
+
+        console.log('[zero.mutate] Processing mutation:', {
+          type: mutation.type,
+          name: mutation.name,
+          mutatorName,
+          id: mutation.id,
+          clientID: mutation.clientID,
+        })
+
+        // Execute the mutation in a transaction
+        return transact(async (tx, _name, _args) => {
+          console.log('[zero.mutate] In transact callback:', {
+            hasTx: !!tx,
+            txType: typeof tx,
+            txKeys: tx ? Object.keys(tx) : [],
+            hasMutate: tx && 'mutate' in tx,
+            mutationArgs: mutation.args,
+          })
+
+          // Look up the mutator in our registry
+          const mutator = mustGetMutator(mutators, mutatorName)
+          console.log('[zero.mutate] Found mutator:', {
+            mutatorName,
+            hasFn: !!mutator?.fn,
+          })
+
+          // Execute the mutator with the transaction and args
+          const args = mutation.args?.[0]
+          console.log('[zero.mutate] Executing mutator with args:', args)
+
+          try {
+            await mutator.fn({
+              tx,
+              ctx,
+              args,
+            })
+            console.log('[zero.mutate] Mutator executed successfully')
+          } catch (err) {
+            console.error('[zero.mutate] Mutator execution error:', err)
+            throw err
+          }
+        })
+      },
+      queryParams,
+      body
+    )
+
+    console.log('[zero.mutate] Mutation response:', response)
+
+    return c.json(response)
   } catch (error) {
     console.error('[zero.mutate] Error handling mutation request:', error)
+
+    // Return error in Zero's PushFailed format
     return c.json(
       {
-        error: error instanceof Error ? error.message : 'Unknown error',
+        kind: 'PushFailed',
+        origin: 'server',
+        reason: 'internal',
+        message: error instanceof Error ? error.message : 'Unknown error',
+        mutationIDs: [],
       },
       500
     )

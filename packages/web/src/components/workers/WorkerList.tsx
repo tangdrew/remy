@@ -5,7 +5,6 @@
 
 import type { Worker } from "@remy/core";
 import { useEffect, useState } from "react";
-import { useHubEvents } from "@/hooks/useHubEvents";
 import { WorkerCard } from "./WorkerCard";
 import { WorkerEditModal } from "./WorkerEditModal";
 
@@ -26,12 +25,6 @@ export function WorkerList({
 }: WorkerListProps) {
 	const [editingWorker, setEditingWorker] = useState<Worker | null>(null);
 	const [modalOpen, setModalOpen] = useState(false);
-
-	// Subscribe to real-time worker status updates
-	useHubEvents({
-		// Refetch workers when status changes
-		// This is a simple approach - could be optimized to update only changed workers
-	});
 
 	// Auto-refetch on mount to ensure fresh data
 	useEffect(() => {

@@ -47,7 +47,7 @@ import {
   updateThreadStatus,
 } from './db/queries'
 import { getThread } from './db/queries/threads'
-import { getMessage, getMessageWithStatus, updateMessage } from './db/queries/messages'
+import { getMessage, getMessageWithStatus, updateMessage, getThreadMessagesWithParts } from './db/queries/messages'
 import { getMessageParts } from './db/queries/message-parts'
 import { streamingManager, type StreamSubscriber } from './streaming/manager'
 import { parseTaskMentions, formatTaskContext } from './utils/parse-mentions'
@@ -526,16 +526,57 @@ export async function createServer(options: ServerOptions): Promise<Server> {
         return c.notFound()
       }
 
-      const message = await getMessageWithStatus(assistantMessageId)
+      // Wait for message to be persisted (Zero mutations are optimistic-first,
+      // so the message might not exist in DB yet when triggerRun is called)
+      let message = await getMessageWithStatus(assistantMessageId)
+      const maxRetries = 20 // Increased from 5 for more tolerance
+      const retryDelayMs = 100 // Increased from 50ms (total: 2 seconds)
+
+      log(`[run] Waiting for message ${assistantMessageId}, initial check: ${message ? `found, status=${message.status}` : 'not found'}`)
+
+      for (let i = 0; i < maxRetries && (!message || message.status !== 'streaming'); i++) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs))
+        message = await getMessageWithStatus(assistantMessageId)
+        if (i > 0 && i % 5 === 0) {
+          log(`[run] Retry ${i}/${maxRetries}: message ${message ? `found, status=${message.status}` : 'not found'}`)
+        }
+      }
+
       if (!message || message.status !== 'streaming') {
+        log(`[run] Message not found after ${maxRetries} retries. Final state: ${message ? `status=${message.status}` : 'not found'}`)
         return c.json({ error: 'Invalid assistant message' }, 400)
       }
+
+      log(`[run] Message ${assistantMessageId} found with streaming status`)
 
       // Start streaming state
       streamingManager.startStream(assistantMessageId)
 
       // Extract clientId from request body (optional, defaults to 'api-client')
       const clientId = body.clientId || 'api-client'
+
+      // Trigger async title generation for threads without titles
+      // This is fire-and-forget to avoid blocking the run
+      if (!thread.title) {
+        // Get the first user message content from message parts
+        // (Zero mutations store content in parts, not message.content)
+        getThreadMessagesWithParts(threadId)
+          .then(async (messages) => {
+            const firstUserMessage = messages.find((m) => m.role === 'user')
+            if (firstUserMessage && firstUserMessage.parts.length > 0) {
+              const textPart = firstUserMessage.parts.find((p) => p.type === 'text')
+              const content = textPart?.content || ''
+              if (content.trim()) {
+                const title = await generateThreadTitle(content)
+                await updateThread(threadId, { title, isTitleGenerated: true })
+                log(`[run] Generated title for thread ${threadId}: ${title}`)
+              }
+            }
+          })
+          .catch((err) => {
+            console.error(`[run] Failed to generate title for thread ${threadId}:`, err)
+          })
+      }
 
       // Run agent in background (don't await)
       runAgentWithStreaming(
