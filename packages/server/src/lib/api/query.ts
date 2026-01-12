@@ -16,10 +16,11 @@
  * @see https://zero.rocicorp.dev/docs/queries
  */
 
+import { handleQueryRequest } from '@rocicorp/zero/server'
+import { mustGetQuery } from '@rocicorp/zero'
 import type { Context } from 'hono'
-import { handleQueryRequest, mustGetQuery } from '@rocicorp/zero'
-import { queries, type ZeroContext } from '../../db/zero-queries'
-import { builder } from '../../shared/schema'
+import { queries, type ZeroContext } from '@remy/hub/db/zero-queries'
+import { builder } from '../../db/zero-schema.generated'
 
 /**
  * Get the user context from the request.

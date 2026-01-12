@@ -1,0 +1,149 @@
+@import "tailwindcss";
+
+/* Linear-inspired Dark Theme with oklch colors */
+@theme {
+  /* Near-black background with neutral tone - Linear style */
+  --color-background: oklch(0.07 0 0); /* Near black */
+  --color-foreground: oklch(0.95 0 0); /* Off-white */
+
+  /* Sidebar/Panels - Slightly lighter than bg */
+  --color-card: oklch(0.09 0 0);
+  --color-card-foreground: oklch(0.95 0 0);
+
+  /* Popovers */
+  --color-popover: oklch(0.09 0 0);
+  --color-popover-foreground: oklch(0.95 0 0);
+
+  /* Primary Brand Color - Green accent */
+  --color-primary: oklch(0.52 0.15 145);
+  --color-primary-foreground: oklch(0.98 0 0);
+
+  /* Secondary - Subtle interaction states */
+  --color-secondary: oklch(0.15 0 0);
+  --color-secondary-foreground: oklch(0.95 0 0);
+
+  /* Muted - For metadata, secondary text */
+  --color-muted: oklch(0.15 0 0); /* Dark gray */
+  --color-muted-foreground: oklch(0.60 0 0); /* Medium gray */
+
+  /* Accent - Hover states, selected items */
+  --color-accent: oklch(0.52 0.15 145); /* Green accent */
+  --color-accent-foreground: oklch(0.98 0 0);
+
+  /* Destructive */
+  --color-destructive: oklch(0.63 0.26 25); /* Red */
+  --color-destructive-foreground: oklch(0.98 0 0);
+
+  /* Borders - Very subtle */
+  --color-border: oklch(0.15 0 0);
+  --color-input: oklch(0.15 0 0);
+
+  /* Ring - Focus rings */
+  --color-ring: oklch(0.52 0.15 145);
+
+  /* Status colors */
+  --color-status-active: oklch(0.52 0.15 145); /* Green */
+  --color-status-pending: oklch(0.70 0.18 85); /* Amber */
+  --color-status-completed: oklch(0.65 0.22 255); /* Blue */
+  --color-status-failed: oklch(0.63 0.26 25); /* Red */
+
+  /* Border radius */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+}
+
+/* Animation keyframes */
+@keyframes fade-in {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes fade-out {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes slide-in {
+  0% { transform: translateX(-8px); opacity: 0; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes slide-out {
+  0% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(8px); opacity: 0; }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background-color: var(--color-background);
+  color: var(--color-foreground);
+  font-feature-settings:
+    "rlig" 1,
+    "calt" 1;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, var(--color-muted-foreground) 40%, transparent);
+}
+
+/* Custom utilities for Linear-style density */
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Dense list items */
+.list-item-dense {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+/* Keyboard hint styling */
+.kbd {
+  padding: 0.125rem 0.25rem;
+  font-size: 0.625rem;
+  background-color: var(--color-muted);
+  border-radius: 0.25rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+/* Utility classes for animations */
+.animate-fade-in {
+  animation: fade-in 0.15s ease-out;
+}
+
+.animate-fade-out {
+  animation: fade-out 0.15s ease-out;
+}
+
+.animate-slide-in {
+  animation: slide-in 0.15s cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+.animate-slide-out {
+  animation: slide-out 0.15s cubic-bezier(0.25, 0.1, 0.25, 1);
+}

@@ -12,4 +12,4 @@
  * @see packages/server/src/db/zero-schema.generated.ts
  */
 
-export { builder, zql, type Schema } from '../db/zero-schema.generated'
+export { builder, type Schema, zql } from '../db/zero-schema.generated'

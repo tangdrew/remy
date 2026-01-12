@@ -4,10 +4,10 @@
  */
 
 import { useQuery } from '@rocicorp/zero/react'
-import { zero } from '@/components/providers/zero-provider'
+import { queries } from '@remy/hub/db/zero-queries'
 import type { Habit, HabitEntry, HabitPeriod } from '@remy/core/types/habit'
 
-export interface HabitRow {
+interface HabitRow {
   id: string
   name: string
   description: string | null
@@ -25,7 +25,7 @@ export interface HabitRow {
   updated_at: number | null
 }
 
-export interface HabitEntryRow {
+interface HabitEntryRow {
   id: string
   habit_id: string
   date: string
@@ -84,53 +84,49 @@ function convertHabitEntry(row: HabitEntryRow): HabitEntry {
  * Get all habits, sorted by sort_order
  */
 export function useHabits(): Habit[] {
-  const rows = useQuery<HabitRow>(zero.query.habits.orderBy('sort_order', 'asc'))
+  const [rows] = useQuery(queries.habits.all())
 
-  return rows.map(convertHabit)
+  return (rows ?? []).map((row) => convertHabit(row as HabitRow))
 }
 
 /**
  * Get enabled habits only, sorted by sort_order
  */
 export function useEnabledHabits(): Habit[] {
-  const rows = useQuery<HabitRow>(
-    zero.query.habits.where('enabled', true).orderBy('sort_order', 'asc')
-  )
+  const [rows] = useQuery(queries.habits.enabled())
 
-  return rows.map(convertHabit)
+  return (rows ?? []).map((row) => convertHabit(row as HabitRow))
 }
 
 /**
  * Get a single habit by ID
  */
 export function useHabit(habitId: string): Habit | null {
-  const [row] = useQuery<HabitRow>(zero.query.habits.where('id', habitId))
+  const [rows] = useQuery(queries.habits.byId({ id: habitId }))
+  const row = rows?.[0]
 
   if (!row) return null
 
-  return convertHabit(row)
+  return convertHabit(row as HabitRow)
 }
 
 /**
  * Get entries for a specific habit
  */
 export function useHabitEntries(habitId: string): HabitEntry[] {
-  const rows = useQuery<HabitEntryRow>(
-    zero.query.habitEntries.where('habit_id', habitId).orderBy('date', 'desc')
-  )
+  const [rows] = useQuery(queries.habitEntries.byHabit({ habitId }))
 
-  return rows.map(convertHabitEntry)
+  return (rows ?? []).map((row) => convertHabitEntry(row as HabitEntryRow))
 }
 
 /**
  * Get entry for a specific habit and date
  */
 export function useHabitEntryByDate(habitId: string, date: string): HabitEntry | null {
-  const [row] = useQuery<HabitEntryRow>(
-    zero.query.habitEntries.where('habit_id', habitId).where('date', date)
-  )
+  const [rows] = useQuery(queries.habitEntries.byHabitAndDate({ habitId, date }))
+  const row = rows?.[0]
 
   if (!row) return null
 
-  return convertHabitEntry(row)
+  return convertHabitEntry(row as HabitEntryRow)
 }

@@ -16,12 +16,13 @@
  * @see https://zero.rocicorp.dev/docs/mutators
  */
 
-import type { Context } from 'hono'
-import { handleMutateRequest, mustGetMutator } from '@rocicorp/zero'
+import { handleMutateRequest } from '@rocicorp/zero/server'
+import { mustGetMutator } from '@rocicorp/zero'
 import { zeroDrizzle } from '@rocicorp/zero/server/adapters/drizzle'
-import { mutators } from '../../db/mutators'
-import { builder } from '../../shared/schema'
+import type { Context } from 'hono'
 import { createDrizzleDatabase } from '../../db/drizzle-client'
+import { mutators } from '../../db/mutators'
+import { builder } from '../../db/zero-schema.generated'
 
 /**
  * User context for mutations

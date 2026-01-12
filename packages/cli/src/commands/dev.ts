@@ -1,29 +1,25 @@
 /**
- * Dev Command - Start all Remy components in one process
+ * Dev Command - Start all Remy components
  *
  * This command starts:
- * 1. Hub server (Postgres database + SSE endpoints)
+ * 1. Server (TanStack Start app with SSR + API routes)
  * 2. Worker runtime (plugin loading + tool execution)
- * 3. Client TUI (terminal interface) - run separately with `bun client`
  *
  * Features:
- * - Single process for easy development
- * - Graceful shutdown on SIGINT/SIGTERM
  * - Coordinated startup/teardown
- * - Direct sync between hub and clients via Zero Sync (Postgres + zero-cache)
+ * - Graceful shutdown on SIGINT/SIGTERM
+ * - Direct sync between server and clients via Zero Sync (Postgres + zero-cache)
  */
 
-import { createServer } from '@remy/hub'
-import { createDrizzleDatabase, initDb } from '@remy/hub/db'
-import type { PluginConfigs } from '@remy/hub/scheduler'
 import type { WorkerRuntime } from '@remy/worker'
 import { Command } from 'commander'
+import { spawn, type ChildProcess } from 'child_process'
 import { createDevWorker } from './dev-worker'
-import { loadPluginConfigs, getDefaultPluginsDir } from '../plugins/loader'
+import path from 'path'
 
 interface DevOptions {
   port?: string
-  hubUrl?: string
+  serverUrl?: string
   verbose?: boolean
   host?: string
 }
@@ -32,15 +28,15 @@ interface DevOptions {
  * Start all components in development mode
  */
 async function startDev(options: DevOptions): Promise<void> {
-  const port = options.port ? parseInt(options.port, 10) : 7430
+  const port = options.port ? parseInt(options.port, 10) : 3000
   const host = options.host ?? 'localhost'
-  const hubUrl = options.hubUrl ?? `http://${host}:${port}`
+  const serverUrl = options.serverUrl ?? `http://${host}:${port}`
   const verbose = options.verbose ?? false
 
   console.log('🚀 Starting Remy in development mode...\n')
 
   // Track components for graceful shutdown
-  let hubServer: Awaited<ReturnType<typeof createServer>> | null = null
+  let serverProcess: ChildProcess | null = null
   let workerRuntime: WorkerRuntime | null = null
   let isShuttingDown = false
 
@@ -64,11 +60,25 @@ async function startDev(options: DevOptions): Promise<void> {
         console.log('✅ Worker stopped')
       }
 
-      // Then stop hub
-      if (hubServer) {
-        console.log('🏢 Stopping hub...')
-        await hubServer.stop()
-        console.log('✅ Hub stopped')
+      // Then stop server
+      if (serverProcess) {
+        console.log('🌐 Stopping server...')
+        serverProcess.kill('SIGTERM')
+        // Wait for process to exit
+        await new Promise<void>((resolve) => {
+          if (!serverProcess) {
+            resolve()
+            return
+          }
+          serverProcess.on('exit', () => resolve())
+          setTimeout(() => {
+            if (serverProcess && !serverProcess.killed) {
+              serverProcess.kill('SIGKILL')
+            }
+            resolve()
+          }, 5000)
+        })
+        console.log('✅ Server stopped')
       }
 
       console.log('👋 Goodbye!\n')
@@ -84,54 +94,50 @@ async function startDev(options: DevOptions): Promise<void> {
   process.on('SIGTERM', () => shutdown('SIGTERM'))
 
   try {
-    // 1. Initialize Drizzle database (Postgres via DATABASE_URL)
-    console.log('🗄️  Initializing Drizzle database...')
+    // 1. Verify DATABASE_URL is set
     if (!process.env.DATABASE_URL) {
       throw new Error(
         'DATABASE_URL environment variable is required. Set it to your Postgres connection string.'
       )
     }
-    // Note: Schema should be pushed via `bun run db:push` before starting
-    const drizzleDb = createDrizzleDatabase()
-    initDb(drizzleDb)
-    console.log('✅ Database initialized')
+    console.log('✅ Environment validated')
 
-    // 3. Load plugin configs for scheduled functions
-    console.log('🔌 Loading plugin configurations...')
-    const pluginsDir = getDefaultPluginsDir()
-    const pluginConfigs: PluginConfigs = {}
+    // 2. Start Server (TanStack Start)
+    console.log('🌐 Starting server...')
+    const serverDir = path.join(process.cwd(), 'packages', 'server')
 
-    try {
-      const configs = await loadPluginConfigs(pluginsDir)
-      for (const config of configs) {
-        // Map plugin configs to the hub's PluginConfigs format
-        if (config.key === 'obsidian' && config.config) {
-          pluginConfigs.obsidian = config.config as unknown as PluginConfigs['obsidian']
-          console.log(`✅ Loaded obsidian config from ${config.sourcePath}`)
-        }
-        // Add more plugin mappings here as needed
-      }
-    } catch (error) {
-      console.warn(`⚠️  Failed to load plugin configs from ${pluginsDir}:`, error)
-    }
-
-    // 4. Start Hub Server
-    console.log('🏢 Starting hub server...')
-
-    hubServer = await createServer({
-      db: drizzleDb,
-      port,
-      hostname: host,
-      verbose,
-      pluginConfigs,
+    serverProcess = spawn('bun', ['run', 'dev'], {
+      cwd: serverDir,
+      stdio: 'inherit',
+      env: {
+        ...process.env,
+        PORT: port.toString(),
+        HOST: host,
+      },
     })
-    console.log(`✅ Hub server running on http://${host}:${port}\n`)
 
-    // 5. Start Worker Runtime with dev defaults
+    serverProcess.on('error', (error) => {
+      console.error('❌ Failed to start server:', error)
+      process.exit(1)
+    })
+
+    serverProcess.on('exit', (code, signal) => {
+      if (!isShuttingDown) {
+        console.error(`❌ Server exited unexpectedly (code: ${code}, signal: ${signal})`)
+        process.exit(1)
+      }
+    })
+
+    // Wait for server to be ready
+    console.log(`⏳ Waiting for server to start on http://${host}:${port}...`)
+    await waitForServer(serverUrl, 30000)
+    console.log(`✅ Server running on http://${host}:${port}\n`)
+
+    // 3. Start Worker Runtime with dev defaults
     console.log('🔧 Starting worker...')
     workerRuntime = await createDevWorker({
       workerId: process.env.REMY_WORKER_ID ?? `dev-worker-${Date.now()}`,
-      hubUrl: hubUrl,
+      hubUrl: serverUrl,
       workerSecret: process.env.REMY_WORKER_SECRET ?? 'dev-secret-change-in-production',
       rootPath: process.cwd(),
       allowWrite: true,
@@ -139,16 +145,13 @@ async function startDev(options: DevOptions): Promise<void> {
     await workerRuntime.start()
     console.log(`✅ Worker started with ${workerRuntime.getStats().toolCount} tools\n`)
 
-    // 6. Client TUI - run separately with `bun client`
-
     console.log('━'.repeat(50))
     console.log('✨ Remy is ready!')
     console.log('━'.repeat(50))
-    console.log(`Hub:      http://${host}:${port}`)
+    console.log(`Server:   http://${host}:${port}`)
     console.log(`Worker:   Connected (${workerRuntime.getStats().toolCount} tools)`)
     console.log('━'.repeat(50))
-    console.log('\nRun `bun client` in another terminal to start the TUI')
-    console.log('Press Ctrl+C to stop\n')
+    console.log('\nPress Ctrl+C to stop\n')
 
     // Keep process alive
     await new Promise(() => {}) // Never resolves
@@ -159,8 +162,8 @@ async function startDev(options: DevOptions): Promise<void> {
     if (workerRuntime) {
       await workerRuntime.stop().catch(console.error)
     }
-    if (hubServer) {
-      await hubServer.stop().catch(console.error)
+    if (serverProcess) {
+      serverProcess.kill('SIGTERM')
     }
 
     process.exit(1)
@@ -168,12 +171,34 @@ async function startDev(options: DevOptions): Promise<void> {
 }
 
 /**
+ * Wait for server to be ready by polling the root endpoint
+ */
+async function waitForServer(url: string, timeout: number): Promise<void> {
+  const start = Date.now()
+
+  while (Date.now() - start < timeout) {
+    try {
+      const response = await fetch(url)
+      // Accept any response (200, 404, etc.) - just need the server to be up
+      if (response.status) {
+        return
+      }
+    } catch {
+      // Server not ready yet, continue polling
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+
+  throw new Error(`Server did not start within ${timeout}ms`)
+}
+
+/**
  * Dev command definition
  */
 export const devCommand = new Command('dev')
-  .description('Start all Remy services in development mode (hub, worker)')
-  .option('-p, --port <port>', 'Hub server port', '7430')
-  .option('--hub-url <url>', 'Hub URL for worker connection')
+  .description('Start all Remy services in development mode (server, worker)')
+  .option('-p, --port <port>', 'Server port', '3000')
+  .option('--server-url <url>', 'Server URL for worker connection')
   .option('-v, --verbose', 'Enable verbose logging', false)
-  .option('--host <host>', 'Host to bind servers to', '0.0.0.0')
+  .option('--host <host>', 'Host to bind servers to', 'localhost')
   .action(startDev)

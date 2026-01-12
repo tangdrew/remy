@@ -1,0 +1,156 @@
+/**
+ * ChatView - Combined message list and input for a thread
+ * Handles message loading and display with smart auto-scroll
+ *
+ * Uses Zero for real-time message sync.
+ */
+
+import { MessageCircle } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { useQuery } from '@rocicorp/zero/react'
+import { queries } from '@remy/hub/db/zero-queries'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Skeleton } from '@/components/ui/skeleton'
+import { MessageBubble } from './MessageBubble'
+import { MessageInput } from './MessageInput'
+
+interface ChatViewProps {
+  threadId: string
+}
+
+/**
+ * Message row type from Zero database
+ */
+interface MessageRow {
+  id: string
+  thread_id: string
+  role: string
+  content: string
+  status: string | null
+  error: string | null
+  created_at: number | null
+}
+
+/**
+ * Loading skeleton for messages
+ */
+function MessageSkeleton() {
+  return (
+    <div className="flex gap-4 px-6 py-6">
+      <Skeleton className="size-7 shrink-0 rounded-full" />
+      <div className="flex-1 space-y-2">
+        <Skeleton className="h-4 w-24" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-3/4" />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Empty state for new threads
+ */
+function EmptyState() {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center animate-in fade-in duration-500">
+      <div className="flex size-12 items-center justify-center rounded-full bg-accent/20">
+        <MessageCircle className="size-6 text-muted-foreground" />
+      </div>
+      <div className="space-y-1">
+        <h3 className="text-sm font-medium">No messages yet</h3>
+        <p className="text-xs text-muted-foreground">
+          Start a conversation by sending a message below
+        </p>
+      </div>
+    </div>
+  )
+}
+
+export function ChatView({ threadId }: ChatViewProps) {
+  // Use Zero named query for real-time message sync
+  const [messages] = useQuery(queries.messages.byThread({ threadId }))
+
+  const messagesEndRef = useRef<HTMLDivElement>(null)
+  const scrollAreaRef = useRef<HTMLDivElement>(null)
+  const [userHasScrolledUp, setUserHasScrolledUp] = useState(false)
+  const previousMessageCount = useRef(0)
+
+  // Zero handles real-time sync automatically, no manual loading needed
+  const isLoading = messages === undefined
+
+  // Safe access to messages array (may be undefined while loading)
+  const messageList = messages || []
+
+  // Reset scroll state on thread change
+  useEffect(() => {
+    setUserHasScrolledUp(false)
+    previousMessageCount.current = 0
+  }, [])
+
+  // Track if user has scrolled up by attaching listener to the actual viewport
+  useEffect(() => {
+    const scrollAreaRoot = scrollAreaRef.current
+    // Radix UI ScrollArea viewport selector
+    const viewport = scrollAreaRoot?.querySelector(
+      '[data-radix-scroll-area-viewport]'
+    ) as HTMLElement
+
+    if (!viewport) return
+
+    const handleScroll = () => {
+      const { scrollTop, scrollHeight, clientHeight } = viewport
+      // Consider "at bottom" if within 20px of the bottom
+      const isAtBottom = scrollHeight - scrollTop - clientHeight < 20
+      setUserHasScrolledUp(!isAtBottom)
+    }
+
+    viewport.addEventListener('scroll', handleScroll)
+    return () => viewport.removeEventListener('scroll', handleScroll)
+  }, [])
+
+  // Smart auto-scroll: scroll to bottom on new messages
+  useEffect(() => {
+    if (messageList.length === 0) return
+
+    // Scroll to bottom if:
+    // 1. New messages arrived (count increased)
+    // 2. User hasn't scrolled up (initial load or staying at bottom)
+    const hasNewMessages = messageList.length > previousMessageCount.current
+    previousMessageCount.current = messageList.length
+
+    if ((hasNewMessages && !userHasScrolledUp) || !userHasScrolledUp) {
+      // Small timeout to ensure DOM is updated
+      setTimeout(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+      }, 100)
+    }
+  }, [messageList, userHasScrolledUp])
+
+  return (
+    <div className="flex flex-col h-full overflow-hidden">
+      <div className="flex-1 min-h-0 overflow-hidden relative">
+        {isLoading ? (
+          <div className="flex h-full flex-col py-2 overflow-y-auto">
+            <MessageSkeleton />
+            <MessageSkeleton />
+            <MessageSkeleton />
+          </div>
+        ) : messageList.length === 0 ? (
+          <EmptyState />
+        ) : (
+          <ScrollArea ref={scrollAreaRef} className="h-full w-full">
+            <div className="flex flex-col max-w-3xl mx-auto pb-4" style={{ minHeight: '100%' }}>
+              {messageList.map((message) => (
+                <MessageBubble key={message.id} message={message} />
+              ))}
+              <div ref={messagesEndRef} className="h-4" />
+            </div>
+          </ScrollArea>
+        )}
+      </div>
+      <div className="flex-none bg-background/80 backdrop-blur z-10 border-t border-border/40">
+        <MessageInput threadId={threadId} />
+      </div>
+    </div>
+  )
+}
