@@ -15,7 +15,10 @@
     "./db/client": "./src/db/drizzle-client.ts",
     "./db/drizzle-migrate": "./src/db/drizzle-migrate.ts",
     "./db/queries/threads": "./src/db/queries/threads.ts",
-    "./db/queries/messages": "./src/db/queries/messages.ts"
+    "./db/queries/messages": "./src/db/queries/messages.ts",
+    "./db/zero-schema.generated": "./src/db/zero-schema.generated.ts",
+    "./db/zero-queries": "./src/db/zero-queries.ts",
+    "./db/zero-mutators": "./src/db/zero-mutators.ts"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.14",
