@@ -1,5 +1,9 @@
 /**
  * /chat route - Thread list view
+ *
+ * Following ztunes patterns:
+ * - ssr: false since Zero doesn't support SSR
+ * - loader preloads thread data for instant navigation
  */
 
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -7,9 +11,17 @@ import { Plus } from "lucide-react";
 import { ThreadList } from "@/components/chat/ThreadList";
 import { Button } from "@/components/ui/button";
 import { useThreads } from "@/hooks";
+import { queries } from "@/store/zero";
 
 export const Route = createFileRoute("/chat/")({
 	component: RouteComponent,
+	// Zero doesn't support SSR
+	ssr: false,
+	// Preload threads when navigating to this route
+	loader: async ({ context }) => {
+		// Guard against Zero not being initialized yet (first render before ZeroInit runs)
+		context.zero?.run(queries.threads.all());
+	},
 });
 
 function RouteComponent() {
