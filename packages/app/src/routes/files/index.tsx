@@ -1,5 +1,8 @@
 /**
  * Files route - Coming Soon placeholder
+ *
+ * Following ztunes patterns:
+ * - ssr: false since Zero doesn't support SSR
  */
 
 import { createFileRoute } from "@tanstack/react-router";
@@ -8,6 +11,8 @@ import { EmptyState } from "@/components/EmptyState";
 
 export const Route = createFileRoute("/files/")({
 	component: FilesPage,
+	// Zero doesn't support SSR
+	ssr: false,
 });
 
 function FilesPage() {

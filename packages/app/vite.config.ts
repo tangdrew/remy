@@ -7,6 +7,12 @@ import { defineConfig } from "vite";
 import viteTsConfigPaths from "vite-tsconfig-paths";
 
 const config = defineConfig({
+	server: {
+		port: 3000,
+		// Allow requests from Docker containers via host.docker.internal
+		// This is required for zero-cache to call the API endpoints
+		allowedHosts: ["localhost", "host.docker.internal"],
+	},
 	plugins: [
 		devtools(),
 		nitro(),
@@ -15,7 +21,16 @@ const config = defineConfig({
 			projects: ["./tsconfig.json"],
 		}),
 		tailwindcss(),
-		tanstackStart(),
+		tanstackStart({
+			tsr: {
+				srcDirectory: "src",
+			},
+			// SPA mode - Zero doesn't support SSR yet
+			// SSR'ing even the shell results in slower overall startup
+			spa: {
+				enabled: true,
+			},
+		}),
 		viteReact(),
 	],
 });

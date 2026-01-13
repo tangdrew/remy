@@ -160,7 +160,7 @@ export function useTasks(): UseTasksReturn {
 				dueAt: row.due_at ? new Date(row.due_at) : null,
 				scheduledAt: row.scheduled_at ? new Date(row.scheduled_at) : null,
 				project: row.project ?? null,
-				tags: row.tags ?? [],
+				tags: Array.isArray(row.tags) ? row.tags : [],
 				obsidianFile: row.obsidian_file ?? null,
 				obsidianLine: row.obsidian_line ?? null,
 				obsidianChecksum: row.obsidian_checksum ?? null,
