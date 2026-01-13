@@ -1,0 +1,329 @@
+/**
+ * TaskDetailModal - Full task editing dialog
+ */
+
+import { format } from "date-fns";
+import { CalendarIcon, X } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Calendar } from "@/components/ui/calendar";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+import type { Task, TaskPriority, TaskQuadrant } from "@/types/task";
+
+interface TaskDetailModalProps {
+	task?: Task;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	onSave: (data: TaskFormData) => void;
+	onDelete?: (taskId: string) => void;
+}
+
+export interface TaskFormData {
+	title: string;
+	description?: string;
+	dueDate?: Date;
+	priority: TaskPriority;
+	quadrant: TaskQuadrant;
+	tags: string[];
+	agentActionable?: boolean;
+}
+
+export function TaskDetailModal({
+	task,
+	open,
+	onOpenChange,
+	onSave,
+	onDelete,
+}: TaskDetailModalProps) {
+	const titleId = useId();
+	const descriptionId = useId();
+	const priorityId = useId();
+	const quadrantId = useId();
+	const tagsId = useId();
+	const agentActionableId = useId();
+
+	const [formData, setFormData] = useState<TaskFormData>({
+		title: "",
+		description: "",
+		priority: "medium",
+		quadrant: "inbox",
+		tags: [],
+		agentActionable: false,
+	});
+	const [tagInput, setTagInput] = useState("");
+
+	useEffect(() => {
+		if (task) {
+			setFormData({
+				title: task.title,
+				description: task.description,
+				dueDate: task.dueDate,
+				priority: task.priority,
+				quadrant: task.quadrant,
+				tags: task.tags,
+				agentActionable: task.agentActionable,
+			});
+		} else {
+			setFormData({
+				title: "",
+				description: "",
+				priority: "medium",
+				quadrant: "inbox",
+				tags: [],
+				agentActionable: false,
+			});
+		}
+	}, [task]);
+
+	const handleSubmit = (e: React.FormEvent) => {
+		e.preventDefault();
+		onSave(formData);
+		onOpenChange(false);
+	};
+
+	const handleAddTag = () => {
+		if (tagInput.trim() && !formData.tags.includes(tagInput.trim())) {
+			setFormData((prev) => ({
+				...prev,
+				tags: [...prev.tags, tagInput.trim()],
+			}));
+			setTagInput("");
+		}
+	};
+
+	const handleRemoveTag = (tag: string) => {
+		setFormData((prev) => ({
+			...prev,
+			tags: prev.tags.filter((t) => t !== tag),
+		}));
+	};
+
+	const handleDelete = () => {
+		if (task && onDelete) {
+			onDelete(task.id);
+			onOpenChange(false);
+		}
+	};
+
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+				<DialogHeader>
+					<DialogTitle>{task ? "Edit Task" : "Create Task"}</DialogTitle>
+					<DialogDescription>
+						{task
+							? "Update task details and organization."
+							: "Add a new task to your workflow."}
+					</DialogDescription>
+				</DialogHeader>
+
+				<form onSubmit={handleSubmit} className="space-y-6">
+					<div className="space-y-2">
+						<Label htmlFor={titleId}>Title *</Label>
+						<Input
+							id={titleId}
+							value={formData.title}
+							onChange={(e) =>
+								setFormData((prev) => ({ ...prev, title: e.target.value }))
+							}
+							placeholder="Enter task title"
+							required
+						/>
+					</div>
+
+					<div className="space-y-2">
+						<Label htmlFor={descriptionId}>Description</Label>
+						<Textarea
+							id={descriptionId}
+							value={formData.description}
+							onChange={(e) =>
+								setFormData((prev) => ({
+									...prev,
+									description: e.target.value,
+								}))
+							}
+							placeholder="Add details about this task"
+							rows={4}
+						/>
+					</div>
+
+					<div className="grid grid-cols-2 gap-4">
+						<div className="space-y-2">
+							<Label htmlFor={priorityId}>Priority</Label>
+							<Select
+								value={formData.priority}
+								onValueChange={(value) =>
+									setFormData((prev) => ({
+										...prev,
+										priority: value as TaskPriority,
+									}))
+								}
+							>
+								<SelectTrigger id={priorityId}>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="high">High</SelectItem>
+									<SelectItem value="medium">Medium</SelectItem>
+									<SelectItem value="low">Low</SelectItem>
+								</SelectContent>
+							</Select>
+						</div>
+
+						<div className="space-y-2">
+							<Label htmlFor={quadrantId}>Quadrant</Label>
+							<Select
+								value={formData.quadrant}
+								onValueChange={(value) =>
+									setFormData((prev) => ({
+										...prev,
+										quadrant: value as TaskQuadrant,
+									}))
+								}
+							>
+								<SelectTrigger id={quadrantId}>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="do-first">Do First</SelectItem>
+									<SelectItem value="schedule">Schedule</SelectItem>
+									<SelectItem value="delegate">Delegate</SelectItem>
+									<SelectItem value="delete">Delete</SelectItem>
+									<SelectItem value="inbox">Inbox</SelectItem>
+								</SelectContent>
+							</Select>
+						</div>
+					</div>
+
+					<div className="space-y-2">
+						<Label>Due Date</Label>
+						<Popover>
+							<PopoverTrigger asChild>
+								<Button
+									variant="outline"
+									className={cn(
+										"w-full justify-start text-left font-normal",
+										!formData.dueDate && "text-muted-foreground",
+									)}
+								>
+									<CalendarIcon className="mr-2 h-4 w-4" />
+									{formData.dueDate
+										? format(formData.dueDate, "PPP")
+										: "Pick a date"}
+								</Button>
+							</PopoverTrigger>
+							<PopoverContent className="w-auto p-0" align="start">
+								<Calendar
+									mode="single"
+									selected={formData.dueDate}
+									onSelect={(date) =>
+										setFormData((prev) => ({ ...prev, dueDate: date }))
+									}
+									initialFocus
+								/>
+							</PopoverContent>
+						</Popover>
+					</div>
+
+					<div className="space-y-2">
+						<Label htmlFor={tagsId}>Tags</Label>
+						<div className="flex gap-2">
+							<Input
+								id={tagsId}
+								value={tagInput}
+								onChange={(e) => setTagInput(e.target.value)}
+								onKeyDown={(e) => {
+									if (e.key === "Enter") {
+										e.preventDefault();
+										handleAddTag();
+									}
+								}}
+								placeholder="Add a tag"
+							/>
+							<Button type="button" onClick={handleAddTag} variant="outline">
+								Add
+							</Button>
+						</div>
+						{formData.tags.length > 0 && (
+							<div className="flex flex-wrap gap-2 mt-2">
+								{formData.tags.map((tag) => (
+									<Badge key={tag} variant="secondary" className="gap-1">
+										{tag}
+										<button
+											type="button"
+											onClick={() => handleRemoveTag(tag)}
+											className="ml-1 hover:text-destructive"
+										>
+											<X className="h-3 w-3" />
+										</button>
+									</Badge>
+								))}
+							</div>
+						)}
+					</div>
+
+					<div className="flex items-center justify-between">
+						<div className="flex items-center gap-2">
+							<Switch
+								id={agentActionableId}
+								checked={formData.agentActionable}
+								onCheckedChange={(checked) =>
+									setFormData((prev) => ({ ...prev, agentActionable: checked }))
+								}
+							/>
+							<Label htmlFor={agentActionableId} className="cursor-pointer">
+								Agent Actionable
+							</Label>
+						</div>
+					</div>
+
+					<DialogFooter className="gap-2">
+						{task && onDelete && (
+							<Button
+								type="button"
+								variant="destructive"
+								onClick={handleDelete}
+								className="mr-auto"
+							>
+								Delete
+							</Button>
+						)}
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => onOpenChange(false)}
+						>
+							Cancel
+						</Button>
+						<Button type="submit">Save</Button>
+					</DialogFooter>
+				</form>
+			</DialogContent>
+		</Dialog>
+	);
+}
