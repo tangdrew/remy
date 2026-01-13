@@ -275,6 +275,11 @@ const habitQueries = {
 
 const habitEntryQueries = {
   /**
+   * Get all habit entries, ordered by date descending
+   */
+  all: defineQuery(() => zql.habitEntries.orderBy('date', 'desc')),
+
+  /**
    * Get entries for a specific habit, ordered by date descending
    */
   byHabit: defineQuery(z.object({ habitId: z.string() }), ({ args: { habitId } }) =>
