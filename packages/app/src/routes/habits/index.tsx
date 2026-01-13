@@ -1,5 +1,9 @@
 /**
  * /habits route - Main habit tracking interface
+ *
+ * Following ztunes patterns:
+ * - ssr: false since Zero doesn't support SSR
+ * - loader preloads habits and entries for instant navigation
  */
 
 import { createFileRoute } from "@tanstack/react-router";
@@ -10,9 +14,19 @@ import { HabitDetailModal } from "@/components/habits/HabitDetailModal";
 import { HabitList } from "@/components/habits/HabitList";
 import { useHabits } from "@/hooks";
 import type { Habit } from "@/types/habit";
+import { queries } from "@/store/zero";
 
 export const Route = createFileRoute("/habits/")({
 	component: RouteComponent,
+	// Zero doesn't support SSR
+	ssr: false,
+	// Preload habits and entries when navigating
+	loader: async ({ context }) => {
+		// Preload enabled habits and all entries
+		// Guard against Zero not being initialized yet (first render before ZeroInit runs)
+		context.zero?.run(queries.habits.enabled());
+		context.zero?.run(queries.habitEntries.all());
+	},
 });
 
 function RouteComponent() {

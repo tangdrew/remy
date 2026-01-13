@@ -1,12 +1,14 @@
 /**
  * Settings route - Basic settings with theme toggle
+ *
+ * Following ztunes patterns:
+ * - ssr: false since Zero doesn't support SSR
  */
 
 import { createFileRoute } from "@tanstack/react-router";
 import { Moon, Sun } from "lucide-react";
 import { useId } from "react";
 import { useTheme } from "@/components/ThemeProvider";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import {
@@ -19,6 +21,8 @@ import {
 
 export const Route = createFileRoute("/settings/")({
 	component: SettingsPage,
+	// Zero doesn't support SSR
+	ssr: false,
 });
 
 function SettingsPage() {

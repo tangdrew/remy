@@ -69,18 +69,18 @@ export function TaskCard({ task, onClick }: TaskCardProps) {
 						</span>
 					)}
 					
-					{task.tags.length > 0 && (
-						<>
-							{task.dueDate && <span>•</span>}
-							<div className="flex gap-1.5">
-								{task.tags.slice(0, 3).map((tag) => (
-									<span key={tag} className="opacity-70 hover:opacity-100 transition-opacity">
-										#{tag}
-									</span>
-								))}
-							</div>
-						</>
-					)}
+				{Array.isArray(task.tags) && task.tags.length > 0 && (
+					<>
+						{task.dueDate && <span>•</span>}
+						<div className="flex gap-1.5">
+							{task.tags.slice(0, 3).map((tag) => (
+								<span key={tag} className="opacity-70 hover:opacity-100 transition-opacity">
+									#{tag}
+								</span>
+							))}
+						</div>
+					</>
+				)}
 
 					{task.agentActionable && (
 						<span className="ml-auto text-primary/70 font-medium tracking-tight">

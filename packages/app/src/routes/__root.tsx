@@ -1,13 +1,27 @@
 import { TanStackDevtools } from "@tanstack/react-devtools";
-import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import {
+	createRootRouteWithContext,
+	HeadContent,
+	Outlet,
+	Scripts,
+} from "@tanstack/react-router";
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import { AppLayout } from "../components/layout/AppLayout";
 import { ThemeProvider } from "../components/ThemeProvider";
-import { ZeroProvider } from "../store/zero";
+import { ZeroInit } from "../store/zero";
+import type { RouterContext } from "../router";
 
 import appCss from "../styles.css?url";
 
-export const Route = createRootRoute({
+// Get Zero cache URL for preconnect
+const ZERO_CACHE_URL =
+	import.meta.env.VITE_ZERO_CACHE_URL || "http://localhost:4848";
+
+/**
+ * Root route with typed context
+ * Following ztunes pattern: use createRootRouteWithContext for type-safe Zero access
+ */
+export const Route = createRootRouteWithContext<RouterContext>()({
 	head: () => ({
 		meta: [
 			{
@@ -26,59 +40,56 @@ export const Route = createRootRoute({
 				rel: "stylesheet",
 				href: appCss,
 			},
+			// Preconnect to Zero cache for faster initial sync
+			{
+				rel: "preconnect",
+				href: ZERO_CACHE_URL,
+			},
 		],
 	}),
 
-	shellComponent: RootDocument,
 	component: RootComponent,
 });
 
 /**
- * Shell component - renders the HTML document structure
- * This runs during SSR and must NOT use Zero hooks
+ * Root component - renders the app with providers
+ *
+ * Following ztunes pattern:
+ * - ZeroInit wraps the app to initialize Zero and update router context
+ * - This enables route loaders to access Zero for preloading
  */
-function RootDocument({ children }: { children: React.ReactNode }) {
+function RootComponent() {
 	return (
 		<html lang="en" suppressHydrationWarning>
 			<head>
 				<HeadContent />
 			</head>
 			<body>
-				{children}
+				<ThemeProvider
+					attribute="class"
+					defaultTheme="system"
+					enableSystem
+					disableTransitionOnChange
+				>
+					<ZeroInit>
+						<AppLayout>
+							<Outlet />
+						</AppLayout>
+						<TanStackDevtools
+							config={{
+								position: "bottom-right",
+							}}
+							plugins={[
+								{
+									name: "Tanstack Router",
+									render: <TanStackRouterDevtoolsPanel />,
+								},
+							]}
+						/>
+					</ZeroInit>
+				</ThemeProvider>
 				<Scripts />
 			</body>
 		</html>
-	);
-}
-
-/**
- * Root component - renders the app layout with providers
- * ZeroProvider handles SSR gracefully (renders children without Zero during SSR)
- */
-function RootComponent() {
-	return (
-		<ThemeProvider
-			attribute="class"
-			defaultTheme="system"
-			enableSystem
-			disableTransitionOnChange
-		>
-			<ZeroProvider>
-				<AppLayout>
-					<Outlet />
-				</AppLayout>
-				<TanStackDevtools
-					config={{
-						position: "bottom-right",
-					}}
-					plugins={[
-						{
-							name: "Tanstack Router",
-							render: <TanStackRouterDevtoolsPanel />,
-						},
-					]}
-				/>
-			</ZeroProvider>
-		</ThemeProvider>
 	);
 }
