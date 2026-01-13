@@ -1,5 +1,10 @@
 /**
  * Tasks route - Eisenhower Matrix task management interface
+ *
+ * Following ztunes patterns:
+ * - ssr: false since Zero doesn't support SSR
+ * - loader preloads data using context.zero.run()
+ * - Same query used in loader and component for instant navigation
  */
 
 import {
@@ -20,13 +25,23 @@ import { ViewSwitcher } from "@/components/tasks/ViewSwitcher";
 import { Button } from "@/components/ui/button";
 import { useTasks } from "@/hooks";
 import type { Task } from "@/types/task";
+import { queries } from "@/store/zero";
 
 export const Route = createFileRoute("/tasks/")({
 	component: TasksPage,
+	// Zero doesn't support SSR - disable it for this route
+	ssr: false,
 	validateSearch: (search: Record<string, unknown>) => {
 		return {
 			view: (search.view as "board" | "list") || "board",
 		};
+	},
+	// Preload task data when this route is about to be visited
+	// This runs on hover/viewport enter thanks to defaultPreload: 'viewport'
+	loader: async ({ context }) => {
+		// Preload active tasks - same query used in the component
+		// Guard against Zero not being initialized yet (first render before ZeroInit runs)
+		context.zero?.run(queries.tasks.active());
 	},
 });
 
