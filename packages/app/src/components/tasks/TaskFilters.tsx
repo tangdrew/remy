@@ -12,11 +12,11 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from "@/components/ui/popover";
-import type { TaskPriority, TaskQuadrant } from "@/types/task";
+import type { TaskPriority, TaskStatus } from "@/types/task";
 
 export interface TaskFilterState {
 	priorities: TaskPriority[];
-	quadrants: TaskQuadrant[];
+	statuses: TaskStatus[];
 	showCompleted: boolean;
 	showActive: boolean;
 }
@@ -32,12 +32,13 @@ const PRIORITIES: { value: TaskPriority; label: string }[] = [
 	{ value: "low", label: "Low" },
 ];
 
-const QUADRANTS: { value: TaskQuadrant; label: string }[] = [
-	{ value: "do-first", label: "Do First" },
-	{ value: "schedule", label: "Schedule" },
-	{ value: "delegate", label: "Delegate" },
-	{ value: "delete", label: "Delete" },
+const STATUSES: { value: TaskStatus; label: string }[] = [
 	{ value: "inbox", label: "Inbox" },
+	{ value: "today", label: "Today" },
+	{ value: "upcoming", label: "Upcoming" },
+	{ value: "anytime", label: "Anytime" },
+	{ value: "someday", label: "Someday" },
+	{ value: "waiting", label: "Waiting" },
 ];
 
 export function TaskFilters({ filters, onFiltersChange }: TaskFiltersProps) {
@@ -51,11 +52,11 @@ export function TaskFilters({ filters, onFiltersChange }: TaskFiltersProps) {
 		onFiltersChange({ ...filters, priorities: newPriorities });
 	};
 
-	const toggleQuadrant = (quadrant: TaskQuadrant) => {
-		const newQuadrants = filters.quadrants.includes(quadrant)
-			? filters.quadrants.filter((q) => q !== quadrant)
-			: [...filters.quadrants, quadrant];
-		onFiltersChange({ ...filters, quadrants: newQuadrants });
+	const toggleStatus = (status: TaskStatus) => {
+		const newStatuses = filters.statuses.includes(status)
+			? filters.statuses.filter((s) => s !== status)
+			: [...filters.statuses, status];
+		onFiltersChange({ ...filters, statuses: newStatuses });
 	};
 
 	const toggleCompleted = () => {
@@ -69,7 +70,7 @@ export function TaskFilters({ filters, onFiltersChange }: TaskFiltersProps) {
 	const clearFilters = () => {
 		onFiltersChange({
 			priorities: [],
-			quadrants: [],
+			statuses: [],
 			showCompleted: true,
 			showActive: true,
 		});
@@ -78,7 +79,7 @@ export function TaskFilters({ filters, onFiltersChange }: TaskFiltersProps) {
 	// Count active filters (non-default selections)
 	const activeFilterCount =
 		filters.priorities.length +
-		filters.quadrants.length +
+		filters.statuses.length +
 		(!filters.showCompleted ? 1 : 0) +
 		(!filters.showActive ? 1 : 0);
 
@@ -167,24 +168,24 @@ export function TaskFilters({ filters, onFiltersChange }: TaskFiltersProps) {
 						</div>
 					</div>
 
-					{/* Quadrant Filters */}
+					{/* Status Filters */}
 					<div className="space-y-2">
-						<div className="text-sm font-medium">Quadrant</div>
+						<div className="text-sm font-medium">Task Status</div>
 						<div className="space-y-2">
-							{QUADRANTS.map((quadrant) => {
-								const id = `filter-quadrant-${quadrant.value}`;
+							{STATUSES.map((status) => {
+								const id = `filter-status-${status.value}`;
 								return (
 									<div
-										key={quadrant.value}
+										key={status.value}
 										className="flex items-center space-x-2"
 									>
 										<Checkbox
 											id={id}
-											checked={filters.quadrants.includes(quadrant.value)}
-											onCheckedChange={() => toggleQuadrant(quadrant.value)}
+											checked={filters.statuses.includes(status.value)}
+											onCheckedChange={() => toggleStatus(status.value)}
 										/>
 										<label htmlFor={id} className="text-sm cursor-pointer">
-											{quadrant.label}
+											{status.label}
 										</label>
 									</div>
 								);

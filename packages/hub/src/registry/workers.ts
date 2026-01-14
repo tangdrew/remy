@@ -11,9 +11,9 @@ import type { WorkerRegisterEvent } from '@remy/core/protocol/worker'
 import type { Worker, WorkerStatus } from '@remy/core/types/worker'
 import { asc, eq } from 'drizzle-orm'
 import { hashSecret, timingSafeEqual } from '../auth.js'
-import { getDb, initDb } from '../db/instance.js'
 import type { HubDatabase } from '../db/drizzle-client.js'
 import { workers } from '../db/drizzle-schema.js'
+import { getDb, initDb } from '../db/instance.js'
 
 const DEFAULT_TIMEOUT_MS = 90_000 // 90 seconds
 
@@ -85,11 +85,13 @@ export async function validateWorkerSecret(workerId: string, secret: string): Pr
  *
  * @param event - Worker registration event from protocol
  * @param secretHash - Hashed secret for authentication
+ * @param displayName - Optional display name for new workers (e.g., hostname)
  * @returns Registered worker entity
  */
 export async function registerWorker(
   event: WorkerRegisterEvent,
-  secretHash: string
+  secretHash: string,
+  displayName?: string
 ): Promise<Worker> {
   const db = getDb()
   const now = new Date().toISOString()
@@ -112,7 +114,7 @@ export async function registerWorker(
     // Insert new worker
     await db.insert(workers).values({
       id: event.workerId,
-      name: null,
+      name: displayName ?? null,
       secret_hash: secretHash,
       capabilities: event.capabilities,
       tools: event.tools,

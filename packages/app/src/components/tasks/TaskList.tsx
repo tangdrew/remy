@@ -349,7 +349,7 @@ export function TaskList({
 
 		tasks.forEach((task) => {
 			if (task.completed) return; // Skip completed tasks in main view
-			if (task.quadrant === "inbox") {
+			if (task.status === "inbox") {
 				inbox.push(task);
 			} else {
 				actionable.push(task);
