@@ -14,6 +14,9 @@ interface HabitListProps {
 	onCheckIn: (habitId: string, completed: boolean | number) => void;
 	onHabitClick: (habit: Habit) => void;
 	onNewHabit: () => void;
+	onEdit?: (habit: Habit) => void;
+	onDelete?: (habitId: string) => void;
+	onArchive?: (habitId: string) => void;
 }
 
 export function HabitList({
@@ -22,6 +25,9 @@ export function HabitList({
 	onCheckIn,
 	onHabitClick,
 	onNewHabit,
+	onEdit,
+	onDelete,
+	onArchive,
 }: HabitListProps) {
 	const today = format(new Date(), "yyyy-MM-dd");
 	const activeHabits = habits.filter((h) => !h.archived);
@@ -53,6 +59,9 @@ export function HabitList({
 								streak={streak}
 								onCheckIn={(completed) => onCheckIn(habit.id, completed)}
 								onClick={() => onHabitClick(habit)}
+								onEdit={onEdit}
+								onDelete={onDelete}
+								onArchive={onArchive}
 							/>
 						);
 					})}
