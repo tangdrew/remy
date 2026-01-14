@@ -48,7 +48,7 @@ export function RecentThreads() {
 								<div className="flex items-center justify-between gap-3 py-3 px-2 -mx-2 rounded-md hover:bg-accent transition-colors">
 									<div className="flex-1 min-w-0">
 										<h4 className="text-sm font-medium truncate group-hover:text-accent-foreground">
-											{thread.title}
+											{thread.title || "Untitled Conversation"}
 										</h4>
 									</div>
 									<div className="flex-shrink-0">

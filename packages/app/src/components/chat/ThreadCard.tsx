@@ -32,7 +32,7 @@ export function ThreadCard({ thread, onArchive, onDelete }: ThreadCardProps) {
 				<div className="flex-1 min-w-0">
 					<div className="flex items-center gap-2 mb-1.5">
 						<h3 className="font-medium text-sm truncate text-foreground group-hover:text-accent-foreground">
-							{thread.title}
+							{thread.title || "Untitled Conversation"}
 						</h3>
 						<Badge
 							variant="outline"
