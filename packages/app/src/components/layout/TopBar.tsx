@@ -1,5 +1,6 @@
 "use client";
 
+import { Link } from "@tanstack/react-router";
 import { Moon, Search, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -20,7 +21,9 @@ export function TopBar() {
 			<div className="flex items-center gap-2 md:gap-2">
 				<SidebarTrigger className="-ml-1 h-11 w-11 md:h-auto md:w-auto" />
 				<div className="flex items-center gap-2">
-					<span className="text-sm font-medium tracking-tight">Remy</span>
+					<Link to="/" className="text-sm font-medium tracking-tight hover:text-primary transition-colors">
+						Remy
+					</Link>
 					<span className="text-muted-foreground text-sm">/</span>
 					<span className="text-muted-foreground text-sm">Assistant</span>
 				</div>
