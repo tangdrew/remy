@@ -175,12 +175,7 @@ function TasksPage() {
 					onUpdateSortOrder={updateSortOrder}
 				/>
 			) : view === "inbox" ? (
-				<InboxView
-					tasks={tasks}
-					onTaskClick={handleTaskClick}
-					onToggleComplete={toggleComplete}
-					onUpdateSortOrder={updateSortOrder}
-				/>
+				<InboxView tasks={tasks} onTaskClick={handleTaskClick} />
 			) : view === "upcoming" ? (
 				<UpcomingView onTaskClick={handleTaskClick} />
 			) : view === "completed" ? (
