@@ -76,7 +76,7 @@ function RouteComponent() {
 
 		return {
 			id: threadRow.id,
-			title: threadRow.title ?? "Untitled",
+			title: threadRow.title || "Untitled Conversation",
 			status: (threadRow.status ?? "active") as
 				| "active"
 				| "archived"
