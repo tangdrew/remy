@@ -61,20 +61,20 @@ export function validateBearerToken(
  * Prevents timing attacks by ensuring the comparison always takes
  * the same amount of time regardless of where strings differ.
  *
+ * Uses crypto.subtle.timingSafeEqual when available (Node.js/Bun),
+ * falls back to manual constant-time comparison for browser environments.
+ *
  * @param a - First string to compare
  * @param b - Second string to compare
  * @returns true if strings are equal, false otherwise
  */
 export function timingSafeEqual(a: string, b: string): boolean {
-	// If lengths differ, perform dummy comparison to maintain constant time
+	// If lengths differ, we still need to do constant-time work
 	if (a.length !== b.length) {
-		// Create a dummy buffer and perform comparison to burn time
-		const dummyA = new Uint8Array(32);
-		const dummyB = new Uint8Array(32);
-		try {
-			crypto.timingSafeEqual(dummyA, dummyB);
-		} catch {
-			// Ignore error - we're just maintaining constant time
+		// Do a dummy comparison to maintain constant time
+		let result = 0;
+		for (let i = 0; i < Math.max(a.length, b.length); i++) {
+			result |= (a.charCodeAt(i % a.length) || 0) ^ (b.charCodeAt(i % b.length) || 0);
 		}
 		return false;
 	}
@@ -84,9 +84,21 @@ export function timingSafeEqual(a: string, b: string): boolean {
 	const bufferA = encoder.encode(a);
 	const bufferB = encoder.encode(b);
 
-	try {
-		return crypto.timingSafeEqual(bufferA, bufferB);
-	} catch {
-		return false;
+	// Try crypto.timingSafeEqual first (Node.js/Bun)
+	// @ts-expect-error - timingSafeEqual may not exist on Web Crypto API
+	if (typeof crypto.timingSafeEqual === "function") {
+		try {
+			// @ts-expect-error - timingSafeEqual exists in Node.js/Bun
+			return crypto.timingSafeEqual(bufferA, bufferB);
+		} catch {
+			// Fall through to manual comparison
+		}
 	}
+
+	// Manual constant-time comparison for environments without timingSafeEqual
+	let result = 0;
+	for (let i = 0; i < bufferA.length; i++) {
+		result |= bufferA[i] ^ bufferB[i];
+	}
+	return result === 0;
 }
