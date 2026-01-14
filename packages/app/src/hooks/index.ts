@@ -10,6 +10,7 @@ export { useSchedules } from "./use-schedules";
 export { useSettings } from "./use-settings";
 export { useSidebarState } from "./use-sidebar-state";
 export { useTasks } from "./use-tasks";
+export { useTaskSelection } from "./use-task-selection";
 export { useThreads } from "./use-threads";
 export { useTopology } from "./use-topology";
 export { useWorkers } from "./use-workers";

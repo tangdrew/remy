@@ -2,29 +2,22 @@
  * InboxView - Inbox tasks with list and triage tabs
  *
  * Two modes:
- * - List: See all inbox tasks at a glance, click to edit
+ * - List: See all inbox tasks at a glance with multi-select and bulk actions
  * - Triage: Focused card-by-card processing with quick actions
  */
 
 import { List, Zap } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Task } from "@/types/task";
-import { TaskList } from "./TaskList";
+import { SelectableTaskList } from "./SelectableTaskList";
 import { TriageView } from "./TriageView";
 
 interface InboxViewProps {
 	tasks: Task[];
 	onTaskClick: (task: Task) => void;
-	onToggleComplete: (taskId: string) => void;
-	onUpdateSortOrder: (taskId: string, sortOrder: string) => void;
 }
 
-export function InboxView({
-	tasks,
-	onTaskClick,
-	onToggleComplete,
-	onUpdateSortOrder,
-}: InboxViewProps) {
+export function InboxView({ tasks, onTaskClick }: InboxViewProps) {
 	const inboxTasks = tasks.filter(
 		(task) => task.status === "inbox" && !task.completed,
 	);
@@ -49,11 +42,10 @@ export function InboxView({
 			</div>
 
 			<TabsContent value="list">
-				<TaskList
+				<SelectableTaskList
 					tasks={inboxTasks}
 					onTaskClick={onTaskClick}
-					onToggleComplete={onToggleComplete}
-					onUpdateSortOrder={onUpdateSortOrder}
+					emptyMessage="Inbox zero! No tasks to process."
 				/>
 			</TabsContent>
 
