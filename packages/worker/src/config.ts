@@ -12,10 +12,12 @@
  * - REMY_WORKER_SECRET: worker secret
  */
 
-import { existsSync, readFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { parse as parseYAML } from 'yaml'
+import { dirname, join } from 'node:path'
+import { generateWorkerId } from '@remy/core/utils/id'
+import { parse as parseYAML, stringify as stringifyYAML } from 'yaml'
 import { z } from 'zod'
 
 /**
@@ -54,11 +56,11 @@ const WorkerConfigSchema = z.object({
   // Hub URL (default matches dev command default port)
   hubUrl: z.string().url().default('http://localhost:7430'),
 
-  // Worker ID
-  workerId: z.string().min(1),
+  // Worker ID (auto-generated if not provided)
+  workerId: z.string().min(1).optional(),
 
-  // Worker secret for authentication
-  workerSecret: z.string().min(1),
+  // Worker secret for authentication (auto-generated if not provided)
+  workerSecret: z.string().min(1).optional(),
 
   // Plugin configurations
   plugins: z.array(PluginConfigSchema).default([]),
@@ -70,14 +72,44 @@ const WorkerConfigSchema = z.object({
 export type PluginConfig = z.infer<typeof PluginConfigSchema>
 
 /**
- * Worker configuration type
+ * Worker configuration type (after loadConfig, workerId and workerSecret are guaranteed)
  */
-export type WorkerConfig = z.infer<typeof WorkerConfigSchema>
+export type WorkerConfig = Omit<z.infer<typeof WorkerConfigSchema>, 'workerId' | 'workerSecret'> & {
+  workerId: string
+  workerSecret: string
+}
 
 /**
  * Default configuration file path
  */
 const DEFAULT_CONFIG_PATH = join(homedir(), '.config', 'remy', 'worker.yaml')
+
+/**
+ * Generate a cryptographically secure worker secret
+ * @returns A 64-character hex string (32 bytes)
+ */
+function generateWorkerSecret(): string {
+  return randomBytes(32).toString('hex')
+}
+
+/**
+ * Persist configuration to file
+ * @param configPath - Path to the configuration file
+ * @param config - Configuration object to persist
+ */
+function persistConfig(configPath: string, config: Partial<WorkerConfig>): void {
+  try {
+    // Ensure directory exists
+    const dir = dirname(configPath)
+    mkdirSync(dir, { recursive: true })
+
+    // Write YAML file
+    const yamlContent = stringifyYAML(config)
+    writeFileSync(configPath, yamlContent, 'utf-8')
+  } catch (error) {
+    throw new Error(`Failed to persist config to ${configPath}: ${error}`)
+  }
+}
 
 /**
  * Load configuration from file
@@ -123,7 +155,10 @@ function loadConfigFromEnv(): Partial<WorkerConfig> {
  * Priority (highest to lowest):
  * 1. Environment variables
  * 2. Config file (REMY_CONFIG or default)
- * 3. Defaults
+ * 3. Auto-generated defaults (workerId and workerSecret)
+ *
+ * If workerId or workerSecret are missing from both env and file,
+ * they will be auto-generated and persisted to the config file.
  *
  * @throws {Error} If configuration is invalid
  * @returns Validated worker configuration
@@ -144,9 +179,35 @@ export function loadConfig(): WorkerConfig {
     ...envConfig,
   }
 
+  // Auto-generate missing credentials
+  let needsPersist = false
+  if (!merged.workerId) {
+    merged.workerId = generateWorkerId()
+    needsPersist = true
+    console.log(`Auto-generated worker ID: ${merged.workerId}`)
+  }
+
+  if (!merged.workerSecret) {
+    merged.workerSecret = generateWorkerSecret()
+    needsPersist = true
+    console.log('Auto-generated worker secret (64 hex characters)')
+  }
+
+  // Persist auto-generated credentials back to config file
+  // (only if they weren't from env vars)
+  if (needsPersist && !envConfig.workerId && !envConfig.workerSecret) {
+    const updatedFileConfig = {
+      ...fileConfig,
+      workerId: merged.workerId,
+      workerSecret: merged.workerSecret,
+    }
+    persistConfig(configPath, updatedFileConfig)
+    console.log(`Persisted credentials to: ${configPath}`)
+  }
+
   // Validate and return
   try {
-    return WorkerConfigSchema.parse(merged)
+    return WorkerConfigSchema.parse(merged) as WorkerConfig
   } catch (error) {
     if (error instanceof z.ZodError) {
       const issues = error.issues
