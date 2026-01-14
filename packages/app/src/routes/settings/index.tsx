@@ -8,7 +8,7 @@
 
 import { createFileRoute } from "@tanstack/react-router";
 import { Moon, Sun } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import type { ToolWithAccessLevel } from "@/components/settings/ToolConfigPanel";
 import { ToolConfigPanel } from "@/components/settings/ToolConfigPanel";
 import { useTheme } from "@/components/ThemeProvider";
@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/select";
 import { useSettings } from "@/hooks/use-settings";
 import type { ToolConfig } from "@/types/tool";
+import { queries, useQuery } from "@/store/zero";
 
 export const Route = createFileRoute("/settings/")({
 	component: SettingsPage,
@@ -49,34 +50,40 @@ function SettingsPage() {
 	const [hasChanges, setHasChanges] = useState(false);
 	const [isSaving, setIsSaving] = useState(false);
 
-	// For demo purposes, show a minimal set of common tools
-	// In a real implementation, this would come from the hub via API
-	const mockTools: ToolWithAccessLevel[] = [
-		{
-			name: "fs_read",
-			description: "Read files from the filesystem",
-			accessLevel: "approval",
-			annotations: { readOnlyHint: true },
-		},
-		{
-			name: "fs_write",
-			description: "Write files to the filesystem",
-			accessLevel: "approval",
-			annotations: { destructiveHint: true },
-		},
-		{
-			name: "bash_execute",
-			description: "Execute bash commands",
-			accessLevel: "approval",
-			annotations: { destructiveHint: true },
-		},
-		{
-			name: "search_web",
-			description: "Search the web for information",
-			accessLevel: "auto",
-			annotations: { readOnlyHint: true },
-		},
-	];
+	// Query online workers from Zero
+	const [workers] = useQuery(queries.workers.online());
+
+	// Aggregate tools from all online workers
+	const tools = useMemo<ToolWithAccessLevel[]>(() => {
+		const toolMap = new Map<string, ToolWithAccessLevel>();
+
+		for (const worker of workers) {
+			// Worker tools are stored as JSON array in the database
+			const workerTools = (worker.tools as Array<{
+				name: string;
+				description?: string;
+				annotations?: {
+					destructiveHint?: boolean;
+					readOnlyHint?: boolean;
+				};
+			}>) || [];
+
+			for (const tool of workerTools) {
+				// Deduplicate - only add if not already present
+				if (!toolMap.has(tool.name)) {
+					toolMap.set(tool.name, {
+						name: tool.name,
+						description: tool.description || "",
+						// Use existing config or default to "approval"
+						accessLevel: toolDefaults?.[tool.name] || "approval",
+						annotations: tool.annotations || {},
+					});
+				}
+			}
+		}
+
+		return Array.from(toolMap.values());
+	}, [workers, toolDefaults]);
 
 	const handleConfigChange = (newConfig: ToolConfig) => {
 		setLocalConfig(newConfig);
@@ -160,7 +167,7 @@ function SettingsPage() {
 					</CardHeader>
 					<CardContent className="space-y-4">
 						<ToolConfigPanel
-							tools={mockTools}
+							tools={tools}
 							config={localConfig}
 							onChange={handleConfigChange}
 							isLoading={false}
