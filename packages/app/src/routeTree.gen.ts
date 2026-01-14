@@ -26,10 +26,16 @@ import { Route as DemoStartApiRequestRouteImport } from './routes/demo/start.api
 import { Route as DemoApiNamesRouteImport } from './routes/demo/api.names'
 import { Route as ApiZeroQueryRouteImport } from './routes/api/zero/query'
 import { Route as ApiZeroMutateRouteImport } from './routes/api/zero/mutate'
+import { Route as ApiWorkersRegisterRouteImport } from './routes/api/workers/register'
 import { Route as DemoStartSsrIndexRouteImport } from './routes/demo/start.ssr.index'
 import { Route as DemoStartSsrSpaModeRouteImport } from './routes/demo/start.ssr.spa-mode'
 import { Route as DemoStartSsrFullSsrRouteImport } from './routes/demo/start.ssr.full-ssr'
 import { Route as DemoStartSsrDataOnlyRouteImport } from './routes/demo/start.ssr.data-only'
+import { Route as ApiWorkersIdSubmitResultRouteImport } from './routes/api/workers/$id.submit-result'
+import { Route as ApiWorkersIdPollTasksRouteImport } from './routes/api/workers/$id.poll-tasks'
+import { Route as ApiWorkersIdHeartbeatRouteImport } from './routes/api/workers/$id.heartbeat'
+import { Route as ApiThreadsThreadIdRunRouteImport } from './routes/api/threads/$threadId.run'
+import { Route as ApiMessagesMessageIdStreamRouteImport } from './routes/api/messages/$messageId.stream'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -116,6 +122,11 @@ const ApiZeroMutateRoute = ApiZeroMutateRouteImport.update({
   path: '/api/zero/mutate',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiWorkersRegisterRoute = ApiWorkersRegisterRouteImport.update({
+  id: '/api/workers/register',
+  path: '/api/workers/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DemoStartSsrIndexRoute = DemoStartSsrIndexRouteImport.update({
   id: '/demo/start/ssr/',
   path: '/demo/start/ssr/',
@@ -136,6 +147,33 @@ const DemoStartSsrDataOnlyRoute = DemoStartSsrDataOnlyRouteImport.update({
   path: '/demo/start/ssr/data-only',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiWorkersIdSubmitResultRoute =
+  ApiWorkersIdSubmitResultRouteImport.update({
+    id: '/api/workers/$id/submit-result',
+    path: '/api/workers/$id/submit-result',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiWorkersIdPollTasksRoute = ApiWorkersIdPollTasksRouteImport.update({
+  id: '/api/workers/$id/poll-tasks',
+  path: '/api/workers/$id/poll-tasks',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWorkersIdHeartbeatRoute = ApiWorkersIdHeartbeatRouteImport.update({
+  id: '/api/workers/$id/heartbeat',
+  path: '/api/workers/$id/heartbeat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiThreadsThreadIdRunRoute = ApiThreadsThreadIdRunRouteImport.update({
+  id: '/api/threads/$threadId/run',
+  path: '/api/threads/$threadId/run',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMessagesMessageIdStreamRoute =
+  ApiMessagesMessageIdStreamRouteImport.update({
+    id: '/api/messages/$messageId/stream',
+    path: '/api/messages/$messageId/stream',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -150,11 +188,17 @@ export interface FileRoutesByFullPath {
   '/tasks': typeof TasksIndexRoute
   '/topology': typeof TopologyIndexRoute
   '/workers': typeof WorkersIndexRoute
+  '/api/workers/register': typeof ApiWorkersRegisterRoute
   '/api/zero/mutate': typeof ApiZeroMutateRoute
   '/api/zero/query': typeof ApiZeroQueryRoute
   '/demo/api/names': typeof DemoApiNamesRoute
   '/demo/start/api-request': typeof DemoStartApiRequestRoute
   '/demo/start/server-funcs': typeof DemoStartServerFuncsRoute
+  '/api/messages/$messageId/stream': typeof ApiMessagesMessageIdStreamRoute
+  '/api/threads/$threadId/run': typeof ApiThreadsThreadIdRunRoute
+  '/api/workers/$id/heartbeat': typeof ApiWorkersIdHeartbeatRoute
+  '/api/workers/$id/poll-tasks': typeof ApiWorkersIdPollTasksRoute
+  '/api/workers/$id/submit-result': typeof ApiWorkersIdSubmitResultRoute
   '/demo/start/ssr/data-only': typeof DemoStartSsrDataOnlyRoute
   '/demo/start/ssr/full-ssr': typeof DemoStartSsrFullSsrRoute
   '/demo/start/ssr/spa-mode': typeof DemoStartSsrSpaModeRoute
@@ -173,11 +217,17 @@ export interface FileRoutesByTo {
   '/tasks': typeof TasksIndexRoute
   '/topology': typeof TopologyIndexRoute
   '/workers': typeof WorkersIndexRoute
+  '/api/workers/register': typeof ApiWorkersRegisterRoute
   '/api/zero/mutate': typeof ApiZeroMutateRoute
   '/api/zero/query': typeof ApiZeroQueryRoute
   '/demo/api/names': typeof DemoApiNamesRoute
   '/demo/start/api-request': typeof DemoStartApiRequestRoute
   '/demo/start/server-funcs': typeof DemoStartServerFuncsRoute
+  '/api/messages/$messageId/stream': typeof ApiMessagesMessageIdStreamRoute
+  '/api/threads/$threadId/run': typeof ApiThreadsThreadIdRunRoute
+  '/api/workers/$id/heartbeat': typeof ApiWorkersIdHeartbeatRoute
+  '/api/workers/$id/poll-tasks': typeof ApiWorkersIdPollTasksRoute
+  '/api/workers/$id/submit-result': typeof ApiWorkersIdSubmitResultRoute
   '/demo/start/ssr/data-only': typeof DemoStartSsrDataOnlyRoute
   '/demo/start/ssr/full-ssr': typeof DemoStartSsrFullSsrRoute
   '/demo/start/ssr/spa-mode': typeof DemoStartSsrSpaModeRoute
@@ -197,11 +247,17 @@ export interface FileRoutesById {
   '/tasks/': typeof TasksIndexRoute
   '/topology/': typeof TopologyIndexRoute
   '/workers/': typeof WorkersIndexRoute
+  '/api/workers/register': typeof ApiWorkersRegisterRoute
   '/api/zero/mutate': typeof ApiZeroMutateRoute
   '/api/zero/query': typeof ApiZeroQueryRoute
   '/demo/api/names': typeof DemoApiNamesRoute
   '/demo/start/api-request': typeof DemoStartApiRequestRoute
   '/demo/start/server-funcs': typeof DemoStartServerFuncsRoute
+  '/api/messages/$messageId/stream': typeof ApiMessagesMessageIdStreamRoute
+  '/api/threads/$threadId/run': typeof ApiThreadsThreadIdRunRoute
+  '/api/workers/$id/heartbeat': typeof ApiWorkersIdHeartbeatRoute
+  '/api/workers/$id/poll-tasks': typeof ApiWorkersIdPollTasksRoute
+  '/api/workers/$id/submit-result': typeof ApiWorkersIdSubmitResultRoute
   '/demo/start/ssr/data-only': typeof DemoStartSsrDataOnlyRoute
   '/demo/start/ssr/full-ssr': typeof DemoStartSsrFullSsrRoute
   '/demo/start/ssr/spa-mode': typeof DemoStartSsrSpaModeRoute
@@ -222,11 +278,17 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/topology'
     | '/workers'
+    | '/api/workers/register'
     | '/api/zero/mutate'
     | '/api/zero/query'
     | '/demo/api/names'
     | '/demo/start/api-request'
     | '/demo/start/server-funcs'
+    | '/api/messages/$messageId/stream'
+    | '/api/threads/$threadId/run'
+    | '/api/workers/$id/heartbeat'
+    | '/api/workers/$id/poll-tasks'
+    | '/api/workers/$id/submit-result'
     | '/demo/start/ssr/data-only'
     | '/demo/start/ssr/full-ssr'
     | '/demo/start/ssr/spa-mode'
@@ -245,11 +307,17 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/topology'
     | '/workers'
+    | '/api/workers/register'
     | '/api/zero/mutate'
     | '/api/zero/query'
     | '/demo/api/names'
     | '/demo/start/api-request'
     | '/demo/start/server-funcs'
+    | '/api/messages/$messageId/stream'
+    | '/api/threads/$threadId/run'
+    | '/api/workers/$id/heartbeat'
+    | '/api/workers/$id/poll-tasks'
+    | '/api/workers/$id/submit-result'
     | '/demo/start/ssr/data-only'
     | '/demo/start/ssr/full-ssr'
     | '/demo/start/ssr/spa-mode'
@@ -268,11 +336,17 @@ export interface FileRouteTypes {
     | '/tasks/'
     | '/topology/'
     | '/workers/'
+    | '/api/workers/register'
     | '/api/zero/mutate'
     | '/api/zero/query'
     | '/demo/api/names'
     | '/demo/start/api-request'
     | '/demo/start/server-funcs'
+    | '/api/messages/$messageId/stream'
+    | '/api/threads/$threadId/run'
+    | '/api/workers/$id/heartbeat'
+    | '/api/workers/$id/poll-tasks'
+    | '/api/workers/$id/submit-result'
     | '/demo/start/ssr/data-only'
     | '/demo/start/ssr/full-ssr'
     | '/demo/start/ssr/spa-mode'
@@ -292,11 +366,17 @@ export interface RootRouteChildren {
   TasksIndexRoute: typeof TasksIndexRoute
   TopologyIndexRoute: typeof TopologyIndexRoute
   WorkersIndexRoute: typeof WorkersIndexRoute
+  ApiWorkersRegisterRoute: typeof ApiWorkersRegisterRoute
   ApiZeroMutateRoute: typeof ApiZeroMutateRoute
   ApiZeroQueryRoute: typeof ApiZeroQueryRoute
   DemoApiNamesRoute: typeof DemoApiNamesRoute
   DemoStartApiRequestRoute: typeof DemoStartApiRequestRoute
   DemoStartServerFuncsRoute: typeof DemoStartServerFuncsRoute
+  ApiMessagesMessageIdStreamRoute: typeof ApiMessagesMessageIdStreamRoute
+  ApiThreadsThreadIdRunRoute: typeof ApiThreadsThreadIdRunRoute
+  ApiWorkersIdHeartbeatRoute: typeof ApiWorkersIdHeartbeatRoute
+  ApiWorkersIdPollTasksRoute: typeof ApiWorkersIdPollTasksRoute
+  ApiWorkersIdSubmitResultRoute: typeof ApiWorkersIdSubmitResultRoute
   DemoStartSsrDataOnlyRoute: typeof DemoStartSsrDataOnlyRoute
   DemoStartSsrFullSsrRoute: typeof DemoStartSsrFullSsrRoute
   DemoStartSsrSpaModeRoute: typeof DemoStartSsrSpaModeRoute
@@ -424,6 +504,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiZeroMutateRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/workers/register': {
+      id: '/api/workers/register'
+      path: '/api/workers/register'
+      fullPath: '/api/workers/register'
+      preLoaderRoute: typeof ApiWorkersRegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/demo/start/ssr/': {
       id: '/demo/start/ssr/'
       path: '/demo/start/ssr'
@@ -452,6 +539,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DemoStartSsrDataOnlyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/workers/$id/submit-result': {
+      id: '/api/workers/$id/submit-result'
+      path: '/api/workers/$id/submit-result'
+      fullPath: '/api/workers/$id/submit-result'
+      preLoaderRoute: typeof ApiWorkersIdSubmitResultRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/workers/$id/poll-tasks': {
+      id: '/api/workers/$id/poll-tasks'
+      path: '/api/workers/$id/poll-tasks'
+      fullPath: '/api/workers/$id/poll-tasks'
+      preLoaderRoute: typeof ApiWorkersIdPollTasksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/workers/$id/heartbeat': {
+      id: '/api/workers/$id/heartbeat'
+      path: '/api/workers/$id/heartbeat'
+      fullPath: '/api/workers/$id/heartbeat'
+      preLoaderRoute: typeof ApiWorkersIdHeartbeatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/threads/$threadId/run': {
+      id: '/api/threads/$threadId/run'
+      path: '/api/threads/$threadId/run'
+      fullPath: '/api/threads/$threadId/run'
+      preLoaderRoute: typeof ApiThreadsThreadIdRunRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/messages/$messageId/stream': {
+      id: '/api/messages/$messageId/stream'
+      path: '/api/messages/$messageId/stream'
+      fullPath: '/api/messages/$messageId/stream'
+      preLoaderRoute: typeof ApiMessagesMessageIdStreamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -468,11 +590,17 @@ const rootRouteChildren: RootRouteChildren = {
   TasksIndexRoute: TasksIndexRoute,
   TopologyIndexRoute: TopologyIndexRoute,
   WorkersIndexRoute: WorkersIndexRoute,
+  ApiWorkersRegisterRoute: ApiWorkersRegisterRoute,
   ApiZeroMutateRoute: ApiZeroMutateRoute,
   ApiZeroQueryRoute: ApiZeroQueryRoute,
   DemoApiNamesRoute: DemoApiNamesRoute,
   DemoStartApiRequestRoute: DemoStartApiRequestRoute,
   DemoStartServerFuncsRoute: DemoStartServerFuncsRoute,
+  ApiMessagesMessageIdStreamRoute: ApiMessagesMessageIdStreamRoute,
+  ApiThreadsThreadIdRunRoute: ApiThreadsThreadIdRunRoute,
+  ApiWorkersIdHeartbeatRoute: ApiWorkersIdHeartbeatRoute,
+  ApiWorkersIdPollTasksRoute: ApiWorkersIdPollTasksRoute,
+  ApiWorkersIdSubmitResultRoute: ApiWorkersIdSubmitResultRoute,
   DemoStartSsrDataOnlyRoute: DemoStartSsrDataOnlyRoute,
   DemoStartSsrFullSsrRoute: DemoStartSsrFullSsrRoute,
   DemoStartSsrSpaModeRoute: DemoStartSsrSpaModeRoute,

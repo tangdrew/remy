@@ -37,7 +37,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
 	return (
 		<SidebarProvider
-			defaultOpen={!isCollapsed}
+			open={!isCollapsed}
 			onOpenChange={(open) => setIsCollapsed(!open)}
 		>
 			<AppSidebar />

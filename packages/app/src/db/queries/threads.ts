@@ -14,8 +14,8 @@ import type {
 } from "@remy/core";
 import { generateThreadId } from "@remy/core";
 import { and, eq } from "drizzle-orm";
-import { getDb } from "~/db/instance";
-import { threads } from "~/db/schema";
+import { getDb } from "@/db/instance";
+import { threads } from "@/db/schema";
 
 /**
  * Database row type for threads (snake_case)

@@ -28,19 +28,12 @@ export function ContributionChart({
 	const [dimensions, setDimensions] = useState({ width: 800, height: 160 });
 
 	useEffect(() => {
-		const handleResize = () => {
-			const container = svgRef.current?.parentElement;
-			if (container) {
-				setDimensions({
-					width: container.clientWidth,
-					height: 140,
-				});
-			}
-		};
-
-		handleResize();
-		window.addEventListener("resize", handleResize);
-		return () => window.removeEventListener("resize", handleResize);
+		// Fixed dimensions for the chart content
+		// 53 weeks * 15px (cell + gap) + padding
+		setDimensions({
+			width: 53 * 15 + 60,
+			height: 140,
+		});
 	}, []);
 
 	// Calculate total completions for the period
@@ -52,7 +45,7 @@ export function ContributionChart({
 
 	useEffect(() => {
 		if (!svgRef.current || !tooltipRef.current) return;
-		if (dimensions.width === 0) return;
+		// Always render regardless of width since we have fixed width now
 
 		const svg = d3.select(svgRef.current);
 		const tooltip = d3.select(tooltipRef.current);
@@ -257,19 +250,21 @@ export function ContributionChart({
 					{totalCompletions} habits completed in the last year
 				</span>
 			</CardHeader>
-			<CardContent>
-				<div className="relative">
-					<svg
-						ref={svgRef}
-						width={dimensions.width}
-						height={dimensions.height}
-						className="overflow-visible"
-					/>
-					<div
-						ref={tooltipRef}
-						className="absolute pointer-events-none opacity-0 bg-popover text-popover-foreground px-3 py-2 rounded-md shadow-md border transition-opacity"
-						style={{ zIndex: 1000 }}
-					/>
+			<CardContent className="p-0 sm:p-6">
+				<div className="overflow-x-auto pb-4 sm:pb-0">
+					<div className="relative min-w-fit px-4 sm:px-0">
+						<svg
+							ref={svgRef}
+							width={dimensions.width}
+							height={dimensions.height}
+							className="overflow-visible block"
+						/>
+						<div
+							ref={tooltipRef}
+							className="absolute pointer-events-none opacity-0 bg-popover text-popover-foreground px-3 py-2 rounded-md shadow-md border transition-opacity"
+							style={{ zIndex: 1000 }}
+						/>
+					</div>
 				</div>
 			</CardContent>
 		</Card>

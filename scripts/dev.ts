@@ -15,12 +15,12 @@
  *   bun scripts/dev.ts --verbose
  */
 
-import { spawn, type Subprocess } from 'bun'
 import os from 'node:os'
 import path from 'node:path'
 import type { ToolPlugin } from '@remy/core/types'
 import { FsPlugin, ShellPlugin } from '@remy/tools'
-import { WorkerRuntime } from '@remy/worker'
+import { loadConfig, WorkerRuntime } from '@remy/worker'
+import { type Subprocess, spawn } from 'bun'
 
 interface DevOptions {
   port: number
@@ -68,8 +68,10 @@ async function waitForServer(url: string, maxAttempts = 30): Promise<boolean> {
 }
 
 // Load user plugins from .remy/plugins/ directory
-async function loadUserPlugins(): Promise<ToolPlugin[]> {
-  const pluginsDir = path.join(os.homedir(), '.remy', 'plugins')
+async function loadUserPluginsFromDir(): Promise<ToolPlugin[]> {
+  // Check REMY_DIR env var first, then fall back to .remy in current directory
+  const remyDir = process.env.REMY_DIR || path.join(process.cwd(), '.remy')
+  const pluginsDir = path.join(remyDir, 'plugins')
   const plugins: ToolPlugin[] = []
 
   try {
@@ -87,8 +89,13 @@ async function loadUserPlugins(): Promise<ToolPlugin[]> {
 }
 
 // Create and configure worker runtime
-async function createWorker(hubUrl: string): Promise<WorkerRuntime> {
+async function createWorker(
+  hubUrl: string
+): Promise<{ runtime: WorkerRuntime; pluginSummary: string[]; workerId: string }> {
   const rootPath = process.cwd()
+
+  // Load config to get stable worker ID (auto-generated and persisted if needed)
+  const config = loadConfig()
 
   // Initialize core plugins
   const fsPlugin = new FsPlugin()
@@ -105,20 +112,29 @@ async function createWorker(hubUrl: string): Promise<WorkerRuntime> {
 
   // Start with core plugins
   const plugins: ToolPlugin[] = [fsPlugin, shellPlugin]
+  const pluginSummary: string[] = [
+    `   ├─ fs (${fsPlugin.tools.length} tools)`,
+    `   ├─ shell (${shellPlugin.tools.length} tools)`,
+  ]
 
   // Load user plugins
-  const userPlugins = await loadUserPlugins()
+  const userPlugins = await loadUserPluginsFromDir()
+  for (const plugin of userPlugins) {
+    pluginSummary.push(`   ├─ ${plugin.namespace} (${plugin.tools.length} tools) [user plugin]`)
+  }
   plugins.push(...userPlugins)
 
-  return new WorkerRuntime({
+  const runtime = new WorkerRuntime({
     config: {
-      workerId: `dev-${os.hostname()}-${process.pid}`,
+      workerId: config.workerId,
       hubUrl,
-      workerSecret: process.env.REMY_WORKER_SECRET ?? 'dev-secret',
+      workerSecret: config.workerSecret,
       plugins: [],
     },
     plugins,
   })
+
+  return { runtime, pluginSummary, workerId: config.workerId }
 }
 
 async function main() {
@@ -193,11 +209,16 @@ async function main() {
     console.log(`✅ App running on ${hubUrl}`)
 
     // 2. Start the worker
-    console.log('\n🔧 Starting worker...')
-    workerRuntime = await createWorker(hubUrl)
+    console.log('\n🔧 Starting worker with plugins:')
+    const { runtime, pluginSummary, workerId } = await createWorker(hubUrl)
+    workerRuntime = runtime
+    for (const line of pluginSummary) {
+      console.log(line)
+    }
     await workerRuntime.start()
     const stats = workerRuntime.getStats()
-    console.log(`✅ Worker started with ${stats.toolCount} tools`)
+    console.log(`✅ Worker started (${stats.pluginCount} plugins, ${stats.toolCount} tools)`)
+    console.log(`   Worker ID: ${workerId}`)
 
     // Print summary
     console.log('\n' + '━'.repeat(50))

@@ -128,7 +128,7 @@ async function startDev(options: DevOptions): Promise<void> {
     console.log(`✅ Hub server running on http://${host}:${port}\n`)
 
     // 5. Start Worker Runtime with dev defaults
-    console.log('🔧 Starting worker...')
+    console.log('🔧 Starting worker with plugins:')
     workerRuntime = await createDevWorker({
       workerId: process.env.REMY_WORKER_ID ?? `dev-worker-${Date.now()}`,
       hubUrl: hubUrl,
@@ -137,7 +137,9 @@ async function startDev(options: DevOptions): Promise<void> {
       allowWrite: true,
     })
     await workerRuntime.start()
-    console.log(`✅ Worker started with ${workerRuntime.getStats().toolCount} tools\n`)
+    console.log(
+      `✅ Worker started (${workerRuntime.getStats().pluginCount} plugins, ${workerRuntime.getStats().toolCount} tools)\n`
+    )
 
     // 6. Client TUI - run separately with `bun client`
 
