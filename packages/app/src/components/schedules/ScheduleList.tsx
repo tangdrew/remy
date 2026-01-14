@@ -8,16 +8,20 @@ import { ScheduleCard } from "./ScheduleCard";
 interface ScheduleListProps {
 	schedules: Schedule[];
 	runs: ScheduleRun[];
+	runningSchedules?: Set<string>;
 	onScheduleClick: (schedule: Schedule) => void;
 	onToggleEnabled: (scheduleId: string) => void;
+	onTrigger: (scheduleId: string) => void;
 	onDelete: (scheduleId: string) => void;
 }
 
 export function ScheduleList({
 	schedules,
 	runs,
+	runningSchedules = new Set(),
 	onScheduleClick,
 	onToggleEnabled,
+	onTrigger,
 	onDelete,
 }: ScheduleListProps) {
 	if (schedules.length === 0) {
@@ -42,8 +46,10 @@ export function ScheduleList({
 						key={schedule.id}
 						schedule={schedule}
 						lastRun={lastRun}
+						isRunning={runningSchedules.has(schedule.id)}
 						onClick={() => onScheduleClick(schedule)}
 						onToggleEnabled={() => onToggleEnabled(schedule.id)}
+						onTrigger={() => onTrigger(schedule.id)}
 						onDelete={() => onDelete(schedule.id)}
 					/>
 				);

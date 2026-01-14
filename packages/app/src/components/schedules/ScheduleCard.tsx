@@ -6,9 +6,11 @@ import { format } from "date-fns";
 import {
 	Calendar,
 	Clock,
+	Loader2,
 	MoreVertical,
 	Pause,
 	Play,
+	PlayCircle,
 	Trash2,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -32,16 +34,20 @@ import type { Schedule, ScheduleRun, ScheduleRunStatus } from "@/types/schedule"
 interface ScheduleCardProps {
 	schedule: Schedule;
 	lastRun?: ScheduleRun;
+	isRunning?: boolean;
 	onClick: () => void;
 	onToggleEnabled: () => void;
+	onTrigger: () => void;
 	onDelete: () => void;
 }
 
 export function ScheduleCard({
 	schedule,
 	lastRun,
+	isRunning = false,
 	onClick,
 	onToggleEnabled,
+	onTrigger,
 	onDelete,
 }: ScheduleCardProps) {
 	// Derive status from enabled flag
@@ -79,25 +85,44 @@ export function ScheduleCard({
 							</Button>
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end">
-							<DropdownMenuItem
-								onClick={(e) => {
-									e.stopPropagation();
-									onToggleEnabled();
-								}}
-							>
-								{schedule.enabled ? (
-									<>
-										<Pause className="mr-2 h-4 w-4" />
-										Pause
-									</>
-								) : (
-									<>
-										<Play className="mr-2 h-4 w-4" />
-										Resume
-									</>
-								)}
-							</DropdownMenuItem>
-							<DropdownMenuSeparator />
+						<DropdownMenuItem
+							onClick={(e) => {
+								e.stopPropagation();
+								onToggleEnabled();
+							}}
+						>
+							{schedule.enabled ? (
+								<>
+									<Pause className="mr-2 h-4 w-4" />
+									Pause
+								</>
+							) : (
+								<>
+									<Play className="mr-2 h-4 w-4" />
+									Resume
+								</>
+							)}
+						</DropdownMenuItem>
+						<DropdownMenuItem
+							onClick={(e) => {
+								e.stopPropagation();
+								onTrigger();
+							}}
+							disabled={isRunning}
+						>
+							{isRunning ? (
+								<>
+									<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+									Running...
+								</>
+							) : (
+								<>
+									<PlayCircle className="mr-2 h-4 w-4" />
+									Run Now
+								</>
+							)}
+						</DropdownMenuItem>
+						<DropdownMenuSeparator />
 							<DropdownMenuItem
 								onClick={(e) => {
 									e.stopPropagation();

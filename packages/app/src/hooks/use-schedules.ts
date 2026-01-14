@@ -3,7 +3,7 @@
  * Uses Zero queries for real-time schedule sync across devices
  */
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { mutators, queries, useQuery, useZero } from "../store/zero";
 import type { Schedule, ScheduleRun, ScheduleRunStatus } from "../types/schedule";
 
@@ -32,6 +32,7 @@ interface UpdateScheduleInput {
 interface UseSchedulesReturn {
 	schedules: Schedule[];
 	runs: ScheduleRun[];
+	runningSchedules: Set<string>;
 	createSchedule: (input: CreateScheduleInput) => Promise<Schedule>;
 	updateSchedule: (
 		scheduleId: string,
@@ -39,6 +40,7 @@ interface UseSchedulesReturn {
 	) => Promise<void>;
 	deleteSchedule: (scheduleId: string) => Promise<void>;
 	toggleEnabled: (scheduleId: string) => Promise<void>;
+	triggerSchedule: (scheduleId: string) => Promise<void>;
 	getScheduleRuns: (scheduleId: string) => ScheduleRun[];
 }
 
@@ -100,6 +102,9 @@ export function useSchedules(): UseSchedulesReturn {
 	const zero = useZero();
 	const [scheduleRows] = useQuery(queries.schedules.all());
 	const [runRows] = useQuery(queries.scheduleRuns.recent());
+	const [runningSchedules, setRunningSchedules] = useState<Set<string>>(
+		new Set(),
+	);
 
 	// Convert Zero rows to app types
 	const schedules = useMemo(() => {
@@ -231,6 +236,46 @@ export function useSchedules(): UseSchedulesReturn {
 		[schedules, zero],
 	);
 
+	const triggerSchedule = useCallback(
+		async (scheduleId: string): Promise<void> => {
+			const runId = crypto.randomUUID();
+			const timestamp = Date.now();
+
+			try {
+				// Mark schedule as running in UI (for immediate feedback)
+				setRunningSchedules((current) => new Set(current).add(scheduleId));
+
+				// Use Zero mutation to trigger the schedule
+				// This creates a run record optimistically and triggers execution on server
+				await zero.mutate(
+					mutators.scheduleRuns.trigger({
+						run_id: runId,
+						schedule_id: scheduleId,
+						timestamp,
+					}),
+				);
+
+				console.log(
+					`[useSchedules] Schedule ${scheduleId} triggered successfully (run: ${runId})`,
+				);
+			} catch (error) {
+				console.error("[useSchedules] Failed to trigger schedule:", error);
+				throw error;
+			} finally {
+				// Remove from running set after a short delay to show feedback
+				// The actual run status will be tracked via the run record in Zero
+				setTimeout(() => {
+					setRunningSchedules((current) => {
+						const next = new Set(current);
+						next.delete(scheduleId);
+						return next;
+					});
+				}, 2000);
+			}
+		},
+		[zero],
+	);
+
 	const getScheduleRuns = useCallback(
 		(scheduleId: string): ScheduleRun[] => {
 			return runs.filter((run) => run.scheduleId === scheduleId);
@@ -241,10 +286,12 @@ export function useSchedules(): UseSchedulesReturn {
 	return {
 		schedules,
 		runs,
+		runningSchedules,
 		createSchedule,
 		updateSchedule,
 		deleteSchedule,
 		toggleEnabled,
+		triggerSchedule,
 		getScheduleRuns,
 	};
 }
