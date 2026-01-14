@@ -11,18 +11,18 @@
 
 import type { LanguageModel, ModelMessage, Tool } from "ai";
 import { stepCountIs, streamText } from "ai";
-import { createPart, updatePart } from "~/db/queries/message-parts";
+import { createPart, updatePart } from "@/db/queries/message-parts";
 import {
 	getThreadMessagesWithParts,
 	type MessageWithParts,
 	updateMessage,
-} from "~/db/queries/messages";
+} from "@/db/queries/messages";
 import {
 	clearToolExecutionContext,
 	getToolExecutionContext,
 	setToolExecutionContext,
-} from "~/mcp/executor";
-import { streamingManager } from "~/streaming/manager";
+} from "@/mcp/executor";
+import { streamingManager } from "@/streaming/manager";
 import { createModel, getDefaultModelConfig } from "./model-factory";
 
 /**
@@ -80,6 +80,9 @@ export async function runAgentWithStreaming(
 	console.log(
 		`[agent] Starting streaming for message ${assistantMessageId} in thread ${threadId}`,
 	);
+
+	// Note: The caller (thread.run endpoint) ensures user and assistant messages
+	// exist in the database before calling this function.
 
 	// Get conversation history with parts
 	const messages = await getThreadMessagesWithParts(threadId);

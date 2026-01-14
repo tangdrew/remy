@@ -5,11 +5,10 @@
  * Data changes are automatically replicated via Postgres logical replication (Zero Sync).
  */
 
-import { and, asc, desc, eq, sql } from "drizzle-orm";
-import { getDb } from "~/db/instance";
-import type { AppDatabase } from "~/db/instance";
-import { messageParts } from "~/db/schema";
-import type { MessagePart } from "~/db/schema";
+import { and, asc, eq, sql } from "drizzle-orm";
+import { getDb } from "@/db/instance";
+import { messageParts } from "@/db/schema";
+import type { MessagePart } from "@/db/schema";
 
 /**
  * Part types
@@ -100,6 +99,9 @@ function rowToMessagePart(row: MessagePartRow): MessagePart {
 
 /**
  * Create a new part
+ *
+ * Uses ON CONFLICT DO NOTHING to handle race condition where Zero's
+ * optimistic update may have already synced this record.
  */
 export async function createPart(input: CreatePartInput): Promise<MessagePart> {
 	const db = getDb();
@@ -125,12 +127,9 @@ export async function createPart(input: CreatePartInput): Promise<MessagePart> {
 		created_at: now,
 	};
 
-	const result = await db.transaction(async (tx) => {
-		await tx.insert(messageParts).values(partData);
-		return partData;
-	});
+	await db.insert(messageParts).values(partData).onConflictDoNothing();
 
-	return rowToMessagePart(result);
+	return rowToMessagePart(partData);
 }
 
 /**

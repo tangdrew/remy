@@ -22,10 +22,12 @@ interface HabitFiltersProps {
 
 export function HabitFilters({ filters, onFiltersChange }: HabitFiltersProps) {
 	return (
-		<div className="flex flex-wrap gap-4 items-center">
+		<div className="flex overflow-x-auto pb-2 gap-4 items-center -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible sm:pb-0 scrollbar-hide">
 			{/* Frequency Filter */}
-			<div className="flex items-center gap-2">
-				<span className="text-sm text-muted-foreground">Frequency:</span>
+			<div className="flex items-center gap-2 flex-shrink-0">
+				<span className="text-sm text-muted-foreground whitespace-nowrap">
+					Frequency:
+				</span>
 				<ToggleGroup
 					type="single"
 					value={filters.frequencyType}
@@ -48,8 +50,10 @@ export function HabitFilters({ filters, onFiltersChange }: HabitFiltersProps) {
 			</div>
 
 			{/* Enabled Status Filter */}
-			<div className="flex items-center gap-2">
-				<span className="text-sm text-muted-foreground">Status:</span>
+			<div className="flex items-center gap-2 flex-shrink-0">
+				<span className="text-sm text-muted-foreground whitespace-nowrap">
+					Status:
+				</span>
 				<ToggleGroup
 					type="single"
 					value={filters.enabledStatus}
@@ -71,8 +75,10 @@ export function HabitFilters({ filters, onFiltersChange }: HabitFiltersProps) {
 			</div>
 
 			{/* Tracking Type Filter */}
-			<div className="flex items-center gap-2">
-				<span className="text-sm text-muted-foreground">Type:</span>
+			<div className="flex items-center gap-2 flex-shrink-0">
+				<span className="text-sm text-muted-foreground whitespace-nowrap">
+					Type:
+				</span>
 				<ToggleGroup
 					type="single"
 					value={filters.trackingType}

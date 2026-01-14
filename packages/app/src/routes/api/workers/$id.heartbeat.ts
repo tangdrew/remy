@@ -8,8 +8,8 @@
  */
 
 import { createFileRoute } from "@tanstack/react-router";
-import { validateBearerToken } from "~/lib/auth";
-import { updateHeartbeat, validateWorkerSecret } from "~/registry/workers";
+import { validateBearerToken } from "@/lib/auth";
+import { updateHeartbeat, validateWorkerSecret } from "@/registry/workers";
 
 export const Route = createFileRoute("/api/workers/$id/heartbeat")({
 	ssr: false,

@@ -9,9 +9,9 @@
  */
 
 import { createFileRoute } from "@tanstack/react-router";
-import { claimToolCall, getPendingToolCalls } from "~/db/queries/message-parts";
-import { validateBearerToken } from "~/lib/auth";
-import { validateWorkerSecret } from "~/registry/workers";
+import { claimToolCall, getPendingToolCalls } from "@/db/queries/message-parts";
+import { validateBearerToken } from "@/lib/auth";
+import { validateWorkerSecret } from "@/registry/workers";
 
 const POLL_TIMEOUT_MS = 30_000; // 30 seconds
 const POLL_INTERVAL_MS = 1_000; // 1 second

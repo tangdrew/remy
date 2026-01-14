@@ -19,10 +19,10 @@
  */
 
 import { createFileRoute } from "@tanstack/react-router";
-import { getMessageWithStatus } from "~/db/queries/messages";
-import { getMessageParts } from "~/db/queries/message-parts";
-import { streamingManager } from "~/streaming/manager";
-import type { StreamSubscriber, PartInfo } from "~/streaming/manager";
+import { getMessageWithStatus } from "@/db/queries/messages";
+import { getMessageParts } from "@/db/queries/message-parts";
+import { streamingManager } from "@/streaming/manager";
+import type { StreamSubscriber, PartInfo } from "@/streaming/manager";
 
 export const Route = createFileRoute("/api/messages/$messageId/stream")({
 	ssr: false,

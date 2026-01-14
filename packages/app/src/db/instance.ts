@@ -6,16 +6,16 @@
  *
  * Usage:
  *   // In app initialization
- *   import { initDb } from '~/db/instance'
+ *   import { initDb } from "@/db/instance'
  *   const db = drizzle(client)
  *   initDb(db)
  *
  *   // In query modules
- *   import { getDb } from '~/db/instance'
+ *   import { getDb } from "@/db/instance'
  *   const db = getDb()
  *
  *   // In tests
- *   import { resetDb } from '~/db/instance'
+ *   import { resetDb } from "@/db/instance'
  *   afterEach(() => { resetDb() })
  */
 

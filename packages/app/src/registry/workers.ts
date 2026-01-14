@@ -99,10 +99,11 @@ export async function registerWorker(
   const [existing] = await db.select().from(workers).where(eq(workers.id, event.workerId)).limit(1)
 
   if (existing) {
-    // Update existing worker
+    // Update existing worker (set name if not already set)
     await db
       .update(workers)
       .set({
+        name: existing.name ?? displayName ?? null,
         capabilities: event.capabilities,
         tools: event.tools,
         status: 'online',
