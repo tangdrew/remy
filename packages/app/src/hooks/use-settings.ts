@@ -1,0 +1,133 @@
+/**
+ * Settings hook - Manage application settings via Zero Sync
+ *
+ * Provides typed access to settings with automatic camelCase conversion.
+ * Settings are stored as key-value pairs and synced via Zero.
+ */
+
+import { useCallback, useMemo } from "react";
+import { mutators, queries, useQuery, useZero } from "../store/zero";
+import type { Setting } from "../types/settings";
+import { SETTING_KEYS } from "../types/settings";
+import type { ToolConfig } from "../types/tool";
+
+interface UseSettingsReturn {
+	/**
+	 * Get a setting by key with type safety
+	 */
+	getSetting: <K extends keyof typeof SETTING_KEYS>(
+		key: (typeof SETTING_KEYS)[K],
+	) => unknown | null;
+
+	/**
+	 * Get tool defaults configuration
+	 */
+	toolDefaults: ToolConfig | null;
+
+	/**
+	 * Update a setting
+	 */
+	updateSetting: (key: string, value: unknown) => void;
+
+	/**
+	 * Update tool defaults configuration
+	 */
+	updateToolDefaults: (config: ToolConfig) => void;
+
+	/**
+	 * Delete a setting
+	 */
+	deleteSetting: (key: string) => void;
+
+	/**
+	 * All settings as camelCase objects
+	 */
+	settings: Setting[];
+}
+
+/**
+ * Convert Zero settings row (snake_case) to app Setting type (camelCase)
+ */
+function convertSetting(row: any): Setting {
+	return {
+		key: row.key,
+		value: row.value,
+		updatedAt: row.updated_at ? new Date(row.updated_at) : new Date(),
+	};
+}
+
+export function useSettings(): UseSettingsReturn {
+	const zero = useZero();
+	const [settingRows] = useQuery(queries.settings.all());
+
+	// Convert Zero rows to app Setting types
+	const settings = useMemo(() => {
+		return settingRows.map(convertSetting);
+	}, [settingRows]);
+
+	// Build a map for quick lookup
+	const settingsMap = useMemo(() => {
+		const map = new Map<string, unknown>();
+		for (const setting of settings) {
+			map.set(setting.key, setting.value);
+		}
+		return map;
+	}, [settings]);
+
+	const getSetting = useCallback(
+		<K extends keyof typeof SETTING_KEYS>(
+			key: (typeof SETTING_KEYS)[K],
+		): unknown | null => {
+			return settingsMap.get(key) ?? null;
+		},
+		[settingsMap],
+	);
+
+	// Tool defaults configuration
+	const toolDefaults = useMemo(() => {
+		const value = settingsMap.get(SETTING_KEYS.TOOL_DEFAULTS);
+		return value ? (value as ToolConfig) : null;
+	}, [settingsMap]);
+
+	const updateSetting = useCallback(
+		(key: string, value: unknown) => {
+			const timestamp = Date.now();
+
+			zero.mutate(
+				mutators.settings.upsert({
+					key,
+					value,
+					timestamp,
+				}),
+			);
+		},
+		[zero],
+	);
+
+	const updateToolDefaults = useCallback(
+		(config: ToolConfig) => {
+			updateSetting(SETTING_KEYS.TOOL_DEFAULTS, config);
+		},
+		[updateSetting],
+	);
+
+	const deleteSetting = useCallback(
+		(key: string) => {
+			zero.mutate(
+				mutators.settings.delete({
+					key,
+				}),
+			);
+		},
+		[zero],
+	);
+
+	return {
+		getSetting,
+		toolDefaults,
+		updateSetting,
+		updateToolDefaults,
+		deleteSetting,
+		settings,
+	};
+}

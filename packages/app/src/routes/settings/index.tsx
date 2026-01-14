@@ -1,15 +1,25 @@
 /**
- * Settings route - Basic settings with theme toggle
+ * Settings route - Application settings with tool configuration
  *
- * Following ztunes patterns:
+ * Following TanStack Start patterns:
  * - ssr: false since Zero doesn't support SSR
+ * - Uses Zero sync for settings data
  */
 
 import { createFileRoute } from "@tanstack/react-router";
 import { Moon, Sun } from "lucide-react";
-import { useId } from "react";
+import { useId, useState } from "react";
+import type { ToolWithAccessLevel } from "@/components/settings/ToolConfigPanel";
+import { ToolConfigPanel } from "@/components/settings/ToolConfigPanel";
 import { useTheme } from "@/components/ThemeProvider";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import {
 	Select,
@@ -18,6 +28,8 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { useSettings } from "@/hooks/use-settings";
+import type { ToolConfig } from "@/types/tool";
 
 export const Route = createFileRoute("/settings/")({
 	component: SettingsPage,
@@ -28,6 +40,60 @@ export const Route = createFileRoute("/settings/")({
 function SettingsPage() {
 	const { theme, setTheme } = useTheme();
 	const themeId = useId();
+	const { toolDefaults, updateToolDefaults } = useSettings();
+
+	// Local state for tool config changes
+	const [localConfig, setLocalConfig] = useState<ToolConfig>(
+		toolDefaults || {},
+	);
+	const [hasChanges, setHasChanges] = useState(false);
+	const [isSaving, setIsSaving] = useState(false);
+
+	// For demo purposes, show a minimal set of common tools
+	// In a real implementation, this would come from the hub via API
+	const mockTools: ToolWithAccessLevel[] = [
+		{
+			name: "fs_read",
+			description: "Read files from the filesystem",
+			accessLevel: "approval",
+			annotations: { readOnlyHint: true },
+		},
+		{
+			name: "fs_write",
+			description: "Write files to the filesystem",
+			accessLevel: "approval",
+			annotations: { destructiveHint: true },
+		},
+		{
+			name: "bash_execute",
+			description: "Execute bash commands",
+			accessLevel: "approval",
+			annotations: { destructiveHint: true },
+		},
+		{
+			name: "search_web",
+			description: "Search the web for information",
+			accessLevel: "auto",
+			annotations: { readOnlyHint: true },
+		},
+	];
+
+	const handleConfigChange = (newConfig: ToolConfig) => {
+		setLocalConfig(newConfig);
+		setHasChanges(true);
+	};
+
+	const handleSave = async () => {
+		try {
+			setIsSaving(true);
+			updateToolDefaults(localConfig);
+			setHasChanges(false);
+		} catch (error) {
+			console.error("Failed to save settings:", error);
+		} finally {
+			setIsSaving(false);
+		}
+	};
 
 	return (
 		<div className="container mx-auto p-6">
@@ -83,6 +149,36 @@ function SettingsPage() {
 					</CardContent>
 				</Card>
 
+				{/* Tool Configuration */}
+				<Card>
+					<CardHeader>
+						<CardTitle>Default Tool Configuration</CardTitle>
+						<CardDescription>
+							Configure default tool access levels for new threads. These
+							settings will be applied when creating new conversations.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="space-y-4">
+						<ToolConfigPanel
+							tools={mockTools}
+							config={localConfig}
+							onChange={handleConfigChange}
+							isLoading={false}
+						/>
+
+						{/* Save Button */}
+						<div className="flex justify-end pt-4 border-t">
+							<Button
+								onClick={handleSave}
+								disabled={!hasChanges || isSaving}
+								size="default"
+							>
+								{isSaving ? "Saving..." : "Save Changes"}
+							</Button>
+						</div>
+					</CardContent>
+				</Card>
+
 				{/* Keyboard Shortcuts */}
 				<Card>
 					<CardHeader>
@@ -107,9 +203,7 @@ function SettingsPage() {
 				<Card>
 					<CardHeader>
 						<CardTitle>About</CardTitle>
-						<CardDescription>
-							Information about Remy
-						</CardDescription>
+						<CardDescription>Information about Remy</CardDescription>
 					</CardHeader>
 					<CardContent>
 						<div className="space-y-2 text-sm">

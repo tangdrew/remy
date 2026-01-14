@@ -12,9 +12,9 @@ services:
       ZERO_UPSTREAM_DB: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password}@host.docker.internal:5432/${POSTGRES_DB:-remy}
       ZERO_REPLICA_FILE: /data/zero.db
       ZERO_ADMIN_PASSWORD: ${ZERO_ADMIN_PASSWORD:-changeme}
-      # For development, hub runs on host - use host.docker.internal
-      ZERO_QUERY_URL: ${ZERO_QUERY_URL:-http://host.docker.internal:7430/api/zero/query}
-      ZERO_MUTATE_URL: ${ZERO_MUTATE_URL:-http://host.docker.internal:7430/api/zero/mutate}
+      # For development, app runs on host port 3000 - use host.docker.internal
+      ZERO_QUERY_URL: ${ZERO_QUERY_URL:-http://host.docker.internal:3000/api/zero/query}
+      ZERO_MUTATE_URL: ${ZERO_MUTATE_URL:-http://host.docker.internal:3000/api/zero/mutate}
       ZERO_QUERY_FORWARD_COOKIES: "true"
       ZERO_MUTATE_FORWARD_COOKIES: "true"
     volumes:

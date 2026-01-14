@@ -17,6 +17,7 @@ export const mockTasks: Task[] = [
 		agentActionable: true,
 		completed: false,
 		createdAt: new Date("2026-01-13T08:00:00Z"),
+		sortOrder: null,
 	},
 	{
 		id: "task-2",
@@ -30,6 +31,7 @@ export const mockTasks: Task[] = [
 		agentActionable: false,
 		completed: false,
 		createdAt: new Date("2026-01-12T14:00:00Z"),
+		sortOrder: null,
 	},
 	{
 		id: "task-3",
@@ -42,6 +44,7 @@ export const mockTasks: Task[] = [
 		agentActionable: false,
 		completed: false,
 		createdAt: new Date("2026-01-11T16:00:00Z"),
+		sortOrder: null,
 	},
 
 	// SCHEDULE (Not Urgent but Important)
@@ -56,6 +59,7 @@ export const mockTasks: Task[] = [
 		agentActionable: true,
 		completed: false,
 		createdAt: new Date("2026-01-10T11:00:00Z"),
+		sortOrder: null,
 	},
 	{
 		id: "task-5",
@@ -68,6 +72,7 @@ export const mockTasks: Task[] = [
 		agentActionable: true,
 		completed: false,
 		createdAt: new Date("2026-01-09T10:00:00Z"),
+		sortOrder: null,
 	},
 	{
 		id: "task-6",
@@ -80,6 +85,7 @@ export const mockTasks: Task[] = [
 		agentActionable: false,
 		completed: false,
 		createdAt: new Date("2026-01-08T15:00:00Z"),
+		sortOrder: null,
 	},
 	{
 		id: "task-7",
@@ -92,6 +98,7 @@ export const mockTasks: Task[] = [
 		agentActionable: true,
 		completed: false,
 		createdAt: new Date("2026-01-12T09:00:00Z"),
+		sortOrder: null,
 	},
 
 	// DELEGATE (Urgent but Not Important)
@@ -106,6 +113,7 @@ export const mockTasks: Task[] = [
 		agentActionable: true,
 		completed: false,
 		createdAt: new Date("2026-01-13T10:00:00Z"),
+		sortOrder: null,
 	},
 	{
 		id: "task-9",
@@ -118,6 +126,7 @@ export const mockTasks: Task[] = [
 		agentActionable: false,
 		completed: false,
 		createdAt: new Date("2026-01-13T08:30:00Z"),
+		sortOrder: null,
 	},
 	{
 		id: "task-10",
@@ -130,6 +139,7 @@ export const mockTasks: Task[] = [
 		agentActionable: false,
 		completed: false,
 		createdAt: new Date("2026-01-12T11:00:00Z"),
+		sortOrder: null,
 	},
 
 	// DELETE (Neither Urgent nor Important)
@@ -143,6 +153,7 @@ export const mockTasks: Task[] = [
 		agentActionable: false,
 		completed: false,
 		createdAt: new Date("2026-01-10T14:00:00Z"),
+		sortOrder: null,
 	},
 	{
 		id: "task-12",
@@ -154,6 +165,7 @@ export const mockTasks: Task[] = [
 		agentActionable: false,
 		completed: false,
 		createdAt: new Date("2026-01-09T16:00:00Z"),
+		sortOrder: null,
 	},
 
 	// INBOX (Not Yet Categorized)
@@ -167,6 +179,7 @@ export const mockTasks: Task[] = [
 		agentActionable: true,
 		completed: false,
 		createdAt: new Date("2026-01-13T12:00:00Z"),
+		sortOrder: null,
 	},
 	{
 		id: "task-14",
@@ -178,6 +191,7 @@ export const mockTasks: Task[] = [
 		agentActionable: false,
 		completed: false,
 		createdAt: new Date("2026-01-13T11:30:00Z"),
+		sortOrder: null,
 	},
 	{
 		id: "task-15",
@@ -189,5 +203,6 @@ export const mockTasks: Task[] = [
 		agentActionable: true,
 		completed: false,
 		createdAt: new Date("2026-01-13T10:00:00Z"),
+		sortOrder: null,
 	},
 ];

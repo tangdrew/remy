@@ -10,14 +10,13 @@
  * @see https://github.com/rocicorp/ztunes
  */
 
-import { Zero } from "@rocicorp/zero";
+import type { Zero } from "@rocicorp/zero";
 import { ZeroProvider } from "@rocicorp/zero/react";
 import { useRouter } from "@tanstack/react-router";
-import { useCallback, type ReactNode } from "react";
-
-import { schema } from "../../../hub/src/db/zero-schema.generated";
-import { queries, type ZeroContext } from "../../../hub/src/db/zero-queries";
-import { mutators } from "../../../hub/src/db/zero-mutators";
+import { type ReactNode, useCallback } from "react";
+import { mutators } from "./zero-mutators";
+import { queries, type ZeroContext } from "./zero-queries";
+import { schema } from "./zero-schema";
 
 // Get the Zero cache URL from environment variable
 const ZERO_CACHE_URL =

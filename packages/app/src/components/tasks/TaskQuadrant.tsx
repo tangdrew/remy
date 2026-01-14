@@ -58,7 +58,6 @@ export function TaskQuadrant({
 	});
 
 	const config = quadrantConfig[quadrant];
-	const Icon = config.icon;
 
 	return (
 		<div
@@ -69,10 +68,12 @@ export function TaskQuadrant({
 			)}
 		>
 			<div className="flex items-center gap-2 mb-2 px-1 py-1 sticky top-0 bg-background/95 backdrop-blur z-10 border-b border-transparent group-hover:border-border/40 transition-colors">
-				<h2 className={cn(
-					"font-semibold text-sm tracking-tight", 
-					config.headerColor.replace('text-foreground', 'text-foreground/90')
-				)}>
+				<h2
+					className={cn(
+						"font-semibold text-sm tracking-tight",
+						config.headerColor.replace("text-foreground", "text-foreground/90"),
+					)}
+				>
 					{config.title}
 				</h2>
 				<span className="ml-auto text-[10px] font-mono text-muted-foreground/40 font-medium">
@@ -90,7 +91,9 @@ export function TaskQuadrant({
 				))}
 				{tasks.length === 0 && (
 					<div className="h-full min-h-[60px] flex items-center justify-center border-2 border-dashed border-border/20 rounded-md m-1">
-						<span className="text-[10px] text-muted-foreground/30 font-mono uppercase tracking-widest">Empty</span>
+						<span className="text-[10px] text-muted-foreground/30 font-mono uppercase tracking-widest">
+							Empty
+						</span>
 					</div>
 				)}
 			</div>

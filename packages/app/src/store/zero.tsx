@@ -15,11 +15,11 @@
  * @see https://zero.rocicorp.dev/docs/react
  */
 
-import { useZero as useZeroBase, useQuery } from "@rocicorp/zero/react";
 import type { Zero } from "@rocicorp/zero";
-import { schema, type Schema } from "../../../hub/src/db/zero-schema.generated";
-import { queries, type ZeroContext } from "../../../hub/src/db/zero-queries";
-import { mutators, type Mutators } from "../../../hub/src/db/zero-mutators";
+import { useQuery, useZero as useZeroBase } from "@rocicorp/zero/react";
+import { type Mutators, mutators } from "./zero-mutators";
+import { queries, type ZeroContext } from "./zero-queries";
+import { type Schema, schema } from "./zero-schema";
 
 // Re-export ZeroInit as the primary provider
 export { ZeroInit } from "./zero-init";

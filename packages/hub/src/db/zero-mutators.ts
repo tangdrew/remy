@@ -247,6 +247,194 @@ export const mutators = defineMutators({
       }
     ),
   },
+  threads: {
+    /**
+     * Create a new thread
+     */
+    create: defineMutator(
+      z.object({
+        id: z.string(),
+        title: z.string().optional(),
+        status: z.string().optional(),
+        source_type: z.string(),
+        source_id: z.string().optional(),
+        is_title_generated: z.boolean().optional(),
+        tool_config: z.any().optional(), // JSON type
+        timestamp: z.number(),
+      }),
+      async ({ tx, args }) => {
+        await tx.mutate.threads.insert({
+          id: args.id,
+          title: args.title,
+          status: args.status,
+          source_type: args.source_type,
+          source_id: args.source_id,
+          is_title_generated: args.is_title_generated,
+          tool_config: args.tool_config,
+          created_at: args.timestamp,
+          updated_at: args.timestamp,
+        })
+      }
+    ),
+
+    /**
+     * Update an existing thread
+     */
+    update: defineMutator(
+      z.object({
+        id: z.string(),
+        title: z.string().optional(),
+        status: z.string().optional(),
+        source_type: z.string().optional(),
+        source_id: z.string().optional(),
+        is_title_generated: z.boolean().optional(),
+        tool_config: z.any().optional(), // JSON type
+        timestamp: z.number(),
+      }),
+      async ({ tx, args }) => {
+        await tx.mutate.threads.update({
+          id: args.id,
+          title: args.title,
+          status: args.status,
+          source_type: args.source_type,
+          source_id: args.source_id,
+          is_title_generated: args.is_title_generated,
+          tool_config: args.tool_config,
+          updated_at: args.timestamp,
+        })
+      }
+    ),
+
+    /**
+     * Delete a thread
+     */
+    delete: defineMutator(
+      z.object({
+        id: z.string(),
+      }),
+      async ({ tx, args }) => {
+        await tx.mutate.threads.delete({ id: args.id })
+      }
+    ),
+  },
+  tasks: {
+    /**
+     * Create a new task
+     */
+    create: defineMutator(
+      z.object({
+        id: z.string(),
+        source: z.string(),
+        source_id: z.string().optional(),
+        title: z.string(),
+        description: z.string().optional(),
+        status: z.string().optional(),
+        priority: z.number().optional(),
+        due_at: z.number().optional(),
+        scheduled_at: z.number().optional(),
+        project: z.string().optional(),
+        tags: z.any().optional(), // JSON type
+        obsidian_file: z.string().optional(),
+        obsidian_line: z.number().optional(),
+        obsidian_checksum: z.string().optional(),
+        obsidian_synced_at: z.number().optional(),
+        thread_id: z.string().optional(),
+        agent_actionable: z.number().optional(),
+        sort_order: z.string().optional(),
+        completed_at: z.number().optional(),
+        timestamp: z.number(),
+      }),
+      async ({ tx, args }) => {
+        await tx.mutate.tasks.insert({
+          id: args.id,
+          source: args.source,
+          source_id: args.source_id,
+          title: args.title,
+          description: args.description,
+          status: args.status,
+          priority: args.priority,
+          due_at: args.due_at,
+          scheduled_at: args.scheduled_at,
+          project: args.project,
+          tags: args.tags,
+          obsidian_file: args.obsidian_file,
+          obsidian_line: args.obsidian_line,
+          obsidian_checksum: args.obsidian_checksum,
+          obsidian_synced_at: args.obsidian_synced_at,
+          thread_id: args.thread_id,
+          agent_actionable: args.agent_actionable,
+          sort_order: args.sort_order,
+          completed_at: args.completed_at,
+          created_at: args.timestamp,
+          updated_at: args.timestamp,
+        })
+      }
+    ),
+
+    /**
+     * Update an existing task
+     */
+    update: defineMutator(
+      z.object({
+        id: z.string(),
+        source: z.string().optional(),
+        source_id: z.string().optional(),
+        title: z.string().optional(),
+        description: z.string().optional(),
+        status: z.string().optional(),
+        priority: z.number().optional(),
+        due_at: z.number().optional(),
+        scheduled_at: z.number().optional(),
+        project: z.string().optional(),
+        tags: z.any().optional(), // JSON type
+        obsidian_file: z.string().optional(),
+        obsidian_line: z.number().optional(),
+        obsidian_checksum: z.string().optional(),
+        obsidian_synced_at: z.number().optional(),
+        thread_id: z.string().optional(),
+        agent_actionable: z.number().optional(),
+        sort_order: z.string().optional(),
+        completed_at: z.number().optional(),
+        timestamp: z.number(),
+      }),
+      async ({ tx, args }) => {
+        await tx.mutate.tasks.update({
+          id: args.id,
+          source: args.source,
+          source_id: args.source_id,
+          title: args.title,
+          description: args.description,
+          status: args.status,
+          priority: args.priority,
+          due_at: args.due_at,
+          scheduled_at: args.scheduled_at,
+          project: args.project,
+          tags: args.tags,
+          obsidian_file: args.obsidian_file,
+          obsidian_line: args.obsidian_line,
+          obsidian_checksum: args.obsidian_checksum,
+          obsidian_synced_at: args.obsidian_synced_at,
+          thread_id: args.thread_id,
+          agent_actionable: args.agent_actionable,
+          sort_order: args.sort_order,
+          completed_at: args.completed_at,
+          updated_at: args.timestamp,
+        })
+      }
+    ),
+
+    /**
+     * Delete a task
+     */
+    delete: defineMutator(
+      z.object({
+        id: z.string(),
+      }),
+      async ({ tx, args }) => {
+        await tx.mutate.tasks.delete({ id: args.id })
+      }
+    ),
+  },
 })
 
 export type Mutators = typeof mutators

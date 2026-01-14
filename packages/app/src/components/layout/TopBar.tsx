@@ -16,9 +16,9 @@ export function TopBar() {
 	const { theme, setTheme } = useTheme();
 
 	return (
-		<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 flex h-12 items-center justify-between border-b px-3 backdrop-blur">
-			<div className="flex items-center gap-2">
-				<SidebarTrigger className="-ml-1" />
+		<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 flex h-14 md:h-12 items-center justify-between border-b px-3 backdrop-blur">
+			<div className="flex items-center gap-2 md:gap-2">
+				<SidebarTrigger className="-ml-1 h-11 w-11 md:h-auto md:w-auto" />
 				<div className="flex items-center gap-2">
 					<span className="text-sm font-medium tracking-tight">Remy</span>
 					<span className="text-muted-foreground text-sm">/</span>
@@ -30,7 +30,7 @@ export function TopBar() {
 				<Button
 					variant="outline"
 					size="sm"
-					className="text-muted-foreground h-8 w-full justify-start gap-2 bg-muted/50 border-transparent hover:bg-muted"
+					className="text-muted-foreground h-11 md:h-8 w-full justify-start gap-2 bg-muted/50 border-transparent hover:bg-muted"
 				>
 					<Search className="size-3.5" />
 					<span className="text-xs">Search...</span>
@@ -40,11 +40,11 @@ export function TopBar() {
 				</Button>
 			</div>
 
-			<div className="flex items-center gap-1">
+			<div className="flex items-center gap-2 md:gap-1">
 				<Button
 					variant="ghost"
 					size="icon"
-					className="h-8 w-8"
+					className="h-11 w-11 md:h-8 md:w-8"
 					onClick={() => setTheme(theme === "light" ? "dark" : "light")}
 				>
 					<Sun className="size-4 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
@@ -54,8 +54,11 @@ export function TopBar() {
 
 				<DropdownMenu>
 					<DropdownMenuTrigger asChild>
-						<Button variant="ghost" className="relative h-8 w-8 rounded-full">
-							<Avatar className="h-6 w-6">
+						<Button
+							variant="ghost"
+							className="relative h-11 w-11 md:h-8 md:w-8 rounded-full"
+						>
+							<Avatar className="h-7 w-7 md:h-6 md:w-6">
 								<AvatarImage src="" alt="User" />
 								<AvatarFallback className="text-[10px]">U</AvatarFallback>
 							</Avatar>

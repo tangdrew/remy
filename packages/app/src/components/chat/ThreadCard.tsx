@@ -7,7 +7,6 @@ import { formatDistanceToNow } from "date-fns";
 import { Archive, MoreVertical, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -24,15 +23,19 @@ interface ThreadCardProps {
 
 export function ThreadCard({ thread, onArchive, onDelete }: ThreadCardProps) {
 	return (
-		<Link to="/chat/$threadId" params={{ threadId: thread.id }} className="block group">
+		<Link
+			to="/chat/$threadId"
+			params={{ threadId: thread.id }}
+			className="block group"
+		>
 			<div className="flex items-start justify-between gap-3 p-3 -mx-3 rounded-md hover:bg-sidebar-accent transition-colors cursor-pointer group-hover:border-transparent">
 				<div className="flex-1 min-w-0">
 					<div className="flex items-center gap-2 mb-1.5">
 						<h3 className="font-medium text-sm truncate text-foreground group-hover:text-accent-foreground">
 							{thread.title}
 						</h3>
-						<Badge 
-							variant="outline" 
+						<Badge
+							variant="outline"
 							className="flex-shrink-0 text-[10px] h-5 px-1.5 font-normal border-border/50 bg-background/50"
 						>
 							{thread.status}
@@ -54,7 +57,11 @@ export function ThreadCard({ thread, onArchive, onDelete }: ThreadCardProps) {
 
 				<DropdownMenu>
 					<DropdownMenuTrigger asChild onClick={(e) => e.preventDefault()}>
-						<Button variant="ghost" size="sm" className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity">
+						<Button
+							variant="ghost"
+							size="sm"
+							className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
+						>
 							<MoreVertical className="h-3.5 w-3.5" />
 						</Button>
 					</DropdownMenuTrigger>
