@@ -2,7 +2,7 @@
  * Tests for database instance singleton
  */
 
-import { describe, test, expect, beforeEach, afterEach } from 'bun:test'
+import { describe, test, expect, afterEach } from 'bun:test'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { getDb, initDb, resetDb, isDbInitialized } from './instance'
