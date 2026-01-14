@@ -33,3 +33,10 @@
 
 export { loadPlugin, loadPlugins, PluginLoadError } from './loader'
 export { DuplicateNamespaceError, PluginRegistry, ToolExecutionError } from './registry'
+export {
+  getPluginsDir,
+  loadPluginConfigs,
+  loadUserPlugins,
+  parsePluginFile,
+  type UserPluginConfig,
+} from './user-loader'

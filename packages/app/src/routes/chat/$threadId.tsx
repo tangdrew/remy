@@ -8,7 +8,7 @@
  *
  * AI Integration:
  * - Uses Zero mutations to create user message + assistant placeholder
- * - Triggers hub agent via REST API
+ * - Triggers agent via local API endpoint (no external hub server needed)
  * - MessageBubble handles streaming via SSE internally
  *
  * Performance:
@@ -116,10 +116,17 @@ function RouteComponent() {
 				}),
 			);
 
-			// Trigger the hub agent to generate a response
-			// The agent will stream back via SSE, which MessageBubble handles
+			// Trigger the agent to generate a response
+			// The agent runs server-side and streams results via SSE
+			// Pass user message data so server can ensure it exists before querying
 			try {
-				await triggerRun(threadId, assistantMessageId);
+				await triggerRun(threadId, {
+					assistantMessageId,
+					userMessageId,
+					userPartId,
+					userContent: content,
+					timestamp,
+				});
 			} catch (error) {
 				console.error("Failed to trigger AI run:", error);
 			}

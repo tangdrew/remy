@@ -21,6 +21,7 @@ import { Effect } from 'effect'
 import { loadConfig, type WorkerConfig } from './config'
 import { loadPlugins } from './plugins/loader'
 import { PluginRegistry } from './plugins/registry'
+import { getPluginsDir, loadUserPlugins } from './plugins/user-loader'
 import { HubConnection } from './stream/connection'
 
 /**
@@ -128,10 +129,23 @@ export class WorkerRuntime {
           this.registry.register(plugin)
         }
       } else {
-        console.log(`[Runtime] Loading ${this.config.plugins.length} plugin(s)...`)
-        const plugins = await loadPlugins(this.config.plugins)
-        for (const plugin of plugins) {
-          this.registry.register(plugin)
+        // Load plugins from worker.yaml config
+        if (this.config.plugins.length > 0) {
+          console.log(`[Runtime] Loading ${this.config.plugins.length} plugin(s) from config...`)
+          const plugins = await loadPlugins(this.config.plugins)
+          for (const plugin of plugins) {
+            this.registry.register(plugin)
+          }
+        }
+
+        // Load user plugins from REMY_DIR/plugins/ if configured
+        const pluginsDir = getPluginsDir(this.config.remyDir)
+        if (pluginsDir) {
+          console.log(`[Runtime] Loading user plugins from: ${pluginsDir}`)
+          const userPlugins = await loadUserPlugins(pluginsDir)
+          for (const plugin of userPlugins) {
+            this.registry.register(plugin)
+          }
         }
       }
 
@@ -263,6 +277,7 @@ export class WorkerRuntime {
     const event: WorkerEvent = {
       type: 'register',
       workerId: this.config.workerId,
+      name: os.hostname(), // Use hostname as default display name
       tools: this.registry.getAllTools(),
       capabilities: this.getCapabilities(),
       platform: {
@@ -347,7 +362,14 @@ export class WorkerRuntime {
 
     // Execute tool call asynchronously with trace context
     // Pass partId for result submission (falls back to callId for backwards compatibility)
-    const promise = this.executeToolCall(callId, partId || callId, tool, args, controller.signal, traceContext)
+    const promise = this.executeToolCall(
+      callId,
+      partId || callId,
+      tool,
+      args,
+      controller.signal,
+      traceContext
+    )
 
     // Track active call
     this.activeToolCalls.set(callId, {
