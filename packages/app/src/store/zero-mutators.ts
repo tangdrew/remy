@@ -367,6 +367,26 @@ const taskMutators = {
 			await tx.mutate.tasks.delete({ id: args.id });
 		},
 	),
+
+	/**
+	 * Move task to a different status
+	 */
+	moveToStatus: defineMutator(
+		z.object({
+			id: z.string(),
+			status: z.string(),
+			scheduled_at: z.number().optional(),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.tasks.update({
+				id: args.id,
+				status: args.status,
+				scheduled_at: args.scheduled_at,
+				updated_at: args.timestamp,
+			});
+		},
+	),
 };
 
 /**

@@ -8,6 +8,20 @@
       "when": 1768149540664,
       "tag": "0000_sleepy_hellion",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1768406568616,
+      "tag": "0001_lumpy_union_jack",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1768409764657,
+      "tag": "0002_task_status_migration",
+      "breakpoints": true
     }
   ]
 }

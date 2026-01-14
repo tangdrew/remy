@@ -11,14 +11,9 @@
  * - Same query used in loader and component for instant navigation
  */
 
-import {
-	createFileRoute,
-	useNavigate,
-	useSearch,
-} from "@tanstack/react-router";
+import { createFileRoute, useSearch } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
-import { TaskBoard } from "@/components/tasks/TaskBoard";
 import {
 	TaskDetailModal,
 	type TaskFormData,
@@ -27,9 +22,10 @@ import {
 	type TaskFilterState,
 	TaskFilters,
 } from "@/components/tasks/TaskFilters";
-import { TaskInbox } from "@/components/tasks/TaskInbox";
 import { TaskList } from "@/components/tasks/TaskList";
-import { ViewSwitcher } from "@/components/tasks/ViewSwitcher";
+import { TodayView } from "@/components/tasks/TodayView";
+import { TriageView } from "@/components/tasks/TriageView";
+import { UpcomingView } from "@/components/tasks/UpcomingView";
 import { Button } from "@/components/ui/button";
 import { useTasks } from "@/hooks";
 import { queries } from "@/store/zero";
@@ -40,8 +36,18 @@ export const Route = createFileRoute("/tasks/")({
 	// Zero doesn't support SSR - disable it for this route
 	ssr: false,
 	validateSearch: (search: Record<string, unknown>) => {
+		const validViews = [
+			"today",
+			"inbox",
+			"upcoming",
+			"anytime",
+			"someday",
+			"waiting",
+			"completed",
+		] as const;
+		const view = search.view as string;
 		return {
-			view: (search.view as "board" | "list") || "list",
+			view: validViews.includes(view as any) ? view : "today",
 		};
 	},
 	// Preload task data when this route is about to be visited
@@ -54,30 +60,46 @@ export const Route = createFileRoute("/tasks/")({
 });
 
 function TasksPage() {
-	const navigate = useNavigate();
 	const { view } = useSearch({ from: "/tasks/" });
 	const {
 		tasks,
 		createTask,
 		updateTask,
 		deleteTask,
-		moveToQuadrant,
 		toggleComplete,
 		updateSortOrder,
+		getTasksByStatus,
 	} = useTasks();
 
 	const [selectedTask, setSelectedTask] = useState<Task | null>(null);
 	const [detailModalOpen, setDetailModalOpen] = useState(false);
 	const [filters, setFilters] = useState<TaskFilterState>({
 		priorities: [],
-		quadrants: [],
+		statuses: [],
 		showCompleted: true,
 		showActive: true,
 	});
 
+	// Get tasks based on current view
+	const viewTasks = useMemo(() => {
+		switch (view) {
+			case "today":
+			case "inbox":
+			case "upcoming":
+			case "anytime":
+			case "someday":
+			case "waiting":
+				return getTasksByStatus(view);
+			case "completed":
+				return tasks.filter((task) => task.completed);
+			default:
+				return getTasksByStatus("today");
+		}
+	}, [view, tasks, getTasksByStatus]);
+
 	// Apply filters to tasks
 	const filteredTasks = useMemo(() => {
-		return tasks.filter((task) => {
+		return viewTasks.filter((task) => {
 			// Filter by completion status
 			if (!filters.showCompleted && task.completed) return false;
 			if (!filters.showActive && !task.completed) return false;
@@ -90,24 +112,17 @@ function TasksPage() {
 				return false;
 			}
 
-			// Filter by quadrant (if any selected)
+			// Filter by status (if any selected)
 			if (
-				filters.quadrants.length > 0 &&
-				!filters.quadrants.includes(task.quadrant)
+				filters.statuses.length > 0 &&
+				!filters.statuses.includes(task.status)
 			) {
 				return false;
 			}
 
 			return true;
 		});
-	}, [tasks, filters]);
-
-	const handleViewChange = (newView: "board" | "list") => {
-		navigate({
-			to: "/tasks",
-			search: { view: newView },
-		});
-	};
+	}, [viewTasks, filters]);
 
 	const handleTaskClick = (task: Task) => {
 		setSelectedTask(task);
@@ -138,13 +153,10 @@ function TasksPage() {
 				<div className="flex items-center gap-2">
 					<h1 className="text-lg font-medium tracking-tight">Tasks</h1>
 					<span className="text-muted-foreground text-sm">/</span>
-					<p className="text-sm text-muted-foreground">
-						{view === "list" ? "GTD" : "Eisenhower Matrix"}
-					</p>
+					<p className="text-sm text-muted-foreground capitalize">{view}</p>
 				</div>
 				<div className="flex items-center gap-2">
 					<TaskFilters filters={filters} onFiltersChange={setFilters} />
-					<ViewSwitcher view={view} onViewChange={handleViewChange} />
 					<Button onClick={handleNewTask} size="sm" className="h-8">
 						<Plus className="mr-1.5 h-3.5 w-3.5" />
 						New Task
@@ -153,15 +165,17 @@ function TasksPage() {
 			</div>
 
 			{/* Main Content */}
-			{view === "board" ? (
-				<div className="space-y-4">
-					<TaskBoard
-						tasks={filteredTasks}
-						onMoveTask={moveToQuadrant}
-						onTaskClick={handleTaskClick}
-					/>
-					<TaskInbox tasks={filteredTasks} onTaskClick={handleTaskClick} />
-				</div>
+			{view === "today" ? (
+				<TodayView
+					tasks={tasks}
+					onTaskClick={handleTaskClick}
+					onToggleComplete={toggleComplete}
+					onUpdateSortOrder={updateSortOrder}
+				/>
+			) : view === "inbox" ? (
+				<TriageView tasks={filteredTasks} />
+			) : view === "upcoming" ? (
+				<UpcomingView onTaskClick={handleTaskClick} />
 			) : (
 				<TaskList
 					tasks={filteredTasks}

@@ -5,10 +5,7 @@
 
 import { useCallback, useMemo } from "react";
 import { mutators, queries, useQuery, useZero } from "../store/zero";
-import type { Task, TaskPriority, TaskQuadrant } from "../types/task";
-
-// Core task status type (from @remy/core/types/task)
-type TaskStatus = "inbox" | "todo" | "in_progress" | "done" | "cancelled";
+import type { Task, TaskPriority, TaskStatus } from "../types/task";
 
 // Core task interface for Zero row conversion
 interface CoreTask {
@@ -40,7 +37,8 @@ interface CreateTaskInput {
 	description?: string;
 	dueDate?: Date;
 	priority: TaskPriority;
-	quadrant?: TaskQuadrant;
+	status?: TaskStatus;
+	scheduledAt?: Date;
 	tags?: string[];
 	agentActionable?: boolean;
 }
@@ -60,73 +58,14 @@ interface UseTasksReturn {
 	createTask: (input: CreateTaskInput) => Promise<Task>;
 	updateTask: (taskId: string, updates: UpdateTaskInput) => Promise<void>;
 	deleteTask: (taskId: string) => Promise<void>;
-	moveToQuadrant: (taskId: string, quadrant: TaskQuadrant) => Promise<void>;
+	moveToStatus: (
+		taskId: string,
+		status: TaskStatus,
+		scheduledAt?: Date,
+	) => Promise<void>;
 	toggleComplete: (taskId: string) => Promise<void>;
-	getTasksByQuadrant: (quadrant: TaskQuadrant) => Task[];
+	getTasksByStatus: (status: TaskStatus) => Task[];
 	updateSortOrder: (taskId: string, sortOrder: string) => Promise<void>;
-}
-
-// ============================================================================
-// Quadrant Mapping Helpers
-// ============================================================================
-
-/**
- * Map Eisenhower quadrant to database priority/urgency
- *
- * Quadrants:
- * - do-first: Important + Urgent (high priority + due soon)
- * - schedule: Important + Not Urgent (high priority + not due soon)
- * - delegate: Not Important + Urgent (low priority + due soon)
- * - delete: Not Important + Not Urgent (low priority + not due soon)
- * - inbox: Uncategorized
- */
-function quadrantToFields(quadrant: TaskQuadrant): {
-	priority: number;
-	status: TaskStatus;
-} {
-	switch (quadrant) {
-		case "do-first":
-			return { priority: 3, status: "todo" }; // High priority
-		case "schedule":
-			return { priority: 3, status: "inbox" }; // High priority, scheduled
-		case "delegate":
-			return { priority: 1, status: "todo" }; // Low priority
-		case "delete":
-			return { priority: 0, status: "inbox" }; // No priority
-		case "inbox":
-		default:
-			return { priority: 0, status: "inbox" }; // Uncategorized
-	}
-}
-
-/**
- * Map database fields to Eisenhower quadrant
- * Uses priority and dueAt to determine urgency
- */
-function fieldsToQuadrant(
-	priority: number,
-	status: string,
-	dueAt: Date | null,
-): TaskQuadrant {
-	// Completed tasks stay in their original quadrant (not shown in matrix)
-	if (status === "done" || status === "cancelled") {
-		return "inbox"; // Default for completed
-	}
-
-	// Determine urgency based on due date
-	const isUrgent = dueAt
-		? dueAt.getTime() - Date.now() < 7 * 24 * 60 * 60 * 1000
-		: false; // Due within 7 days
-
-	// Map based on importance (priority) and urgency (due date)
-	const isImportant = priority >= 2; // Medium or high priority
-
-	if (isImportant && isUrgent) return "do-first";
-	if (isImportant && !isUrgent) return "schedule";
-	if (!isImportant && isUrgent) return "delegate";
-	if (!isImportant && !isUrgent) return "delete";
-
-	return "inbox"; // Default
 }
 
 /**
@@ -156,7 +95,7 @@ function numberToTaskPriority(priority: number): TaskPriority {
 }
 
 /**
- * Convert Core Task to App Task (with quadrant)
+ * Convert Core Task to App Task
  */
 function convertToAppTask(coreTask: CoreTask): Task {
 	return {
@@ -164,12 +103,9 @@ function convertToAppTask(coreTask: CoreTask): Task {
 		title: coreTask.title,
 		description: coreTask.description || undefined,
 		dueDate: coreTask.dueAt || undefined,
+		scheduledAt: coreTask.scheduledAt || undefined,
 		priority: numberToTaskPriority(coreTask.priority),
-		quadrant: fieldsToQuadrant(
-			coreTask.priority,
-			coreTask.status,
-			coreTask.dueAt,
-		),
+		status: coreTask.status,
 		tags: coreTask.tags || [],
 		agentActionable: coreTask.agentActionable,
 		completed: coreTask.status === "done",
@@ -216,7 +152,6 @@ export function useTasks(): UseTasksReturn {
 
 	const createTask = useCallback(
 		async (input: CreateTaskInput): Promise<Task> => {
-			const quadrantFields = quadrantToFields(input.quadrant || "inbox");
 			const taskId = crypto.randomUUID();
 			const timestamp = Date.now();
 
@@ -228,9 +163,12 @@ export function useTasks(): UseTasksReturn {
 						source: "web",
 						title: input.title,
 						description: input.description,
-						status: quadrantFields.status,
+						status: input.status || "inbox",
 						priority: taskPriorityToNumber(input.priority),
 						due_at: input.dueDate ? input.dueDate.getTime() : undefined,
+						scheduled_at: input.scheduledAt
+							? input.scheduledAt.getTime()
+							: undefined,
 						tags: input.tags || [],
 						agent_actionable: input.agentActionable ? 1 : 0,
 						timestamp,
@@ -244,10 +182,10 @@ export function useTasks(): UseTasksReturn {
 					sourceId: null,
 					title: input.title,
 					description: input.description ?? null,
-					status: quadrantFields.status,
+					status: input.status || "inbox",
 					priority: taskPriorityToNumber(input.priority),
 					dueAt: input.dueDate || null,
-					scheduledAt: null,
+					scheduledAt: input.scheduledAt || null,
 					project: null,
 					tags: input.tags || [],
 					obsidianFile: null,
@@ -329,21 +267,20 @@ export function useTasks(): UseTasksReturn {
 		[zero],
 	);
 
-	const moveToQuadrant = useCallback(
-		async (taskId: string, quadrant: TaskQuadrant) => {
-			const quadrantFields = quadrantToFields(quadrant);
+	const moveToStatus = useCallback(
+		async (taskId: string, status: TaskStatus, scheduledAt?: Date) => {
 			try {
-				// Use Zero mutator to update task quadrant
+				// Use Zero mutator to update task status
 				await zero.mutate(
-					mutators.tasks.update({
+					mutators.tasks.moveToStatus({
 						id: taskId,
-						priority: quadrantFields.priority,
-						status: quadrantFields.status,
+						status,
+						scheduled_at: scheduledAt ? scheduledAt.getTime() : undefined,
 						timestamp: Date.now(),
 					}),
 				);
 			} catch (error) {
-				console.error("[useTasks] Failed to move task to quadrant:", error);
+				console.error("[useTasks] Failed to move task to status:", error);
 				throw error;
 			}
 		},
@@ -374,9 +311,9 @@ export function useTasks(): UseTasksReturn {
 		[tasks, zero],
 	);
 
-	const getTasksByQuadrant = useCallback(
-		(quadrant: TaskQuadrant): Task[] => {
-			return tasks.filter((task) => task.quadrant === quadrant);
+	const getTasksByStatus = useCallback(
+		(status: TaskStatus): Task[] => {
+			return tasks.filter((task) => task.status === status);
 		},
 		[tasks],
 	);
@@ -404,9 +341,9 @@ export function useTasks(): UseTasksReturn {
 		createTask,
 		updateTask,
 		deleteTask,
-		moveToQuadrant,
+		moveToStatus,
 		toggleComplete,
-		getTasksByQuadrant,
+		getTasksByStatus,
 		updateSortOrder,
 	};
 }

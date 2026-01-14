@@ -137,6 +137,64 @@ const taskQueries = {
 			)
 			.orderBy("sort_order", "asc"),
 	),
+
+	/**
+	 * Get tasks with status='today', ordered by sort order
+	 */
+	today: defineQuery(() =>
+		zql.tasks.where("status", "today").orderBy("sort_order", "asc"),
+	),
+
+	/**
+	 * Get tasks scheduled for today (status='upcoming' and scheduled_at <= todayEnd)
+	 */
+	scheduledToday: defineQuery(
+		z.object({ todayEnd: z.number() }),
+		({ args: { todayEnd } }) =>
+			zql.tasks
+				.where(({ cmp, and }) =>
+					and(cmp("status", "upcoming"), cmp("scheduled_at", "<=", todayEnd)),
+				)
+				.orderBy("scheduled_at", "asc"),
+	),
+
+	/**
+	 * Get tasks with status='upcoming', ordered by scheduled_at
+	 */
+	upcoming: defineQuery(() =>
+		zql.tasks.where("status", "upcoming").orderBy("scheduled_at", "asc"),
+	),
+
+	/**
+	 * Get tasks with status='anytime', ordered by sort order
+	 */
+	anytime: defineQuery(() =>
+		zql.tasks.where("status", "anytime").orderBy("sort_order", "asc"),
+	),
+
+	/**
+	 * Get tasks with status='someday', ordered by creation date (newest first)
+	 */
+	someday: defineQuery(() =>
+		zql.tasks.where("status", "someday").orderBy("created_at", "desc"),
+	),
+
+	/**
+	 * Get tasks with status='waiting', ordered by creation date (newest first)
+	 */
+	waiting: defineQuery(() =>
+		zql.tasks.where("status", "waiting").orderBy("created_at", "desc"),
+	),
+
+	/**
+	 * Get completed tasks (status='done'), ordered by completion date (newest first), limited to 100
+	 */
+	completed: defineQuery(() =>
+		zql.tasks
+			.where("status", "done")
+			.orderBy("completed_at", "desc")
+			.limit(100),
+	),
 };
 
 // Habit Queries
