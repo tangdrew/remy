@@ -32,8 +32,12 @@ function DashboardHeader() {
 
 	return (
 		<div className="space-y-1">
-			<h1 className="text-3xl font-bold tracking-tight">{greeting}</h1>
-			<p className="text-muted-foreground">{formattedDate}</p>
+			<h1 className="text-2xl md:text-3xl font-bold tracking-tight">
+				{greeting}
+			</h1>
+			<p className="text-sm md:text-base text-muted-foreground">
+				{formattedDate}
+			</p>
 		</div>
 	);
 }
@@ -43,7 +47,7 @@ function DashboardHeader() {
  */
 export function Dashboard() {
 	return (
-		<div className="space-y-6 p-6">
+		<div className="space-y-4 p-4 md:space-y-6 md:p-6">
 			{/* Header with greeting */}
 			<DashboardHeader />
 

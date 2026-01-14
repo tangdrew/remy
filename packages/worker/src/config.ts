@@ -10,6 +10,7 @@
  * - REMY_HUB_URL: hub URL
  * - REMY_WORKER_ID: worker ID
  * - REMY_WORKER_SECRET: worker secret
+ * - REMY_DIR: path to .remy directory containing plugins/ folder
  */
 
 import { randomBytes } from 'node:crypto'
@@ -77,6 +78,8 @@ export type PluginConfig = z.infer<typeof PluginConfigSchema>
 export type WorkerConfig = Omit<z.infer<typeof WorkerConfigSchema>, 'workerId' | 'workerSecret'> & {
   workerId: string
   workerSecret: string
+  /** Path to .remy directory for loading user plugins */
+  remyDir?: string
 }
 
 /**
@@ -144,6 +147,10 @@ function loadConfigFromEnv(): Partial<WorkerConfig> {
 
   if (process.env.REMY_WORKER_SECRET) {
     config.workerSecret = process.env.REMY_WORKER_SECRET
+  }
+
+  if (process.env.REMY_DIR) {
+    config.remyDir = process.env.REMY_DIR
   }
 
   return config

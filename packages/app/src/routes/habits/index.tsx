@@ -129,7 +129,7 @@ function RouteComponent() {
 	};
 
 	return (
-		<div className="container mx-auto py-6 space-y-6">
+		<div className="container mx-auto p-4 md:py-6 space-y-4 md:space-y-6">
 			{/* Contribution Chart */}
 			<ContributionChart entries={entries} />
 

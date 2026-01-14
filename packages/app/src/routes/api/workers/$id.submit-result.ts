@@ -8,9 +8,9 @@
  */
 
 import { createFileRoute } from "@tanstack/react-router";
-import { completeToolCall, failToolCall } from "~/db/queries/message-parts";
-import { validateBearerToken } from "~/lib/auth";
-import { validateWorkerSecret } from "~/registry/workers";
+import { completeToolCall, failToolCall } from "@/db/queries/message-parts";
+import { validateBearerToken } from "@/lib/auth";
+import { validateWorkerSecret } from "@/registry/workers";
 
 interface SubmitResultBody {
 	partId: string;

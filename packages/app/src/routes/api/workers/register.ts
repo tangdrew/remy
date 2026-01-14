@@ -44,8 +44,11 @@ export const Route = createFileRoute("/api/workers/register")({
 					// Hash the secret from the auth header for storage
 					const secretHash = await hashSecret(auth.secret);
 
+					// Use name from event, or fall back to hostname from platform
+					const displayName = body.name ?? body.platform?.hostname;
+
 					// Register or update worker
-					const worker = await registerWorker(body, secretHash);
+					const worker = await registerWorker(body, secretHash, displayName);
 
 					console.log(
 						`[workers.register] Registered worker ${body.workerId} with ${body.tools?.length ?? 0} tools`,

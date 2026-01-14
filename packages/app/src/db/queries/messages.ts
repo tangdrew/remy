@@ -5,8 +5,8 @@
 import type { CreateMessageInput, Message, MessageRole } from "@remy/core";
 import { generateMessageId } from "@remy/core";
 import { asc, eq } from "drizzle-orm";
-import { getDb } from "~/db/instance";
-import { messages, messageParts } from "~/db/schema";
+import { getDb } from "@/db/instance";
+import { messages, messageParts } from "@/db/schema";
 
 /**
  * Database row type for messages (snake_case)
@@ -62,6 +62,9 @@ function rowToMessageWithStatus(row: MessageRow): MessageWithStatus {
 
 /**
  * Create a new message
+ *
+ * Uses ON CONFLICT DO NOTHING to handle race condition where Zero's
+ * optimistic update may have already synced this record.
  */
 export async function createMessage(
 	input: CreateMessageInput & { status?: "streaming" | "completed" },
@@ -80,7 +83,7 @@ export async function createMessage(
 		created_at: now,
 	};
 
-	await db.insert(messages).values(messageData);
+	await db.insert(messages).values(messageData).onConflictDoNothing();
 
 	return rowToMessage(messageData);
 }

@@ -7,11 +7,10 @@
  * Loads user plugins from .remy/plugins/ directory.
  */
 
-import os from 'node:os'
 import type { ToolPlugin } from '@remy/core/types'
 import { FsPlugin, ShellPlugin } from '@remy/tools'
-import { WorkerRuntime } from '@remy/worker'
-import { loadUserPlugins, getDefaultPluginsDir } from '../plugins/loader'
+import { loadConfig, WorkerRuntime } from '@remy/worker'
+import { getDefaultPluginsDir, loadUserPlugins } from '../plugins/loader'
 
 export interface DevWorkerOptions {
   workerId?: string
@@ -55,20 +54,28 @@ export async function createDevWorker(options: DevWorkerOptions): Promise<Worker
 
   // Start with core plugins
   const plugins: ToolPlugin[] = [fsPlugin, shellPlugin]
+  console.log(`   ├─ fs (${fsPlugin.tools.length} tools)`)
+  console.log(`   ├─ shell (${shellPlugin.tools.length} tools)`)
 
   // Load user plugins from .remy/plugins/
   try {
     const userPlugins = await loadUserPlugins(pluginsDir)
+    for (const plugin of userPlugins) {
+      console.log(`   ├─ ${plugin.namespace} (${plugin.tools.length} tools) [user plugin]`)
+    }
     plugins.push(...userPlugins)
   } catch (error) {
-    console.warn(`[dev-worker] Failed to load user plugins from ${pluginsDir}:`, error)
+    console.warn(`   ⚠️  Failed to load user plugins from ${pluginsDir}:`, error)
   }
+
+  // Load config to get stable worker ID (auto-generated and persisted if needed)
+  const config = loadConfig()
 
   return new WorkerRuntime({
     config: {
-      workerId: options.workerId ?? `dev-${os.hostname()}-${process.pid}`,
+      workerId: options.workerId ?? config.workerId,
       hubUrl: options.hubUrl,
-      workerSecret: options.workerSecret ?? 'dev-secret',
+      workerSecret: options.workerSecret ?? config.workerSecret,
       plugins: [], // We provide plugins directly
     },
     plugins,

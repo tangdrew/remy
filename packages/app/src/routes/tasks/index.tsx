@@ -159,9 +159,10 @@ function TasksPage() {
 				</div>
 				<div className="flex items-center gap-2">
 					<TaskFilters filters={filters} onFiltersChange={setFilters} />
-					<Button onClick={handleNewTask} size="sm" className="h-8">
-						<Plus className="mr-1.5 h-3.5 w-3.5" />
-						New Task
+					<Button onClick={handleNewTask} size="sm" className="h-8 w-8 px-0 sm:w-auto sm:px-3">
+						<Plus className="h-4 w-4 sm:mr-1.5 sm:h-3.5 sm:w-3.5" />
+						<span className="hidden sm:inline">New Task</span>
+						<span className="sr-only sm:hidden">New Task</span>
 					</Button>
 				</div>
 			</div>
