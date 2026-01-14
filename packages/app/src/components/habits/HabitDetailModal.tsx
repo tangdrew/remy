@@ -20,6 +20,7 @@ interface HabitDetailModalProps {
 	entries: HabitEntry[];
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
+	onLogEntry?: (habitId: string, date: string, completed: boolean) => void;
 }
 
 export function HabitDetailModal({
@@ -27,6 +28,7 @@ export function HabitDetailModal({
 	entries,
 	open,
 	onOpenChange,
+	onLogEntry,
 }: HabitDetailModalProps) {
 	const [currentMonth, setCurrentMonth] = useState(new Date());
 
@@ -53,6 +55,13 @@ export function HabitDetailModal({
 
 	const handleToday = () => {
 		setCurrentMonth(new Date());
+	};
+
+	const handleDayClick = (date: Date, currentlyCompleted: boolean) => {
+		if (!onLogEntry) return;
+		const dateStr = format(date, "yyyy-MM-dd");
+		// Toggle the completion status
+		onLogEntry(habit.id, dateStr, !currentlyCompleted);
 	};
 
 	return (
@@ -143,7 +152,11 @@ export function HabitDetailModal({
 						</div>
 
 						{/* Calendar */}
-						<HabitCalendar entries={habitEntries} month={currentMonth} />
+						<HabitCalendar
+							entries={habitEntries}
+							month={currentMonth}
+							onDayClick={onLogEntry ? handleDayClick : undefined}
+						/>
 					</div>
 
 					{/* Habit Details */}

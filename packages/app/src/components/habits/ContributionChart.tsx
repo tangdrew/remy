@@ -25,7 +25,7 @@ export function ContributionChart({
 }: ContributionChartProps) {
 	const svgRef = useRef<SVGSVGElement>(null);
 	const tooltipRef = useRef<HTMLDivElement>(null);
-	const [dimensions, setDimensions] = useState({ width: 800, height: 140 });
+	const [dimensions, setDimensions] = useState({ width: 800, height: 160 });
 
 	useEffect(() => {
 		const handleResize = () => {
@@ -42,6 +42,13 @@ export function ContributionChart({
 		window.addEventListener("resize", handleResize);
 		return () => window.removeEventListener("resize", handleResize);
 	}, []);
+
+	// Calculate total completions for the period
+	const totalCompletions = entries.filter((e) => {
+		const isCompleted =
+			typeof e.completed === "boolean" ? e.completed : e.completed > 0;
+		return isCompleted;
+	}).length;
 
 	useEffect(() => {
 		if (!svgRef.current || !tooltipRef.current) return;
@@ -68,19 +75,27 @@ export function ContributionChart({
 		const today = new Date();
 		const startDate = startOfWeek(subDays(today, weekCount * 7));
 
+		// Pre-build Map of date -> completed count for O(n+m) performance
+		const dateCountMap = new Map<string, number>();
+		for (const entry of filteredEntries) {
+			const isCompleted =
+				typeof entry.completed === "boolean"
+					? entry.completed
+					: entry.completed > 0;
+
+			if (isCompleted) {
+				dateCountMap.set(entry.date, (dateCountMap.get(entry.date) || 0) + 1);
+			}
+		}
+
 		const data: DayData[] = [];
 		for (let week = 0; week < weekCount; week++) {
 			for (let day = 0; day < daysInWeek; day++) {
 				const date = addDays(startDate, week * 7 + day);
 				const dateStr = format(date, "yyyy-MM-dd");
 
-				// Count completed entries for this date
-				const dayEntries = filteredEntries.filter((e) => e.date === dateStr);
-				const count = dayEntries.filter((e) => {
-					return typeof e.completed === "boolean"
-						? e.completed
-						: e.completed > 0;
-				}).length;
+				// Look up count from pre-built Map
+				const count = dateCountMap.get(dateStr) || 0;
 
 				data.push({
 					date: dateStr,
@@ -90,12 +105,19 @@ export function ContributionChart({
 			}
 		}
 
-		// Color scale
+		// Color scale - GitHub-style discrete levels
 		const maxCount = Math.max(...data.map((d) => d.count), 1);
-		const colorScale = d3
-			.scaleLinear<string>()
-			.domain([0, maxCount])
-			.range(["hsl(var(--muted))", "hsl(var(--primary))"]);
+
+		// Create 5 discrete levels like GitHub: 0, 1-25%, 26-50%, 51-75%, 76-100%
+		const getColorLevel = (count: number): string => {
+			if (count === 0) return "hsl(var(--muted))";
+			const percentage = count / maxCount;
+			// GitHub-style green gradient (from light to dark green)
+			if (percentage <= 0.25) return "#9be9a8"; // Level 1 - lightest green
+			if (percentage <= 0.5) return "#40c463"; // Level 2
+			if (percentage <= 0.75) return "#30a14e"; // Level 3
+			return "#216e39"; // Level 4 - darkest green
+		};
 
 		// Create grid
 		const g = svg.append("g").attr("transform", `translate(30, 20)`);
@@ -111,7 +133,7 @@ export function ContributionChart({
 				.attr("width", cellSize)
 				.attr("height", cellSize)
 				.attr("rx", 2)
-				.attr("fill", d.count === 0 ? "hsl(var(--muted))" : colorScale(d.count))
+				.attr("fill", getColorLevel(d.count))
 				.attr("stroke", "hsl(var(--border))")
 				.attr("stroke-width", 0.5)
 				.style("cursor", "pointer")
@@ -186,12 +208,54 @@ export function ContributionChart({
 				lastMonth = month;
 			}
 		});
+
+		// Add legend
+		const legendColors = [
+			{ color: "hsl(var(--muted))", label: "0" },
+			{ color: "#9be9a8", label: "" },
+			{ color: "#40c463", label: "" },
+			{ color: "#30a14e", label: "" },
+			{ color: "#216e39", label: "" },
+		];
+		const legendX = weekCount * (cellSize + cellGap) - 100;
+		const legendY = daysInWeek * (cellSize + cellGap) + 10;
+
+		g.append("text")
+			.attr("x", legendX - 30)
+			.attr("y", legendY + cellSize / 2)
+			.attr("dominant-baseline", "middle")
+			.attr("font-size", "10px")
+			.attr("fill", "hsl(var(--muted-foreground))")
+			.text("Less");
+
+		legendColors.forEach((item, i) => {
+			g.append("rect")
+				.attr("x", legendX + i * (cellSize + 2))
+				.attr("y", legendY)
+				.attr("width", cellSize)
+				.attr("height", cellSize)
+				.attr("rx", 2)
+				.attr("fill", item.color)
+				.attr("stroke", "hsl(var(--border))")
+				.attr("stroke-width", 0.5);
+		});
+
+		g.append("text")
+			.attr("x", legendX + legendColors.length * (cellSize + 2) + 5)
+			.attr("y", legendY + cellSize / 2)
+			.attr("dominant-baseline", "middle")
+			.attr("font-size", "10px")
+			.attr("fill", "hsl(var(--muted-foreground))")
+			.text("More");
 	}, [entries, habitIds, dimensions]);
 
 	return (
 		<Card>
-			<CardHeader>
+			<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
 				<CardTitle>Activity Overview</CardTitle>
+				<span className="text-sm text-muted-foreground">
+					{totalCompletions} habits completed in the last year
+				</span>
 			</CardHeader>
 			<CardContent>
 				<div className="relative">

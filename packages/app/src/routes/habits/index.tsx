@@ -10,12 +10,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { useMemo, useState } from "react";
 import { ContributionChart } from "@/components/habits/ContributionChart";
+import { EditHabitDialog } from "@/components/habits/EditHabitDialog";
 import { HabitDetailModal } from "@/components/habits/HabitDetailModal";
 import {
 	type HabitFilterState,
 	HabitFilters,
 } from "@/components/habits/HabitFilters";
 import { HabitList } from "@/components/habits/HabitList";
+import { NewHabitDialog } from "@/components/habits/NewHabitDialog";
 import { useHabits } from "@/hooks";
 import { queries, useQuery } from "@/store/zero";
 import type { Habit } from "@/types/habit";
@@ -34,10 +36,21 @@ export const Route = createFileRoute("/habits/")({
 });
 
 function RouteComponent() {
-	const { habits, entries, logEntry } = useHabits();
+	const {
+		habits,
+		entries,
+		logEntry,
+		createHabit,
+		updateHabit,
+		deleteHabit,
+		archiveHabit,
+	} = useHabits();
 	const [habitsRows] = useQuery(queries.habits.all());
 	const [selectedHabit, setSelectedHabit] = useState<Habit | null>(null);
 	const [detailModalOpen, setDetailModalOpen] = useState(false);
+	const [newHabitOpen, setNewHabitOpen] = useState(false);
+	const [editHabit, setEditHabit] = useState<Habit | null>(null);
+	const [editHabitOpen, setEditHabitOpen] = useState(false);
 
 	// Filter state
 	const [filters, setFilters] = useState<HabitFilterState>({
@@ -98,8 +111,21 @@ function RouteComponent() {
 	};
 
 	const handleNewHabit = () => {
-		// TODO: Implement new habit dialog
-		console.log("New habit clicked");
+		setNewHabitOpen(true);
+	};
+
+	// Handler for logging entries from the calendar (past dates)
+	const handleLogEntry = (
+		habitId: string,
+		date: string,
+		completed: boolean,
+	) => {
+		logEntry({ habitId, date, completed });
+	};
+
+	const handleEditHabit = (habit: Habit) => {
+		setEditHabit(habit);
+		setEditHabitOpen(true);
 	};
 
 	return (
@@ -117,6 +143,9 @@ function RouteComponent() {
 				onCheckIn={handleCheckIn}
 				onHabitClick={handleHabitClick}
 				onNewHabit={handleNewHabit}
+				onEdit={handleEditHabit}
+				onDelete={deleteHabit}
+				onArchive={archiveHabit}
 			/>
 
 			{/* Detail Modal */}
@@ -125,7 +154,25 @@ function RouteComponent() {
 				entries={entries}
 				open={detailModalOpen}
 				onOpenChange={setDetailModalOpen}
+				onLogEntry={handleLogEntry}
 			/>
+
+			{/* New Habit Dialog */}
+			<NewHabitDialog
+				open={newHabitOpen}
+				onOpenChange={setNewHabitOpen}
+				onCreateHabit={createHabit}
+			/>
+
+			{/* Edit Habit Dialog */}
+			{editHabit && (
+				<EditHabitDialog
+					habit={editHabit}
+					open={editHabitOpen}
+					onOpenChange={setEditHabitOpen}
+					onUpdateHabit={updateHabit}
+				/>
+			)}
 		</div>
 	);
 }

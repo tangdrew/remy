@@ -2,7 +2,13 @@
  * Utilities for calculating habit streaks and statistics
  */
 
-import { differenceInDays, format, startOfDay, subDays } from "date-fns";
+import {
+	differenceInDays,
+	format,
+	parseISO,
+	startOfDay,
+	subDays,
+} from "date-fns";
 import type { HabitEntry } from "../types/habit";
 
 /**
@@ -43,7 +49,8 @@ export function calculateStreak(entries: HabitEntry[]): number {
 		if (!isCompleted) break;
 
 		streak++;
-		checkDate = format(subDays(new Date(checkDate), 1), "yyyy-MM-dd");
+		// Use parseISO to avoid timezone issues with new Date() parsing ISO strings
+		checkDate = format(subDays(parseISO(checkDate), 1), "yyyy-MM-dd");
 	}
 
 	return streak;
@@ -78,9 +85,10 @@ export function getLongestStreak(entries: HabitEntry[]): number {
 		if (lastDate === null) {
 			currentStreak = 1;
 		} else {
+			// Use parseISO to avoid timezone issues with new Date() parsing ISO strings
 			const daysDiff = differenceInDays(
-				new Date(entry.date),
-				new Date(lastDate),
+				parseISO(entry.date),
+				parseISO(lastDate),
 			);
 
 			if (daysDiff === 1) {
