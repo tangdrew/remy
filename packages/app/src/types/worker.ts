@@ -29,6 +29,7 @@ export interface ToolDefinition {
 export interface Worker {
 	id: string;
 	name: string | null;
+	secretHash: string;
 	platform: WorkerPlatform | null;
 	capabilities: string[];
 	tools: ToolDefinition[] | null;
@@ -39,4 +40,22 @@ export interface Worker {
 
 export interface UpdateWorkerInput {
 	name?: string;
+}
+
+/**
+ * Event sent when worker first connects to register its capabilities
+ */
+export interface WorkerRegisterEvent {
+	type: "register";
+	workerId: string;
+	name?: string;
+	tools: ToolDefinition[];
+	capabilities: string[];
+	secretHash?: string;
+	platform?: {
+		os?: string;
+		arch?: string;
+		version?: string;
+		hostname?: string;
+	};
 }
