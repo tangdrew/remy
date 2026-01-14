@@ -4,10 +4,14 @@ import { Link } from "@tanstack/react-router";
 import {
 	Activity,
 	CheckSquare,
+	Clock,
+	Cpu,
 	Folder,
 	MessageSquare,
+	Network,
 	Plus,
 	Settings,
+	ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,9 +43,29 @@ const navItems = [
 		url: "/habits",
 	},
 	{
+		title: "Schedules",
+		icon: Clock,
+		url: "/schedules",
+	},
+	{
+		title: "Workers",
+		icon: Cpu,
+		url: "/workers",
+	},
+	{
+		title: "Approvals",
+		icon: ShieldCheck,
+		url: "/approvals",
+	},
+	{
 		title: "Files",
 		icon: Folder,
 		url: "/files",
+	},
+	{
+		title: "Topology",
+		icon: Network,
+		url: "/topology",
 	},
 	{
 		title: "Settings",
@@ -62,10 +86,10 @@ export function AppSidebar() {
 						<SidebarMenu className="gap-1">
 							{navItems.map((item) => (
 								<SidebarMenuItem key={item.title}>
-									<SidebarMenuButton 
-										asChild 
+									<SidebarMenuButton
+										asChild
 										tooltip={item.title}
-										className="h-8 text-sm font-medium hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors"
+										className="h-11 md:h-8 text-sm font-medium hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors"
 									>
 										<Link to={item.url} className="flex items-center gap-2">
 											<item.icon className="size-4 opacity-70" />
@@ -87,7 +111,7 @@ export function AppSidebar() {
 							<SidebarMenuItem>
 								<Button
 									variant="outline"
-									className="w-full justify-start gap-2 h-8 text-xs font-medium border-dashed border-border/60 hover:border-border hover:bg-sidebar-accent"
+									className="w-full justify-start gap-2 h-11 md:h-8 text-xs font-medium border-dashed border-border/60 hover:border-border hover:bg-sidebar-accent"
 									size="sm"
 								>
 									<Plus className="size-3.5" />

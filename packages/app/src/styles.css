@@ -146,3 +146,19 @@ code {
     transform: translateX(100%);
   }
 }
+
+/* Mobile touch target utilities - Apple HIG compliant (44x44px minimum) */
+@layer utilities {
+  .touch-target {
+    @apply min-h-11 min-w-11;
+  }
+  
+  .touch-target-desktop {
+    @apply min-h-11 min-w-11 md:min-h-8 md:min-w-8;
+  }
+  
+  /* Mobile-friendly spacing for interactive elements */
+  .touch-spacing {
+    @apply gap-2 md:gap-1;
+  }
+}

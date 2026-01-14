@@ -5,14 +5,23 @@
  * - ssr: false since Zero doesn't support SSR
  * - loader preloads thread and messages for instant navigation
  * - loaderDeps extracts threadId from params for loader use
+ *
+ * AI Integration:
+ * - Uses Zero mutations to create user message + assistant placeholder
+ * - Triggers hub agent via REST API
+ * - MessageBubble handles streaming via SSE internally
+ *
+ * Performance:
+ * - Message parts are fetched in ONE batch query to avoid N+1 problem
+ * - Parts are grouped by message ID and passed down to avoid per-message queries
  */
 
 import { createFileRoute } from "@tanstack/react-router";
+import { useCallback, useMemo } from "react";
 import { ConversationView } from "@/components/chat/ConversationView";
 import { Card } from "@/components/ui/card";
-import { useThreads } from "@/hooks";
-import { queries, useQuery } from "@/store/zero";
-import type { Message } from "@/types/thread";
+import { generateId, triggerRun } from "@/lib/hub-client";
+import { mutators, queries, useQuery, useZero } from "@/store/zero";
 
 export const Route = createFileRoute("/chat/$threadId")({
 	component: RouteComponent,
@@ -31,34 +40,92 @@ export const Route = createFileRoute("/chat/$threadId")({
 
 function RouteComponent() {
 	const { threadId } = Route.useParams();
-	const { threads, addMessage } = useThreads();
+	const zero = useZero();
 
-	// Use Zero query directly for reactive message access
+	// Use Zero queries directly for reactive access
+	// This ensures we see the thread as soon as the optimistic update is applied
+	const [threadRows] = useQuery(queries.threads.byId({ id: threadId }));
 	const [messageRows] = useQuery(queries.messages.byThread({ threadId }));
 
-	const thread = threads.find((t) => t.id === threadId);
+	// Get all message IDs for batch parts query
+	const messageIds = useMemo(
+		() => messageRows.map((m) => m.id),
+		[messageRows],
+	);
 
-	// Convert Zero message rows to app Message type
-	const messages: Message[] = messageRows.map((row: any) => ({
-		id: row.id,
-		threadId: row.thread_id,
-		role: row.role as Message["role"],
-		content: row.content,
-		timestamp: row.created_at ? new Date(row.created_at) : new Date(),
-	}));
+	// Fetch ALL parts for ALL messages in ONE query (avoids N+1 problem)
+	const [allParts] = useQuery(
+		queries.messageParts.byMessages({ messageIds }),
+	);
 
-	const handleSendMessage = (content: string) => {
-		addMessage(threadId, "user", content);
+	// Group parts by message ID for efficient lookup
+	const partsByMessageId = useMemo(() => {
+		const map = new Map<string, typeof allParts>();
+		for (const part of allParts || []) {
+			const existing = map.get(part.message_id) || [];
+			existing.push(part);
+			map.set(part.message_id, existing);
+		}
+		return map;
+	}, [allParts]);
 
-		// Simulate assistant response (placeholder for future AI integration)
-		setTimeout(() => {
-			addMessage(
-				threadId,
-				"assistant",
-				"This is a placeholder response. AI integration coming soon!",
+	// Convert Zero thread row to app Thread type
+	const threadRow = threadRows[0];
+	const thread = useMemo(() => {
+		if (!threadRow) return null;
+
+		return {
+			id: threadRow.id,
+			title: threadRow.title ?? "Untitled",
+			status: (threadRow.status ?? "active") as
+				| "active"
+				| "archived"
+				| "resolved",
+			preview: "",
+			messageCount: messageRows.length,
+			createdAt: new Date(threadRow.created_at ?? 0),
+			updatedAt: new Date(threadRow.updated_at ?? 0),
+		};
+	}, [threadRow, messageRows.length]);
+
+	// Check if any message is currently streaming
+	const isStreaming = useMemo(() => {
+		return messageRows.some(
+			(row) => row.role === "assistant" && row.status === "streaming",
+		);
+	}, [messageRows]);
+
+	const handleSendMessage = useCallback(
+		async (content: string) => {
+			// Generate IDs for both messages upfront
+			const userMessageId = generateId("msg");
+			const assistantMessageId = generateId("msg");
+			const userPartId = generateId("part");
+			const timestamp = Date.now();
+
+			// Create user message + assistant placeholder via Zero mutation
+			// This provides optimistic update - messages appear immediately
+			await zero.mutate(
+				mutators.messages.send({
+					threadId,
+					content,
+					userMessageId,
+					assistantMessageId,
+					userPartId,
+					timestamp,
+				}),
 			);
-		}, 1000);
-	};
+
+			// Trigger the hub agent to generate a response
+			// The agent will stream back via SSE, which MessageBubble handles
+			try {
+				await triggerRun(threadId, assistantMessageId);
+			} catch (error) {
+				console.error("Failed to trigger AI run:", error);
+			}
+		},
+		[threadId, zero],
+	);
 
 	if (!thread) {
 		return (
@@ -76,8 +143,10 @@ function RouteComponent() {
 	return (
 		<ConversationView
 			thread={thread}
-			messages={messages}
+			messages={messageRows}
+			partsByMessageId={partsByMessageId}
 			onSendMessage={handleSendMessage}
+			isStreaming={isStreaming}
 		/>
 	);
 }

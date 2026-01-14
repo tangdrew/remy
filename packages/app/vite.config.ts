@@ -13,6 +13,11 @@ const config = defineConfig({
 		// This is required for zero-cache to call the API endpoints
 		allowedHosts: ["localhost", "host.docker.internal"],
 	},
+	resolve: {
+		// Force production conditions for devlop package to suppress verbose
+		// markdown tokenizer logging from micromark/remark in development
+		conditions: ["module", "browser", "production"],
+	},
 	plugins: [
 		devtools(),
 		nitro(),
