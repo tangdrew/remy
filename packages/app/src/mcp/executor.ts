@@ -15,11 +15,21 @@
  * 6. Returns the result to the AI SDK
  */
 
-import { generateId } from "@remy/core/utils/id";
+import { generateToolCallId } from "@remy/core";
 import { eq } from "drizzle-orm";
-import { getDb } from "~/db/instance";
-import { createPart, type PartStatus } from "~/db/queries/message-parts";
-import { messageParts } from "~/db/schema";
+import { getDb } from "@/db/instance";
+import { createPart } from "@/db/queries/message-parts";
+import { messageParts } from "@/db/schema";
+
+/**
+ * Part status values for message parts
+ */
+type PartStatus = "pending" | "streaming" | "completed" | "error";
+
+// Simple ID generation for parts (not using core's generateId as it doesn't have part_ prefix)
+function generatePartId(): string {
+	return `part_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+}
 
 /**
  * Tool execution context - stores the current message context for tool execution
@@ -106,13 +116,13 @@ export async function executeOnWorker(
 		);
 		return {
 			type: "tool.result",
-			callId: toolCallId || generateId("tc_"),
+			callId: toolCallId || generateToolCallId(),
 			error: { message: "No tool execution context set" },
 		};
 	}
 
-	const partId = generateId("part_");
-	const callId = toolCallId || generateId("tc_");
+	const partId = generatePartId();
+	const callId = toolCallId || generateToolCallId();
 	const partIndex = getNextPartIndex();
 
 	console.log(

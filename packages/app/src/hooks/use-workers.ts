@@ -20,6 +20,7 @@ function convertToWorker(row: any): Worker {
 	return {
 		id: row.id,
 		name: row.name ?? null,
+		secretHash: row.secret_hash ?? "",
 		platform: row.platform ?? null,
 		capabilities: Array.isArray(row.capabilities) ? row.capabilities : [],
 		tools: Array.isArray(row.tools) ? row.tools : null,
