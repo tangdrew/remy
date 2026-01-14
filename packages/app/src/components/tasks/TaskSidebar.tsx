@@ -8,13 +8,13 @@
  * - Anytime: Available tasks without time commitment
  * - Someday: Deferred for later review
  * - Waiting: Blocked tasks
- * - Completed: Done tasks
+ * - Logbook: Completed tasks history
  */
 
 import {
 	Archive,
+	BookOpen,
 	Calendar,
-	CheckCircle2,
 	Clock,
 	Inbox,
 	Layers,
@@ -106,10 +106,10 @@ export function TaskSidebar({
 			status: "waiting",
 		},
 		{
-			label: "Completed",
-			icon: CheckCircle2,
+			label: "Logbook",
+			icon: BookOpen,
 			count: counts.done,
-			color: "text-slate-500",
+			color: "text-green-500",
 			status: "done",
 		},
 	];

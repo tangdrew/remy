@@ -14,6 +14,7 @@
 import { createFileRoute, useSearch } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
+import { LogbookView } from "@/components/tasks/LogbookView";
 import {
 	TaskDetailModal,
 	type TaskFormData,
@@ -147,8 +148,9 @@ function TasksPage() {
 	};
 
 	return (
-		<div className="container mx-auto py-4 px-4 space-y-4 max-w-6xl">
-			{/* Header */}
+		<div className="h-full overflow-y-auto">
+			<div className="container mx-auto py-4 px-4 space-y-4 max-w-6xl">
+				{/* Header */}
 			<div className="flex items-center justify-between">
 				<div className="flex items-center gap-2">
 					<h1 className="text-lg font-medium tracking-tight">Tasks</h1>
@@ -176,6 +178,8 @@ function TasksPage() {
 				<TriageView tasks={filteredTasks} />
 			) : view === "upcoming" ? (
 				<UpcomingView onTaskClick={handleTaskClick} />
+			) : view === "completed" ? (
+				<LogbookView onTaskClick={handleTaskClick} />
 			) : (
 				<TaskList
 					tasks={filteredTasks}
@@ -192,7 +196,8 @@ function TasksPage() {
 				onOpenChange={setDetailModalOpen}
 				onSave={handleSaveTask}
 				onDelete={handleDeleteTask}
-			/>
+				/>
+			</div>
 		</div>
 	);
 }

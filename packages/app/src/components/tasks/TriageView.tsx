@@ -4,8 +4,14 @@
  */
 
 import { format } from "date-fns";
-import { Calendar as CalendarIcon, Trash2 } from "lucide-react";
-import { useState } from "react";
+import {
+	Calendar as CalendarIcon,
+	ChevronLeft,
+	ChevronRight,
+	SkipForward,
+	Trash2,
+} from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,24 +33,81 @@ export function TriageView({ tasks: providedTasks }: TriageViewProps) {
 	const { tasks: allTasks, moveToStatus, deleteTask } = useTasks();
 	const [currentIndex, setCurrentIndex] = useState(0);
 	const [isScheduleOpen, setIsScheduleOpen] = useState(false);
+	const [skippedIds, setSkippedIds] = useState<Set<string>>(new Set());
 
 	// Use provided tasks or filter inbox tasks from all tasks
-	const inboxTasks =
-		providedTasks ||
-		allTasks.filter((task) => task.status === "inbox" && !task.completed);
+	const allInboxTasks = useMemo(
+		() =>
+			providedTasks ||
+			allTasks.filter((task) => task.status === "inbox" && !task.completed),
+		[providedTasks, allTasks],
+	);
+
+	// Separate skipped and unskipped tasks
+	const { unskippedTasks, skippedTasks } = useMemo(() => {
+		const unskipped: Task[] = [];
+		const skipped: Task[] = [];
+		for (const task of allInboxTasks) {
+			if (skippedIds.has(task.id)) {
+				skipped.push(task);
+			} else {
+				unskipped.push(task);
+			}
+		}
+		return { unskippedTasks: unskipped, skippedTasks: skipped };
+	}, [allInboxTasks, skippedIds]);
+
+	// Show unskipped first, then skipped
+	const inboxTasks = useMemo(
+		() => [...unskippedTasks, ...skippedTasks],
+		[unskippedTasks, skippedTasks],
+	);
 
 	const currentTask = inboxTasks[currentIndex];
 	const totalTasks = inboxTasks.length;
+	const isCurrentSkipped = currentTask && skippedIds.has(currentTask.id);
+
+	// Ensure index is valid when tasks change
+	const safeIndex = Math.min(currentIndex, Math.max(0, totalTasks - 1));
+	if (safeIndex !== currentIndex && totalTasks > 0) {
+		setCurrentIndex(safeIndex);
+	}
+
+	// Navigation helpers
+	const moveToNextTask = useCallback(() => {
+		if (currentIndex < totalTasks - 1) {
+			setCurrentIndex(currentIndex + 1);
+		} else if (unskippedTasks.length === 0 && skippedTasks.length > 0) {
+			// All done with unskipped, loop back to skipped
+			setCurrentIndex(0);
+		}
+	}, [currentIndex, totalTasks, unskippedTasks.length, skippedTasks.length]);
+
+	const moveToPrevTask = useCallback(() => {
+		if (currentIndex > 0) {
+			setCurrentIndex(currentIndex - 1);
+		}
+	}, [currentIndex]);
 
 	// Handle triage actions
 	const handleToday = async () => {
 		if (!currentTask) return;
+		setSkippedIds((prev) => {
+			const next = new Set(prev);
+			next.delete(currentTask.id);
+			return next;
+		});
 		await moveToStatus(currentTask.id, "today");
 		moveToNextTask();
 	};
 
 	const handleSchedule = async (date: Date | undefined) => {
 		if (!currentTask || !date) return;
+		setSkippedIds((prev) => {
+			const next = new Set(prev);
+			next.delete(currentTask.id);
+			return next;
+		});
 		await moveToStatus(currentTask.id, "upcoming", date);
 		setIsScheduleOpen(false);
 		moveToNextTask();
@@ -52,18 +115,33 @@ export function TriageView({ tasks: providedTasks }: TriageViewProps) {
 
 	const handleAnytime = async () => {
 		if (!currentTask) return;
+		setSkippedIds((prev) => {
+			const next = new Set(prev);
+			next.delete(currentTask.id);
+			return next;
+		});
 		await moveToStatus(currentTask.id, "anytime");
 		moveToNextTask();
 	};
 
 	const handleSomeday = async () => {
 		if (!currentTask) return;
+		setSkippedIds((prev) => {
+			const next = new Set(prev);
+			next.delete(currentTask.id);
+			return next;
+		});
 		await moveToStatus(currentTask.id, "someday");
 		moveToNextTask();
 	};
 
 	const handleDelete = async () => {
 		if (!currentTask) return;
+		setSkippedIds((prev) => {
+			const next = new Set(prev);
+			next.delete(currentTask.id);
+			return next;
+		});
 		await deleteTask(currentTask.id);
 		// Don't increment index since tasks array will shrink
 		if (currentIndex >= inboxTasks.length - 1) {
@@ -71,14 +149,27 @@ export function TriageView({ tasks: providedTasks }: TriageViewProps) {
 		}
 	};
 
-	const moveToNextTask = () => {
-		// Move to next task, or stay at last index if we're done
-		if (currentIndex < totalTasks - 1) {
+	const handleSkip = useCallback(() => {
+		if (!currentTask) return;
+		setSkippedIds((prev) => new Set(prev).add(currentTask.id));
+		// Move to next unskipped task, or loop
+		if (currentIndex < unskippedTasks.length - 1) {
+			// More unskipped tasks ahead
 			setCurrentIndex(currentIndex + 1);
 		} else {
-			setCurrentIndex(Math.max(0, totalTasks - 2));
+			// No more unskipped, stay at position (skipped task will move to end)
+			setCurrentIndex(Math.min(currentIndex, unskippedTasks.length - 1));
 		}
-	};
+	}, [currentTask, currentIndex, unskippedTasks.length]);
+
+	const handleUnskip = useCallback(() => {
+		if (!currentTask) return;
+		setSkippedIds((prev) => {
+			const next = new Set(prev);
+			next.delete(currentTask.id);
+			return next;
+		});
+	}, [currentTask]);
 
 	// Empty state
 	if (totalTasks === 0) {
@@ -93,15 +184,52 @@ export function TriageView({ tasks: providedTasks }: TriageViewProps) {
 
 	return (
 		<div className="flex flex-col items-center justify-center min-h-[600px] max-w-2xl mx-auto p-4">
-			{/* Progress indicator */}
-			<div className="mb-6 text-sm text-muted-foreground font-medium">
-				{currentIndex + 1} of {totalTasks}
+			{/* Progress indicator with navigation */}
+			<div className="mb-6 flex items-center gap-4">
+				<Button
+					variant="ghost"
+					size="icon"
+					onClick={moveToPrevTask}
+					disabled={currentIndex === 0}
+					className="h-8 w-8"
+				>
+					<ChevronLeft className="h-4 w-4" />
+				</Button>
+				<div className="text-sm text-muted-foreground font-medium min-w-[80px] text-center">
+					{currentIndex + 1} of {totalTasks}
+					{skippedTasks.length > 0 && (
+						<span className="text-xs block text-muted-foreground/60">
+							({skippedTasks.length} skipped)
+						</span>
+					)}
+				</div>
+				<Button
+					variant="ghost"
+					size="icon"
+					onClick={moveToNextTask}
+					disabled={currentIndex >= totalTasks - 1}
+					className="h-8 w-8"
+				>
+					<ChevronRight className="h-4 w-4" />
+				</Button>
 			</div>
 
 			{/* Task card */}
-			<Card className="w-full shadow-lg">
+			<Card
+				className={cn(
+					"w-full shadow-lg transition-opacity",
+					isCurrentSkipped && "opacity-60 border-dashed",
+				)}
+			>
 				<CardHeader>
-					<CardTitle className="text-xl">{currentTask.title}</CardTitle>
+					<div className="flex items-center justify-between">
+						<CardTitle className="text-xl">{currentTask.title}</CardTitle>
+						{isCurrentSkipped && (
+							<span className="text-xs text-muted-foreground bg-muted px-2 py-1 rounded">
+								Skipped
+							</span>
+						)}
+					</div>
 				</CardHeader>
 				<CardContent className="space-y-6">
 					{/* Task description */}
@@ -187,25 +315,54 @@ export function TriageView({ tasks: providedTasks }: TriageViewProps) {
 							Someday
 						</Button>
 
+					<Button
+						onClick={handleDelete}
+						variant="destructive"
+						className="w-full"
+						size="lg"
+					>
+						<Trash2 className="h-4 w-4" />
+						Delete
+					</Button>
+
+					{/* Skip/Unskip button */}
+					{isCurrentSkipped ? (
 						<Button
-							onClick={handleDelete}
-							variant="destructive"
-							className="w-full col-span-2"
+							onClick={handleUnskip}
+							variant="secondary"
+							className="w-full"
 							size="lg"
 						>
-							<Trash2 />
-							Delete
+							Unskip
 						</Button>
-					</div>
-				</CardContent>
-			</Card>
-
-			{/* Navigation hint */}
-			{totalTasks > 1 && (
-				<div className="mt-4 text-xs text-muted-foreground">
-					Completing an action will move to the next task
+					) : (
+						<Button
+							onClick={handleSkip}
+							variant="ghost"
+							className="w-full"
+							size="lg"
+						>
+							<SkipForward className="h-4 w-4" />
+							Skip for now
+						</Button>
+					)}
 				</div>
+			</CardContent>
+		</Card>
+
+		{/* Navigation hint */}
+		<div className="mt-4 text-xs text-muted-foreground text-center max-w-md">
+			{unskippedTasks.length === 0 && skippedTasks.length > 0 ? (
+				<span>
+					All tasks skipped. Review skipped tasks or add new ones to your inbox.
+				</span>
+			) : (
+				<span>
+					Use Skip to come back to a task later. Skipped tasks appear at the
+					end.
+				</span>
 			)}
 		</div>
-	);
+	</div>
+);
 }
