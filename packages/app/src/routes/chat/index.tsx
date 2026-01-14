@@ -41,7 +41,7 @@ function RouteComponent() {
 
 	const handleNewThread = () => {
 		const newThread = createThread(
-			"New Conversation",
+			"", // Title will be auto-generated from first message
 			"What can I help you with today?",
 		);
 		navigate({ to: "/chat/$threadId", params: { threadId: newThread.id } });

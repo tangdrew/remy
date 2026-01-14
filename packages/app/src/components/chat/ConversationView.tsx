@@ -56,7 +56,7 @@ export function ConversationView({
 					</Button>
 				</Link>
 				<div className="flex-1 min-w-0 flex items-center gap-2">
-					<h1 className="font-medium text-sm truncate">{thread.title}</h1>
+					<h1 className="font-medium text-sm truncate">{thread.title || "Untitled Conversation"}</h1>
 					<span className="text-muted-foreground text-xs">-</span>
 					<p className="text-xs text-muted-foreground font-mono">
 						{thread.messageCount} msgs
