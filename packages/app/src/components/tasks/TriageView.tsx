@@ -171,8 +171,8 @@ export function TriageView({ tasks: providedTasks }: TriageViewProps) {
 		});
 	}, [currentTask]);
 
-	// Empty state
-	if (totalTasks === 0) {
+	// Empty state - check both totalTasks and currentTask to handle race conditions
+	if (totalTasks === 0 || !currentTask) {
 		return (
 			<div className="flex flex-col items-center justify-center min-h-[400px] text-muted-foreground">
 				<div className="text-6xl mb-4">📥</div>
