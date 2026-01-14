@@ -419,6 +419,10 @@ const messageMutators = {
 
 	/**
 	 * Send a message and create assistant placeholder
+	 *
+	 * Note: The server may create these records first if Zero sync is slow.
+	 * The server uses ON CONFLICT DO NOTHING, so this insert will succeed
+	 * if the server hasn't created the record yet, or be a no-op if it has.
 	 */
 	send: defineMutator(
 		z.object({
@@ -595,6 +599,37 @@ const scheduleRunMutators = {
 				error_stack: args.error_stack,
 				attempt_number: args.attempt_number,
 				triggered_by: args.triggered_by,
+			});
+		},
+	),
+
+	/**
+	 * Trigger a schedule to run immediately (on-demand)
+	 *
+	 * This mutation creates a schedule run record with status='running'.
+	 * The actual execution is triggered by the mutate.ts endpoint after
+	 * the mutation completes (see /api/zero/mutate.ts).
+	 *
+	 * The run record ID is provided by the client so the UI can track the run
+	 * immediately while the actual execution happens asynchronously.
+	 */
+	trigger: defineMutator(
+		z.object({
+			run_id: z.string(),
+			schedule_id: z.string(),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			// Insert schedule run record with 'running' status
+			// The actual execution is triggered server-side in mutate.ts
+			await tx.mutate.scheduleRuns.insert({
+				id: args.run_id,
+				schedule_id: args.schedule_id,
+				started_at: args.timestamp,
+				scheduled_time: args.timestamp,
+				status: "running",
+				triggered_by: "manual",
+				attempt_number: 1,
 			});
 		},
 	),

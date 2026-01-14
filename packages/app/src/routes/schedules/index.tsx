@@ -38,8 +38,15 @@ export const Route = createFileRoute("/schedules/")({
 
 function SchedulesPage() {
 	const navigate = useNavigate();
-	const { schedules, runs, createSchedule, deleteSchedule, toggleEnabled } =
-		useSchedules();
+	const {
+		schedules,
+		runs,
+		runningSchedules,
+		createSchedule,
+		deleteSchedule,
+		toggleEnabled,
+		triggerSchedule,
+	} = useSchedules();
 	const [isNewDialogOpen, setIsNewDialogOpen] = useState(false);
 
 	const handleNewSchedule = () => {
@@ -82,6 +89,14 @@ function SchedulesPage() {
 		}
 	};
 
+	const handleTriggerSchedule = async (scheduleId: string) => {
+		try {
+			await triggerSchedule(scheduleId);
+		} catch (error) {
+			console.error("Failed to trigger schedule:", error);
+		}
+	};
+
 	return (
 		<div className="container mx-auto py-4 px-4 space-y-4 max-w-6xl">
 			{/* Header */}
@@ -103,8 +118,10 @@ function SchedulesPage() {
 			<ScheduleList
 				schedules={schedules}
 				runs={runs}
+				runningSchedules={runningSchedules}
 				onScheduleClick={handleScheduleClick}
 				onToggleEnabled={handleToggleEnabled}
+				onTrigger={handleTriggerSchedule}
 				onDelete={handleDeleteSchedule}
 			/>
 
