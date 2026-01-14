@@ -12,7 +12,7 @@ import { asc, eq } from 'drizzle-orm'
 import { hashSecret, timingSafeEqual } from '../lib/auth.js'
 import { getDb, initDb } from '../db/instance.js'
 import type { AppDatabase } from '../db/instance.js'
-import { workers } from '../store/schema.js'
+import { workers } from '../db/schema.js'
 
 const DEFAULT_TIMEOUT_MS = 90_000 // 90 seconds
 
@@ -44,7 +44,7 @@ function mapWorkerRow(row: {
 }
 
 /**
- * @deprecated Use initDb() from '~/db/instance' instead.
+ * @deprecated Use initDb() from "@/db/instance' instead.
  * Kept for backwards compatibility during migration.
  */
 export function setWorkersDatabase(db: AppDatabase): void {
