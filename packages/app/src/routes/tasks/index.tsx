@@ -14,6 +14,7 @@
 import { createFileRoute, useSearch } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
+import { InboxView } from "@/components/tasks/InboxView";
 import { LogbookView } from "@/components/tasks/LogbookView";
 import {
 	TaskDetailModal,
@@ -25,7 +26,6 @@ import {
 } from "@/components/tasks/TaskFilters";
 import { TaskList } from "@/components/tasks/TaskList";
 import { TodayView } from "@/components/tasks/TodayView";
-import { TriageView } from "@/components/tasks/TriageView";
 import { UpcomingView } from "@/components/tasks/UpcomingView";
 import { Button } from "@/components/ui/button";
 import { useTasks } from "@/hooks";
@@ -175,7 +175,12 @@ function TasksPage() {
 					onUpdateSortOrder={updateSortOrder}
 				/>
 			) : view === "inbox" ? (
-				<TriageView tasks={filteredTasks} />
+				<InboxView
+					tasks={tasks}
+					onTaskClick={handleTaskClick}
+					onToggleComplete={toggleComplete}
+					onUpdateSortOrder={updateSortOrder}
+				/>
 			) : view === "upcoming" ? (
 				<UpcomingView onTaskClick={handleTaskClick} />
 			) : view === "completed" ? (
