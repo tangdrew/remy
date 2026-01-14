@@ -227,9 +227,9 @@ export function TaskDetailModal({
 						</div>
 					</div>
 
-					{formData.status === "upcoming" && (
+					<div className="grid grid-cols-2 gap-4">
 						<div className="space-y-2">
-							<Label htmlFor={scheduledAtId}>Scheduled Date *</Label>
+							<Label htmlFor={scheduledAtId}>Start Date</Label>
 							<Popover>
 								<PopoverTrigger asChild>
 									<Button
@@ -242,7 +242,7 @@ export function TaskDetailModal({
 										<CalendarIcon className="mr-2 h-4 w-4" />
 										{formData.scheduledAt
 											? format(formData.scheduledAt, "PPP")
-											: "Pick a date"}
+											: "When to start"}
 									</Button>
 								</PopoverTrigger>
 								<PopoverContent className="w-auto p-0" align="start">
@@ -250,43 +250,76 @@ export function TaskDetailModal({
 										mode="single"
 										selected={formData.scheduledAt}
 										onSelect={(date) =>
-											setFormData((prev) => ({ ...prev, scheduledAt: date }))
+											setFormData((prev) => ({
+												...prev,
+												scheduledAt: date,
+												// Auto-set status to upcoming when scheduled date is set
+												status: date ? "upcoming" : prev.status,
+											}))
 										}
 										initialFocus
 									/>
 								</PopoverContent>
 							</Popover>
-						</div>
-					)}
-
-					<div className="space-y-2">
-						<Label>Due Date</Label>
-						<Popover>
-							<PopoverTrigger asChild>
-								<Button
-									variant="outline"
-									className={cn(
-										"w-full justify-start text-left font-normal",
-										!formData.dueDate && "text-muted-foreground",
-									)}
-								>
-									<CalendarIcon className="mr-2 h-4 w-4" />
-									{formData.dueDate
-										? format(formData.dueDate, "PPP")
-										: "Pick a date"}
-								</Button>
-							</PopoverTrigger>
-							<PopoverContent className="w-auto p-0" align="start">
-								<Calendar
-									mode="single"
-									selected={formData.dueDate}
-									onSelect={(date) =>
-										setFormData((prev) => ({ ...prev, dueDate: date }))
+							{formData.scheduledAt && (
+								<button
+									type="button"
+									onClick={() =>
+										setFormData((prev) => ({
+											...prev,
+											scheduledAt: undefined,
+										}))
 									}
-									initialFocus
-								/>
-							</PopoverContent>
-						</Popover>
+									className="text-xs text-muted-foreground hover:text-foreground"
+								>
+									Clear start date
+								</button>
+							)}
+						</div>
+
+						<div className="space-y-2">
+							<Label>Due Date</Label>
+							<Popover>
+								<PopoverTrigger asChild>
+									<Button
+										variant="outline"
+										className={cn(
+											"w-full justify-start text-left font-normal",
+											!formData.dueDate && "text-muted-foreground",
+										)}
+									>
+										<CalendarIcon className="mr-2 h-4 w-4" />
+										{formData.dueDate
+											? format(formData.dueDate, "PPP")
+											: "Deadline"}
+									</Button>
+								</PopoverTrigger>
+								<PopoverContent className="w-auto p-0" align="start">
+									<Calendar
+										mode="single"
+										selected={formData.dueDate}
+										onSelect={(date) =>
+											setFormData((prev) => ({ ...prev, dueDate: date }))
+										}
+										initialFocus
+									/>
+								</PopoverContent>
+							</Popover>
+							{formData.dueDate && (
+								<button
+									type="button"
+									onClick={() =>
+										setFormData((prev) => ({
+											...prev,
+											dueDate: undefined,
+										}))
+									}
+									className="text-xs text-muted-foreground hover:text-foreground"
+								>
+									Clear due date
+								</button>
+							)}
+						</div>
 					</div>
 
 					<div className="space-y-2">
