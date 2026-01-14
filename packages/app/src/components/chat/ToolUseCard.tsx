@@ -48,7 +48,7 @@ export function ToolUseCard({ toolCall }: ToolUseCardProps) {
 							</pre>
 						</div>
 
-						{toolCall.result && (
+						{toolCall.result !== undefined && (
 							<div>
 								<p className="text-xs font-medium text-muted-foreground mb-1">
 									Result:

@@ -10,15 +10,22 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as WorkersIndexRouteImport } from './routes/workers/index'
+import { Route as TopologyIndexRouteImport } from './routes/topology/index'
 import { Route as TasksIndexRouteImport } from './routes/tasks/index'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
+import { Route as SchedulesIndexRouteImport } from './routes/schedules/index'
 import { Route as HabitsIndexRouteImport } from './routes/habits/index'
 import { Route as FilesIndexRouteImport } from './routes/files/index'
 import { Route as ChatIndexRouteImport } from './routes/chat/index'
+import { Route as ApprovalsIndexRouteImport } from './routes/approvals/index'
+import { Route as SchedulesScheduleIdRouteImport } from './routes/schedules/$scheduleId'
 import { Route as ChatThreadIdRouteImport } from './routes/chat/$threadId'
 import { Route as DemoStartServerFuncsRouteImport } from './routes/demo/start.server-funcs'
 import { Route as DemoStartApiRequestRouteImport } from './routes/demo/start.api-request'
 import { Route as DemoApiNamesRouteImport } from './routes/demo/api.names'
+import { Route as ApiZeroQueryRouteImport } from './routes/api/zero/query'
+import { Route as ApiZeroMutateRouteImport } from './routes/api/zero/mutate'
 import { Route as DemoStartSsrIndexRouteImport } from './routes/demo/start.ssr.index'
 import { Route as DemoStartSsrSpaModeRouteImport } from './routes/demo/start.ssr.spa-mode'
 import { Route as DemoStartSsrFullSsrRouteImport } from './routes/demo/start.ssr.full-ssr'
@@ -29,6 +36,16 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WorkersIndexRoute = WorkersIndexRouteImport.update({
+  id: '/workers/',
+  path: '/workers/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TopologyIndexRoute = TopologyIndexRouteImport.update({
+  id: '/topology/',
+  path: '/topology/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TasksIndexRoute = TasksIndexRouteImport.update({
   id: '/tasks/',
   path: '/tasks/',
@@ -37,6 +54,11 @@ const TasksIndexRoute = TasksIndexRouteImport.update({
 const SettingsIndexRoute = SettingsIndexRouteImport.update({
   id: '/settings/',
   path: '/settings/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SchedulesIndexRoute = SchedulesIndexRouteImport.update({
+  id: '/schedules/',
+  path: '/schedules/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HabitsIndexRoute = HabitsIndexRouteImport.update({
@@ -52,6 +74,16 @@ const FilesIndexRoute = FilesIndexRouteImport.update({
 const ChatIndexRoute = ChatIndexRouteImport.update({
   id: '/chat/',
   path: '/chat/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApprovalsIndexRoute = ApprovalsIndexRouteImport.update({
+  id: '/approvals/',
+  path: '/approvals/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SchedulesScheduleIdRoute = SchedulesScheduleIdRouteImport.update({
+  id: '/schedules/$scheduleId',
+  path: '/schedules/$scheduleId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ChatThreadIdRoute = ChatThreadIdRouteImport.update({
@@ -72,6 +104,16 @@ const DemoStartApiRequestRoute = DemoStartApiRequestRouteImport.update({
 const DemoApiNamesRoute = DemoApiNamesRouteImport.update({
   id: '/demo/api/names',
   path: '/demo/api/names',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiZeroQueryRoute = ApiZeroQueryRouteImport.update({
+  id: '/api/zero/query',
+  path: '/api/zero/query',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiZeroMutateRoute = ApiZeroMutateRouteImport.update({
+  id: '/api/zero/mutate',
+  path: '/api/zero/mutate',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DemoStartSsrIndexRoute = DemoStartSsrIndexRouteImport.update({
@@ -98,11 +140,18 @@ const DemoStartSsrDataOnlyRoute = DemoStartSsrDataOnlyRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/chat/$threadId': typeof ChatThreadIdRoute
+  '/schedules/$scheduleId': typeof SchedulesScheduleIdRoute
+  '/approvals': typeof ApprovalsIndexRoute
   '/chat': typeof ChatIndexRoute
   '/files': typeof FilesIndexRoute
   '/habits': typeof HabitsIndexRoute
+  '/schedules': typeof SchedulesIndexRoute
   '/settings': typeof SettingsIndexRoute
   '/tasks': typeof TasksIndexRoute
+  '/topology': typeof TopologyIndexRoute
+  '/workers': typeof WorkersIndexRoute
+  '/api/zero/mutate': typeof ApiZeroMutateRoute
+  '/api/zero/query': typeof ApiZeroQueryRoute
   '/demo/api/names': typeof DemoApiNamesRoute
   '/demo/start/api-request': typeof DemoStartApiRequestRoute
   '/demo/start/server-funcs': typeof DemoStartServerFuncsRoute
@@ -114,11 +163,18 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/chat/$threadId': typeof ChatThreadIdRoute
+  '/schedules/$scheduleId': typeof SchedulesScheduleIdRoute
+  '/approvals': typeof ApprovalsIndexRoute
   '/chat': typeof ChatIndexRoute
   '/files': typeof FilesIndexRoute
   '/habits': typeof HabitsIndexRoute
+  '/schedules': typeof SchedulesIndexRoute
   '/settings': typeof SettingsIndexRoute
   '/tasks': typeof TasksIndexRoute
+  '/topology': typeof TopologyIndexRoute
+  '/workers': typeof WorkersIndexRoute
+  '/api/zero/mutate': typeof ApiZeroMutateRoute
+  '/api/zero/query': typeof ApiZeroQueryRoute
   '/demo/api/names': typeof DemoApiNamesRoute
   '/demo/start/api-request': typeof DemoStartApiRequestRoute
   '/demo/start/server-funcs': typeof DemoStartServerFuncsRoute
@@ -131,11 +187,18 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/chat/$threadId': typeof ChatThreadIdRoute
+  '/schedules/$scheduleId': typeof SchedulesScheduleIdRoute
+  '/approvals/': typeof ApprovalsIndexRoute
   '/chat/': typeof ChatIndexRoute
   '/files/': typeof FilesIndexRoute
   '/habits/': typeof HabitsIndexRoute
+  '/schedules/': typeof SchedulesIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/tasks/': typeof TasksIndexRoute
+  '/topology/': typeof TopologyIndexRoute
+  '/workers/': typeof WorkersIndexRoute
+  '/api/zero/mutate': typeof ApiZeroMutateRoute
+  '/api/zero/query': typeof ApiZeroQueryRoute
   '/demo/api/names': typeof DemoApiNamesRoute
   '/demo/start/api-request': typeof DemoStartApiRequestRoute
   '/demo/start/server-funcs': typeof DemoStartServerFuncsRoute
@@ -149,11 +212,18 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/chat/$threadId'
+    | '/schedules/$scheduleId'
+    | '/approvals'
     | '/chat'
     | '/files'
     | '/habits'
+    | '/schedules'
     | '/settings'
     | '/tasks'
+    | '/topology'
+    | '/workers'
+    | '/api/zero/mutate'
+    | '/api/zero/query'
     | '/demo/api/names'
     | '/demo/start/api-request'
     | '/demo/start/server-funcs'
@@ -165,11 +235,18 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/chat/$threadId'
+    | '/schedules/$scheduleId'
+    | '/approvals'
     | '/chat'
     | '/files'
     | '/habits'
+    | '/schedules'
     | '/settings'
     | '/tasks'
+    | '/topology'
+    | '/workers'
+    | '/api/zero/mutate'
+    | '/api/zero/query'
     | '/demo/api/names'
     | '/demo/start/api-request'
     | '/demo/start/server-funcs'
@@ -181,11 +258,18 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/chat/$threadId'
+    | '/schedules/$scheduleId'
+    | '/approvals/'
     | '/chat/'
     | '/files/'
     | '/habits/'
+    | '/schedules/'
     | '/settings/'
     | '/tasks/'
+    | '/topology/'
+    | '/workers/'
+    | '/api/zero/mutate'
+    | '/api/zero/query'
     | '/demo/api/names'
     | '/demo/start/api-request'
     | '/demo/start/server-funcs'
@@ -198,11 +282,18 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ChatThreadIdRoute: typeof ChatThreadIdRoute
+  SchedulesScheduleIdRoute: typeof SchedulesScheduleIdRoute
+  ApprovalsIndexRoute: typeof ApprovalsIndexRoute
   ChatIndexRoute: typeof ChatIndexRoute
   FilesIndexRoute: typeof FilesIndexRoute
   HabitsIndexRoute: typeof HabitsIndexRoute
+  SchedulesIndexRoute: typeof SchedulesIndexRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
   TasksIndexRoute: typeof TasksIndexRoute
+  TopologyIndexRoute: typeof TopologyIndexRoute
+  WorkersIndexRoute: typeof WorkersIndexRoute
+  ApiZeroMutateRoute: typeof ApiZeroMutateRoute
+  ApiZeroQueryRoute: typeof ApiZeroQueryRoute
   DemoApiNamesRoute: typeof DemoApiNamesRoute
   DemoStartApiRequestRoute: typeof DemoStartApiRequestRoute
   DemoStartServerFuncsRoute: typeof DemoStartServerFuncsRoute
@@ -221,6 +312,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/workers/': {
+      id: '/workers/'
+      path: '/workers'
+      fullPath: '/workers'
+      preLoaderRoute: typeof WorkersIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/topology/': {
+      id: '/topology/'
+      path: '/topology'
+      fullPath: '/topology'
+      preLoaderRoute: typeof TopologyIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tasks/': {
       id: '/tasks/'
       path: '/tasks'
@@ -233,6 +338,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/schedules/': {
+      id: '/schedules/'
+      path: '/schedules'
+      fullPath: '/schedules'
+      preLoaderRoute: typeof SchedulesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/habits/': {
@@ -254,6 +366,20 @@ declare module '@tanstack/react-router' {
       path: '/chat'
       fullPath: '/chat'
       preLoaderRoute: typeof ChatIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/approvals/': {
+      id: '/approvals/'
+      path: '/approvals'
+      fullPath: '/approvals'
+      preLoaderRoute: typeof ApprovalsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/schedules/$scheduleId': {
+      id: '/schedules/$scheduleId'
+      path: '/schedules/$scheduleId'
+      fullPath: '/schedules/$scheduleId'
+      preLoaderRoute: typeof SchedulesScheduleIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/chat/$threadId': {
@@ -282,6 +408,20 @@ declare module '@tanstack/react-router' {
       path: '/demo/api/names'
       fullPath: '/demo/api/names'
       preLoaderRoute: typeof DemoApiNamesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/zero/query': {
+      id: '/api/zero/query'
+      path: '/api/zero/query'
+      fullPath: '/api/zero/query'
+      preLoaderRoute: typeof ApiZeroQueryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/zero/mutate': {
+      id: '/api/zero/mutate'
+      path: '/api/zero/mutate'
+      fullPath: '/api/zero/mutate'
+      preLoaderRoute: typeof ApiZeroMutateRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/demo/start/ssr/': {
@@ -318,11 +458,18 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ChatThreadIdRoute: ChatThreadIdRoute,
+  SchedulesScheduleIdRoute: SchedulesScheduleIdRoute,
+  ApprovalsIndexRoute: ApprovalsIndexRoute,
   ChatIndexRoute: ChatIndexRoute,
   FilesIndexRoute: FilesIndexRoute,
   HabitsIndexRoute: HabitsIndexRoute,
+  SchedulesIndexRoute: SchedulesIndexRoute,
   SettingsIndexRoute: SettingsIndexRoute,
   TasksIndexRoute: TasksIndexRoute,
+  TopologyIndexRoute: TopologyIndexRoute,
+  WorkersIndexRoute: WorkersIndexRoute,
+  ApiZeroMutateRoute: ApiZeroMutateRoute,
+  ApiZeroQueryRoute: ApiZeroQueryRoute,
   DemoApiNamesRoute: DemoApiNamesRoute,
   DemoStartApiRequestRoute: DemoStartApiRequestRoute,
   DemoStartServerFuncsRoute: DemoStartServerFuncsRoute,

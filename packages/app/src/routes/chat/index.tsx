@@ -6,9 +6,13 @@
  * - loader preloads thread data for instant navigation
  */
 
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import {
+	createFileRoute,
+	useNavigate,
+	useSearch,
+} from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { ThreadList } from "@/components/chat/ThreadList";
+import { type ThreadFilter, ThreadList } from "@/components/chat/ThreadList";
 import { Button } from "@/components/ui/button";
 import { useThreads } from "@/hooks";
 import { queries } from "@/store/zero";
@@ -17,6 +21,12 @@ export const Route = createFileRoute("/chat/")({
 	component: RouteComponent,
 	// Zero doesn't support SSR
 	ssr: false,
+	// Validate search params
+	validateSearch: (search: Record<string, unknown>) => {
+		return {
+			filter: (search.filter as ThreadFilter) || "all",
+		};
+	},
 	// Preload threads when navigating to this route
 	loader: async ({ context }) => {
 		// Guard against Zero not being initialized yet (first render before ZeroInit runs)
@@ -26,6 +36,7 @@ export const Route = createFileRoute("/chat/")({
 
 function RouteComponent() {
 	const navigate = useNavigate();
+	const { filter } = useSearch({ from: "/chat/" });
 	const { threads, archiveThread, deleteThread, createThread } = useThreads();
 
 	const handleNewThread = () => {
@@ -34,6 +45,13 @@ function RouteComponent() {
 			"What can I help you with today?",
 		);
 		navigate({ to: "/chat/$threadId", params: { threadId: newThread.id } });
+	};
+
+	const handleFilterChange = (newFilter: ThreadFilter) => {
+		navigate({
+			to: "/chat",
+			search: { filter: newFilter },
+		});
 	};
 
 	return (
@@ -50,6 +68,8 @@ function RouteComponent() {
 				threads={threads}
 				onArchive={archiveThread}
 				onDelete={deleteThread}
+				filter={filter}
+				onFilterChange={handleFilterChange}
 			/>
 		</div>
 	);

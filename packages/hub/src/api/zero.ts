@@ -166,6 +166,8 @@ export async function zeroMutateHandler(c: Context) {
           mutatorName,
           id: mutation.id,
           clientID: mutation.clientID,
+          availableMutators: Object.keys(mutators),
+          threadsKeys: mutators.threads ? Object.keys(mutators.threads) : 'threads not found',
         })
 
         // Execute the mutation in a transaction

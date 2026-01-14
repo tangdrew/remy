@@ -17,13 +17,13 @@ export function ViewSwitcher({ view, onViewChange }: ViewSwitcherProps) {
 			onValueChange={(v) => onViewChange(v as "board" | "list")}
 		>
 			<TabsList>
-				<TabsTrigger value="board" className="gap-2">
-					<LayoutGrid className="h-4 w-4" />
-					Board
-				</TabsTrigger>
 				<TabsTrigger value="list" className="gap-2">
 					<List className="h-4 w-4" />
 					List
+				</TabsTrigger>
+				<TabsTrigger value="board" className="gap-2">
+					<LayoutGrid className="h-4 w-4" />
+					Board
 				</TabsTrigger>
 			</TabsList>
 		</Tabs>

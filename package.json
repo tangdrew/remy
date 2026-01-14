@@ -36,6 +36,8 @@
     "typescript": "5.9.3"
   },
   "dependencies": {
-    "eventsource": "4.1.0"
+    "eventsource": "4.1.0",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1"
   }
 }

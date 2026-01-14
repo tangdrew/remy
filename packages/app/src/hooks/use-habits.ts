@@ -61,8 +61,9 @@ interface UseHabitsReturn {
  */
 function convertZeroHabitToApp(row: any): Habit {
 	// Determine app type from tracking_type
-	const type: HabitType = row.tracking_type === "numeric" ? "quantity" : "boolean";
-	
+	const type: HabitType =
+		row.tracking_type === "numeric" ? "quantity" : "boolean";
+
 	return {
 		id: row.id,
 		name: row.name,
@@ -80,10 +81,9 @@ function convertZeroHabitToApp(row: any): Habit {
  */
 function convertZeroEntryToApp(row: any, habitType: HabitType): HabitEntry {
 	// For quantity habits, use value; for boolean habits, use completed flag
-	const completed = habitType === "quantity" 
-		? (row.value ?? 0)
-		: (row.completed ?? false);
-	
+	const completed =
+		habitType === "quantity" ? (row.value ?? 0) : (row.completed ?? false);
+
 	return {
 		id: row.id,
 		habitId: row.habit_id,
@@ -114,8 +114,9 @@ export function useHabits(): UseHabitsReturn {
 	// Build habit type lookup for entry conversion
 	const habitTypeMap = useMemo(() => {
 		const map = new Map<string, HabitType>();
-		habitsRows.forEach(row => {
-			const type: HabitType = row.tracking_type === "numeric" ? "quantity" : "boolean";
+		habitsRows.forEach((row) => {
+			const type: HabitType =
+				row.tracking_type === "numeric" ? "quantity" : "boolean";
 			map.set(row.id, type);
 		});
 		return map;
@@ -123,99 +124,116 @@ export function useHabits(): UseHabitsReturn {
 
 	// Convert all entries to app types
 	const entries = useMemo(() => {
-		return entriesRows.map(row => {
+		return entriesRows.map((row) => {
 			const habitType = habitTypeMap.get(row.habit_id) ?? "boolean";
 			return convertZeroEntryToApp(row, habitType);
 		});
 	}, [entriesRows, habitTypeMap]);
 
-	const createHabit = useCallback((input: CreateHabitInput): Habit => {
-		const id = generateHabitId();
-		const timestamp = Date.now();
-		
-		// Map app type to core tracking type and frequency
-		const trackingType = input.type === "quantity" ? "numeric" : "boolean";
-		
-		zero.mutate(mutators.habits.create({
-			id,
-			name: input.name,
-			frequency_type: "daily", // Default to daily
-			tracking_type: trackingType,
-			target_value: input.target,
-			unit: input.unit,
-			enabled: true,
-			timestamp,
-		}));
+	const createHabit = useCallback(
+		(input: CreateHabitInput): Habit => {
+			const id = generateHabitId();
+			const timestamp = Date.now();
 
-		// Return optimistic result
-		return {
-			id,
-			name: input.name,
-			type: input.type,
-			target: input.target,
-			unit: input.unit,
-			createdAt: new Date(timestamp),
-			archived: false,
-		};
-	}, [zero]);
+			// Map app type to core tracking type and frequency
+			const trackingType = input.type === "quantity" ? "numeric" : "boolean";
+
+			zero.mutate(
+				mutators.habits.create({
+					id,
+					name: input.name,
+					frequency_type: "daily", // Default to daily
+					tracking_type: trackingType,
+					target_value: input.target,
+					unit: input.unit,
+					enabled: true,
+					timestamp,
+				}),
+			);
+
+			// Return optimistic result
+			return {
+				id,
+				name: input.name,
+				type: input.type,
+				target: input.target,
+				unit: input.unit,
+				createdAt: new Date(timestamp),
+				archived: false,
+			};
+		},
+		[zero],
+	);
 
 	const updateHabit = useCallback(
 		(habitId: string, updates: Partial<Omit<Habit, "id" | "createdAt">>) => {
 			const timestamp = Date.now();
-			
+
 			// Map updates from app types to core types
 			const coreUpdates: any = {
 				id: habitId,
 				timestamp,
 			};
-			
+
 			if (updates.name !== undefined) coreUpdates.name = updates.name;
 			if (updates.type !== undefined) {
-				coreUpdates.tracking_type = updates.type === "quantity" ? "numeric" : "boolean";
+				coreUpdates.tracking_type =
+					updates.type === "quantity" ? "numeric" : "boolean";
 			}
-			if (updates.target !== undefined) coreUpdates.target_value = updates.target;
+			if (updates.target !== undefined)
+				coreUpdates.target_value = updates.target;
 			if (updates.unit !== undefined) coreUpdates.unit = updates.unit;
-			if (updates.archived !== undefined) coreUpdates.enabled = !updates.archived;
-			
+			if (updates.archived !== undefined)
+				coreUpdates.enabled = !updates.archived;
+
 			zero.mutate(mutators.habits.update(coreUpdates));
 		},
 		[zero],
 	);
 
-	const deleteHabit = useCallback((habitId: string) => {
-		zero.mutate(mutators.habits.delete({ id: habitId }));
-	}, [zero]);
+	const deleteHabit = useCallback(
+		(habitId: string) => {
+			zero.mutate(mutators.habits.delete({ id: habitId }));
+		},
+		[zero],
+	);
 
-	const archiveHabit = useCallback((habitId: string) => {
-		zero.mutate(mutators.habits.update({
-			id: habitId,
-			enabled: false,
-			timestamp: Date.now(),
-		}));
-	}, [zero]);
+	const archiveHabit = useCallback(
+		(habitId: string) => {
+			zero.mutate(
+				mutators.habits.update({
+					id: habitId,
+					enabled: false,
+					timestamp: Date.now(),
+				}),
+			);
+		},
+		[zero],
+	);
 
 	const logEntry = useCallback(
 		(input: LogEntryInput): HabitEntry => {
 			const id = generateEntryId(input.habitId, input.date);
 			const timestamp = Date.now();
-			
-			// Determine if this is a boolean or quantity habit
-			const habitType = habitTypeMap.get(input.habitId) ?? "boolean";
-			
+
 			// Map completed field to core fields
 			const isBoolean = typeof input.completed === "boolean";
-			const completed = isBoolean ? input.completed : input.completed > 0;
+			const completed: boolean = isBoolean
+				? (input.completed as boolean)
+				: (input.completed as number) > 0;
 			const value = isBoolean ? undefined : (input.completed as number);
-			
-			zero.mutate(mutators.habitEntries.upsert({
-				id,
-				habit_id: input.habitId,
-				date: input.date,
-				completed,
-				value,
-				notes: input.notes,
-				timestamp,
-			}));
+
+			zero.mutate(
+				mutators.habitEntries.upsert({
+					id,
+					habit_id: input.habitId,
+					date: input.date,
+					completed,
+					value,
+					notes: input.notes,
+					timestamp,
+				}),
+			);
 
 			// Return optimistic result
 			return {
@@ -226,27 +244,32 @@ export function useHabits(): UseHabitsReturn {
 				notes: input.notes,
 			};
 		},
-		[zero, habitTypeMap],
+		[zero],
 	);
 
 	const updateEntry = useCallback(
 		(entryId: string, completed: boolean | number, notes?: string) => {
 			// Determine type from completed value
 			const isBoolean = typeof completed === "boolean";
-			
-			zero.mutate(mutators.habitEntries.update({
-				id: entryId,
-				completed: isBoolean ? completed : completed > 0,
-				value: isBoolean ? undefined : (completed as number),
-				notes,
-			}));
+
+			zero.mutate(
+				mutators.habitEntries.update({
+					id: entryId,
+					completed: isBoolean ? completed : completed > 0,
+					value: isBoolean ? undefined : (completed as number),
+					notes,
+				}),
+			);
 		},
 		[zero],
 	);
 
-	const deleteEntry = useCallback((entryId: string) => {
-		zero.mutate(mutators.habitEntries.delete({ id: entryId }));
-	}, [zero]);
+	const deleteEntry = useCallback(
+		(entryId: string) => {
+			zero.mutate(mutators.habitEntries.delete({ id: entryId }));
+		},
+		[zero],
+	);
 
 	const getHabitEntries = useCallback(
 		(habitId: string, startDate?: string, endDate?: string): HabitEntry[] => {

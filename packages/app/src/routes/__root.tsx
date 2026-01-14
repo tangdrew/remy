@@ -8,8 +8,8 @@ import {
 import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools";
 import { AppLayout } from "../components/layout/AppLayout";
 import { ThemeProvider } from "../components/ThemeProvider";
-import { ZeroInit } from "../store/zero";
 import type { RouterContext } from "../router";
+import { ZeroInit } from "../store/zero";
 
 import appCss from "../styles.css?url";
 

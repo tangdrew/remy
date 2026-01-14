@@ -1,5 +1,5 @@
-import { createRouter } from "@tanstack/react-router";
 import type { Zero } from "@rocicorp/zero";
+import { createRouter } from "@tanstack/react-router";
 
 // Import the generated route tree
 import { routeTree } from "./routeTree.gen";
@@ -7,7 +7,7 @@ import { routeTree } from "./routeTree.gen";
 /**
  * Router context type
  * Zero is passed through context so route loaders can preload data
- * 
+ *
  * We use Zero<any, any> to avoid complex type inference issues.
  * Type safety is maintained via the useZero() hook which is properly typed.
  */
@@ -18,7 +18,7 @@ export interface RouterContext {
 
 /**
  * Create a new router instance
- * 
+ *
  * Following ztunes patterns:
  * - Zero is passed through context for loader access
  * - defaultPreload: 'viewport' enables preloading on hover

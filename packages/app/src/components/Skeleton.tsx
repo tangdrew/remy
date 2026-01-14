@@ -67,11 +67,14 @@ export function HabitCardSkeleton() {
 					<Skeleton className="h-5 w-1/2" />
 					<Skeleton className="h-4 w-20" />
 				</div>
-			<div className="grid grid-cols-7 gap-2">
-				{Array.from({ length: 7 }, (_, i) => (
-					<Skeleton key={`habit-day-${i + 1}`} className="aspect-square rounded" />
-				))}
-			</div>
+				<div className="grid grid-cols-7 gap-2">
+					{Array.from({ length: 7 }, (_, i) => (
+						<Skeleton
+							key={`habit-day-${i + 1}`}
+							className="aspect-square rounded"
+						/>
+					))}
+				</div>
 			</div>
 		</Card>
 	);
