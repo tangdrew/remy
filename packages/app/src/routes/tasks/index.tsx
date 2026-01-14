@@ -1,5 +1,9 @@
 /**
- * Tasks route - Eisenhower Matrix task management interface
+ * Tasks route - GTD-style task management interface
+ *
+ * Features two views:
+ * - List view: GTD-focused with Inbox and Next Actions sections
+ * - Board view: Eisenhower Matrix for prioritization
  *
  * Following ztunes patterns:
  * - ssr: false since Zero doesn't support SSR
@@ -13,19 +17,23 @@ import {
 	useSearch,
 } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { TaskBoard } from "@/components/tasks/TaskBoard";
 import {
 	TaskDetailModal,
 	type TaskFormData,
 } from "@/components/tasks/TaskDetailModal";
+import {
+	type TaskFilterState,
+	TaskFilters,
+} from "@/components/tasks/TaskFilters";
 import { TaskInbox } from "@/components/tasks/TaskInbox";
 import { TaskList } from "@/components/tasks/TaskList";
 import { ViewSwitcher } from "@/components/tasks/ViewSwitcher";
 import { Button } from "@/components/ui/button";
 import { useTasks } from "@/hooks";
-import type { Task } from "@/types/task";
 import { queries } from "@/store/zero";
+import type { Task } from "@/types/task";
 
 export const Route = createFileRoute("/tasks/")({
 	component: TasksPage,
@@ -33,7 +41,7 @@ export const Route = createFileRoute("/tasks/")({
 	ssr: false,
 	validateSearch: (search: Record<string, unknown>) => {
 		return {
-			view: (search.view as "board" | "list") || "board",
+			view: (search.view as "board" | "list") || "list",
 		};
 	},
 	// Preload task data when this route is about to be visited
@@ -55,10 +63,44 @@ function TasksPage() {
 		deleteTask,
 		moveToQuadrant,
 		toggleComplete,
+		updateSortOrder,
 	} = useTasks();
 
 	const [selectedTask, setSelectedTask] = useState<Task | null>(null);
 	const [detailModalOpen, setDetailModalOpen] = useState(false);
+	const [filters, setFilters] = useState<TaskFilterState>({
+		priorities: [],
+		quadrants: [],
+		showCompleted: true,
+		showActive: true,
+	});
+
+	// Apply filters to tasks
+	const filteredTasks = useMemo(() => {
+		return tasks.filter((task) => {
+			// Filter by completion status
+			if (!filters.showCompleted && task.completed) return false;
+			if (!filters.showActive && !task.completed) return false;
+
+			// Filter by priority (if any selected)
+			if (
+				filters.priorities.length > 0 &&
+				!filters.priorities.includes(task.priority)
+			) {
+				return false;
+			}
+
+			// Filter by quadrant (if any selected)
+			if (
+				filters.quadrants.length > 0 &&
+				!filters.quadrants.includes(task.quadrant)
+			) {
+				return false;
+			}
+
+			return true;
+		});
+	}, [tasks, filters]);
 
 	const handleViewChange = (newView: "board" | "list") => {
 		navigate({
@@ -97,10 +139,11 @@ function TasksPage() {
 					<h1 className="text-lg font-medium tracking-tight">Tasks</h1>
 					<span className="text-muted-foreground text-sm">/</span>
 					<p className="text-sm text-muted-foreground">
-						Eisenhower Matrix
+						{view === "list" ? "GTD" : "Eisenhower Matrix"}
 					</p>
 				</div>
 				<div className="flex items-center gap-2">
+					<TaskFilters filters={filters} onFiltersChange={setFilters} />
 					<ViewSwitcher view={view} onViewChange={handleViewChange} />
 					<Button onClick={handleNewTask} size="sm" className="h-8">
 						<Plus className="mr-1.5 h-3.5 w-3.5" />
@@ -113,17 +156,18 @@ function TasksPage() {
 			{view === "board" ? (
 				<div className="space-y-4">
 					<TaskBoard
-						tasks={tasks}
+						tasks={filteredTasks}
 						onMoveTask={moveToQuadrant}
 						onTaskClick={handleTaskClick}
 					/>
-					<TaskInbox tasks={tasks} onTaskClick={handleTaskClick} />
+					<TaskInbox tasks={filteredTasks} onTaskClick={handleTaskClick} />
 				</div>
 			) : (
 				<TaskList
-					tasks={tasks}
+					tasks={filteredTasks}
 					onTaskClick={handleTaskClick}
 					onToggleComplete={toggleComplete}
+					onUpdateSortOrder={updateSortOrder}
 				/>
 			)}
 

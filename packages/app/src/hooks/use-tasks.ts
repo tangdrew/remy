@@ -4,9 +4,36 @@
  */
 
 import { useCallback, useMemo } from "react";
-import { useQuery, queries } from "../store/zero";
-import type { Task as CoreTask } from "@remy/core/types/task";
+import { mutators, queries, useQuery, useZero } from "../store/zero";
 import type { Task, TaskPriority, TaskQuadrant } from "../types/task";
+
+// Core task status type (from @remy/core/types/task)
+type TaskStatus = "inbox" | "todo" | "in_progress" | "done" | "cancelled";
+
+// Core task interface for Zero row conversion
+interface CoreTask {
+	id: string;
+	source: string;
+	sourceId: string | null;
+	title: string;
+	description: string | null;
+	status: TaskStatus;
+	priority: number;
+	dueAt: Date | null;
+	scheduledAt: Date | null;
+	project: string | null;
+	tags: string[];
+	obsidianFile: string | null;
+	obsidianLine: number | null;
+	obsidianChecksum: string | null;
+	obsidianSyncedAt: Date | null;
+	threadId: string | null;
+	agentActionable: boolean;
+	sortOrder: string | null;
+	completedAt: Date | null;
+	createdAt: Date;
+	updatedAt: Date;
+}
 
 interface CreateTaskInput {
 	title: string;
@@ -36,6 +63,7 @@ interface UseTasksReturn {
 	moveToQuadrant: (taskId: string, quadrant: TaskQuadrant) => Promise<void>;
 	toggleComplete: (taskId: string) => Promise<void>;
 	getTasksByQuadrant: (quadrant: TaskQuadrant) => Task[];
+	updateSortOrder: (taskId: string, sortOrder: string) => Promise<void>;
 }
 
 // ============================================================================
@@ -54,7 +82,7 @@ interface UseTasksReturn {
  */
 function quadrantToFields(quadrant: TaskQuadrant): {
 	priority: number;
-	status: string;
+	status: TaskStatus;
 } {
 	switch (quadrant) {
 		case "do-first":
@@ -86,7 +114,9 @@ function fieldsToQuadrant(
 	}
 
 	// Determine urgency based on due date
-	const isUrgent = dueAt ? dueAt.getTime() - Date.now() < 7 * 24 * 60 * 60 * 1000 : false; // Due within 7 days
+	const isUrgent = dueAt
+		? dueAt.getTime() - Date.now() < 7 * 24 * 60 * 60 * 1000
+		: false; // Due within 7 days
 
 	// Map based on importance (priority) and urgency (due date)
 	const isImportant = priority >= 2; // Medium or high priority
@@ -135,15 +165,21 @@ function convertToAppTask(coreTask: CoreTask): Task {
 		description: coreTask.description || undefined,
 		dueDate: coreTask.dueAt || undefined,
 		priority: numberToTaskPriority(coreTask.priority),
-		quadrant: fieldsToQuadrant(coreTask.priority, coreTask.status, coreTask.dueAt),
+		quadrant: fieldsToQuadrant(
+			coreTask.priority,
+			coreTask.status,
+			coreTask.dueAt,
+		),
 		tags: coreTask.tags || [],
 		agentActionable: coreTask.agentActionable,
 		completed: coreTask.status === "done",
 		createdAt: coreTask.createdAt,
+		sortOrder: coreTask.sortOrder,
 	};
 }
 
 export function useTasks(): UseTasksReturn {
+	const zero = useZero();
 	const [rows] = useQuery(queries.tasks.all());
 
 	// Convert Zero rows to Core Tasks to App Tasks
@@ -181,143 +217,137 @@ export function useTasks(): UseTasksReturn {
 	const createTask = useCallback(
 		async (input: CreateTaskInput): Promise<Task> => {
 			const quadrantFields = quadrantToFields(input.quadrant || "inbox");
+			const taskId = crypto.randomUUID();
+			const timestamp = Date.now();
 
 			try {
-				// Call hub API to create task
-				const hubUrl =
-					import.meta.env.VITE_HUB_URL || "http://localhost:4848";
-				const response = await fetch(`${hubUrl}/tasks`, {
-					method: "POST",
-					headers: {
-						"Content-Type": "application/json",
-					},
-					body: JSON.stringify({
+				// Use Zero mutator to create task
+				await zero.mutate(
+					mutators.tasks.create({
+						id: taskId,
+						source: "web",
 						title: input.title,
 						description: input.description,
 						status: quadrantFields.status,
 						priority: taskPriorityToNumber(input.priority),
-						dueAt: input.dueDate,
+						due_at: input.dueDate ? input.dueDate.getTime() : undefined,
 						tags: input.tags || [],
-						agentActionable: input.agentActionable || false,
-						source: "web",
+						agent_actionable: input.agentActionable ? 1 : 0,
+						timestamp,
 					}),
-				});
+				);
 
-				if (!response.ok) {
-					throw new Error(`Failed to create task: ${response.statusText}`);
-				}
+				// Build and return the created task
+				const coreTask: CoreTask = {
+					id: taskId,
+					source: "web",
+					sourceId: null,
+					title: input.title,
+					description: input.description ?? null,
+					status: quadrantFields.status,
+					priority: taskPriorityToNumber(input.priority),
+					dueAt: input.dueDate || null,
+					scheduledAt: null,
+					project: null,
+					tags: input.tags || [],
+					obsidianFile: null,
+					obsidianLine: null,
+					obsidianChecksum: null,
+					obsidianSyncedAt: null,
+					threadId: null,
+					agentActionable: input.agentActionable || false,
+					sortOrder: null,
+					completedAt: null,
+					createdAt: new Date(timestamp),
+					updatedAt: new Date(timestamp),
+				};
 
-				const result = await response.json();
-				const coreTask = result.task ?? result.data ?? result;
-
-				// Convert to app task format
-				return convertToAppTask({
-					...coreTask,
-					dueAt: coreTask.dueAt ? new Date(coreTask.dueAt) : null,
-					scheduledAt: coreTask.scheduledAt
-						? new Date(coreTask.scheduledAt)
-						: null,
-					obsidianSyncedAt: coreTask.obsidianSyncedAt
-						? new Date(coreTask.obsidianSyncedAt)
-						: null,
-					completedAt: coreTask.completedAt
-						? new Date(coreTask.completedAt)
-						: null,
-					createdAt: new Date(coreTask.createdAt),
-					updatedAt: new Date(coreTask.updatedAt),
-				});
+				return convertToAppTask(coreTask);
 			} catch (error) {
 				console.error("[useTasks] Failed to create task:", error);
 				throw error;
 			}
 		},
-		[],
+		[zero],
 	);
 
-	const updateTask = useCallback(async (taskId: string, updates: UpdateTaskInput) => {
-		try {
-			const hubUrl =
-				import.meta.env.VITE_HUB_URL || "http://localhost:4848";
-			const updateData: any = {};
+	const updateTask = useCallback(
+		async (taskId: string, updates: UpdateTaskInput) => {
+			try {
+				const timestamp = Date.now();
+				const updateData: {
+					id: string;
+					title?: string;
+					description?: string;
+					due_at?: number;
+					priority?: number;
+					tags?: string[];
+					agent_actionable?: number;
+					status?: string;
+					completed_at?: number;
+					timestamp: number;
+				} = {
+					id: taskId,
+					timestamp,
+				};
 
-			if (updates.title !== undefined) updateData.title = updates.title;
-			if (updates.description !== undefined)
-				updateData.description = updates.description;
-			if (updates.dueDate !== undefined) updateData.dueAt = updates.dueDate;
-			if (updates.priority !== undefined)
-				updateData.priority = taskPriorityToNumber(updates.priority);
-			if (updates.tags !== undefined) updateData.tags = updates.tags;
-			if (updates.agentActionable !== undefined)
-				updateData.agentActionable = updates.agentActionable;
-			if (updates.completed !== undefined) {
-				updateData.status = updates.completed ? "done" : "todo";
+				if (updates.title !== undefined) updateData.title = updates.title;
+				if (updates.description !== undefined)
+					updateData.description = updates.description;
+				if (updates.dueDate !== undefined)
+					updateData.due_at = updates.dueDate.getTime();
+				if (updates.priority !== undefined)
+					updateData.priority = taskPriorityToNumber(updates.priority);
+				if (updates.tags !== undefined) updateData.tags = updates.tags;
+				if (updates.agentActionable !== undefined)
+					updateData.agent_actionable = updates.agentActionable ? 1 : 0;
+				if (updates.completed !== undefined) {
+					updateData.status = updates.completed ? "done" : "todo";
+					updateData.completed_at = updates.completed ? timestamp : undefined;
+				}
+
+				// Use Zero mutator to update task
+				await zero.mutate(mutators.tasks.update(updateData));
+			} catch (error) {
+				console.error("[useTasks] Failed to update task:", error);
+				throw error;
 			}
+		},
+		[zero],
+	);
 
-			const response = await fetch(`${hubUrl}/tasks/${taskId}`, {
-				method: "PATCH",
-				headers: {
-					"Content-Type": "application/json",
-				},
-				body: JSON.stringify(updateData),
-			});
-
-			if (!response.ok) {
-				throw new Error(`Failed to update task: ${response.statusText}`);
+	const deleteTask = useCallback(
+		async (taskId: string) => {
+			try {
+				// Use Zero mutator to delete task
+				await zero.mutate(mutators.tasks.delete({ id: taskId }));
+			} catch (error) {
+				console.error("[useTasks] Failed to delete task:", error);
+				throw error;
 			}
-		} catch (error) {
-			console.error("[useTasks] Failed to update task:", error);
-			throw error;
-		}
-	}, []);
-
-	const deleteTask = useCallback(async (taskId: string) => {
-		try {
-			const hubUrl =
-				import.meta.env.VITE_HUB_URL || "http://localhost:4848";
-			const response = await fetch(`${hubUrl}/tasks/${taskId}`, {
-				method: "DELETE",
-				headers: {
-					"Content-Type": "application/json",
-				},
-			});
-
-			if (!response.ok) {
-				throw new Error(`Failed to delete task: ${response.statusText}`);
-			}
-		} catch (error) {
-			console.error("[useTasks] Failed to delete task:", error);
-			throw error;
-		}
-	}, []);
+		},
+		[zero],
+	);
 
 	const moveToQuadrant = useCallback(
 		async (taskId: string, quadrant: TaskQuadrant) => {
 			const quadrantFields = quadrantToFields(quadrant);
 			try {
-				const hubUrl =
-					import.meta.env.VITE_HUB_URL || "http://localhost:4848";
-				const response = await fetch(`${hubUrl}/tasks/${taskId}`, {
-					method: "PATCH",
-					headers: {
-						"Content-Type": "application/json",
-					},
-					body: JSON.stringify({
+				// Use Zero mutator to update task quadrant
+				await zero.mutate(
+					mutators.tasks.update({
+						id: taskId,
 						priority: quadrantFields.priority,
 						status: quadrantFields.status,
+						timestamp: Date.now(),
 					}),
-				});
-
-				if (!response.ok) {
-					throw new Error(
-						`Failed to move task to quadrant: ${response.statusText}`,
-					);
-				}
+				);
 			} catch (error) {
 				console.error("[useTasks] Failed to move task to quadrant:", error);
 				throw error;
 			}
 		},
-		[],
+		[zero],
 	);
 
 	const toggleComplete = useCallback(
@@ -326,29 +356,22 @@ export function useTasks(): UseTasksReturn {
 			if (!task) return;
 
 			try {
-				const hubUrl =
-					import.meta.env.VITE_HUB_URL || "http://localhost:4848";
-				const response = await fetch(`${hubUrl}/tasks/${taskId}`, {
-					method: "PATCH",
-					headers: {
-						"Content-Type": "application/json",
-					},
-					body: JSON.stringify({
+				const timestamp = Date.now();
+				// Use Zero mutator to toggle task completion
+				await zero.mutate(
+					mutators.tasks.update({
+						id: taskId,
 						status: task.completed ? "todo" : "done",
+						completed_at: task.completed ? undefined : timestamp,
+						timestamp,
 					}),
-				});
-
-				if (!response.ok) {
-					throw new Error(
-						`Failed to toggle task completion: ${response.statusText}`,
-					);
-				}
+				);
 			} catch (error) {
 				console.error("[useTasks] Failed to toggle task completion:", error);
 				throw error;
 			}
 		},
-		[tasks],
+		[tasks, zero],
 	);
 
 	const getTasksByQuadrant = useCallback(
@@ -356,6 +379,24 @@ export function useTasks(): UseTasksReturn {
 			return tasks.filter((task) => task.quadrant === quadrant);
 		},
 		[tasks],
+	);
+
+	const updateSortOrder = useCallback(
+		async (taskId: string, sortOrder: string) => {
+			try {
+				await zero.mutate(
+					mutators.tasks.update({
+						id: taskId,
+						sort_order: sortOrder,
+						timestamp: Date.now(),
+					}),
+				);
+			} catch (error) {
+				console.error("[useTasks] Failed to update task sort order:", error);
+				throw error;
+			}
+		},
+		[zero],
 	);
 
 	return {
@@ -366,5 +407,6 @@ export function useTasks(): UseTasksReturn {
 		moveToQuadrant,
 		toggleComplete,
 		getTasksByQuadrant,
+		updateSortOrder,
 	};
 }

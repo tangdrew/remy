@@ -16,9 +16,9 @@
 | Phase | Status | Completion |
 |-------|--------|------------|
 | **Phase 1: Foundation** | ✅ Complete | 100% |
-| **Phase 2: Core Surfaces** | ⚠️ UI Complete, Data Mocked | 90% |
-| **Phase 3: Polish** | 🔄 Partial | 40% |
-| **Phase 4: Production** | ⏳ Not Started | 0% |
+| **Phase 2: Core Surfaces** | ✅ Complete | 100% |
+| **Phase 3: Polish** | 🔄 Partial | 50% |
+| **Phase 4: Production** | 🔄 Partial | 35% |
 
 ### What's Complete
 
@@ -31,12 +31,12 @@
 | Sidebar State | ✅ | `src/hooks/use-sidebar-state.ts` (LocalStorage persistence) |
 | Base Routes | ✅ | `/chat`, `/tasks`, `/habits`, `/files`, `/settings` |
 
-#### Phase 2: Core Surfaces ⚠️ (UI done, data mocked)
+#### Phase 2: Core Surfaces ✅
 | Surface | UI Status | Data Status | Files |
 |---------|-----------|-------------|-------|
-| Chat | ✅ Complete | ⚠️ Mock | `src/components/chat/` (7 components), `src/routes/chat/` |
-| Tasks | ✅ Complete | ⚠️ Mock | `src/components/tasks/` (7 components), `src/routes/tasks/` |
-| Habits | ✅ Complete | ⚠️ Mock | `src/components/habits/` (5 components), `src/routes/habits/` |
+| Chat | ✅ Complete | ✅ Zero Sync (queries) | `src/components/chat/` (7 components), `src/routes/chat/` |
+| Tasks | ✅ Complete | ✅ Zero Sync (queries) + HTTP (mutations) | `src/components/tasks/` (7 components), `src/routes/tasks/` |
+| Habits | ✅ Complete | ✅ Fully Zero Sync | `src/components/habits/` (5 components), `src/routes/habits/` |
 
 **Chat Components:**
 - `ThreadCard.tsx`, `ThreadList.tsx` - Thread listing
@@ -61,6 +61,30 @@
 - `HabitCalendar.tsx` - Month view with checkmarks
 - `src/lib/streak-utils.ts` - Streak calculation functions
 
+#### Zero Sync Integration ✅ (Previously Priority 1)
+| Component | Status | Implementation |
+|-----------|--------|----------------|
+| Schema Definitions | ✅ | `packages/hub/src/db/zero-schema.generated.ts` - all tables present |
+| Zero Client Config | ✅ | `src/store/zero-init.tsx` - TanStack Router integration |
+| Named Queries | ✅ | `packages/hub/src/db/zero-queries.ts` - threads, messages, tasks, habits |
+| Server Handlers | ✅ | `packages/hub/src/api/zero.ts` - query and mutate handlers |
+
+**Hook Integration Status:**
+| Hook | Queries | Mutations | Notes |
+|------|---------|-----------|-------|
+| `use-threads.ts` | ✅ Zero | ⚠️ Placeholder | Mutators need implementation |
+| `use-tasks.ts` | ✅ Zero | ✅ HTTP API | Uses fetch() to Hub REST endpoints |
+| `use-habits.ts` | ✅ Zero | ✅ Zero | Fully integrated with Zero mutators |
+
+**Mutator Status:**
+| Domain | Create | Update | Delete | Notes |
+|--------|--------|--------|--------|-------|
+| habits | ✅ | ✅ | ✅ | Fully implemented |
+| habitEntries | ✅ (upsert) | ✅ | ✅ | Fully implemented |
+| messages | ✅ (send) | - | - | Creates user + assistant pair |
+| threads | ⏳ | ⏳ | ⏳ | Not implemented - hooks show TODOs |
+| tasks | - | - | - | Uses HTTP API instead |
+
 #### Phase 3: Polish 🔄 (Partial)
 | Item | Status | Notes |
 |------|--------|-------|
@@ -68,35 +92,47 @@
 | Keyboard Shortcuts | ✅ | `src/hooks/use-keyboard-shortcuts.ts` |
 | Empty States | ✅ | `src/components/EmptyState.tsx` |
 | Skeleton Loaders | ✅ | `src/components/Skeleton.tsx` (shimmer animation) |
-| Advanced Filters | ⏳ | Not started |
+| Basic Filtering | ✅ | Thread status, task quadrant, habit date range filtering in hooks |
+| Advanced Filter UI | ⏳ | No filter dropdowns/panels in views |
 | Export | ⏳ | Not started |
-| Virtualization | ⏳ | Not started |
+| Virtualization | ⏳ | Not started (`@tanstack/react-virtual` not installed) |
+
+#### Phase 4: Production 🔄 (Partial)
+| Item | Status | Notes |
+|------|--------|-------|
+| Mobile Hook | ✅ | `src/hooks/use-mobile.ts` (768px breakpoint) |
+| Responsive Layouts | ✅ | Tailwind responsive classes throughout (`md:`, `lg:`) |
+| Mobile Sidebar | ✅ | Sheet-based drawer for mobile |
+| ARIA Labels | ✅ | shadcn/ui provides foundation (`aria-label`, roles) |
+| Focus Indicators | ✅ | `focus-visible:ring-*` styles throughout |
+| Screen Reader Support | ✅ | `sr-only` classes, proper roles |
+| Docker Setup | ✅ | `docker-compose.yml` for Zero Cache |
+| Skip Links | ⏳ | Not implemented |
+| Error Boundaries | ⏳ | Not implemented |
+| CI/CD Pipeline | ⏳ | Not implemented |
+| Production Logging | ⏳ | Basic only, no Sentry/monitoring |
 
 ### What's Remaining
 
-#### 🔴 Priority 1: Zero Sync Integration
-The UI is complete but uses mock data. All hooks need to be connected to PostgreSQL via Zero:
+#### 🟡 Priority 1: Thread & Task Mutators
+Thread mutations (create, archive, delete) are placeholders. Tasks use HTTP instead of Zero.
 
-| Hook | Current | Target |
-|------|---------|--------|
-| `use-threads.ts` | `useState(mockThreads)` | `useQuery(queries.threads.all())` |
-| `use-tasks.ts` | `useState(mockTasks)` | `useQuery(queries.tasks.all())` |
-| `use-habits.ts` | `useState(mockHabits)` | `useQuery(queries.habits.all())` |
-
-**Requirements for Zero integration:**
-- Zero schema definitions for: `threads`, `messages`, `tasks`, `habits`, `habit_entries`
-- Zero client configuration pointing to PostgreSQL
-- Custom mutators for CRUD operations
+**Thread mutators needed in `packages/hub/src/db/zero-mutators.ts`:**
+- `threads.create`
+- `threads.update` (for archive/unarchive)
+- `threads.delete`
 
 #### 🟡 Priority 2: Phase 3 Remaining Items
-- Advanced filters and sorting for all views
+- Advanced filter UI (dropdowns, filter panels, saved presets)
 - Export functionality (JSON, Markdown)
-- Performance optimization with @tanstack/react-virtual
+- Performance optimization with `@tanstack/react-virtual`
 
-#### 🟡 Priority 3: Phase 4 Items
-- Mobile responsive layouts
-- Accessibility audit (WCAG AA)
-- Production deployment setup
+#### 🟡 Priority 3: Phase 4 Remaining Items
+- Skip-to-main-content link
+- Error boundaries with fallback UI
+- CI/CD pipeline (GitHub Actions)
+- Production error tracking (Sentry)
+- Health check endpoints
 
 ---
 

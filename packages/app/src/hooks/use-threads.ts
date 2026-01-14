@@ -5,7 +5,6 @@
  * Note: This hook maintains the original API for compatibility, but has limitations:
  * - `messages` returns empty array (use getThreadMessages(threadId) instead)
  * - preview and messageCount are not computed (Zero schema doesn't store these)
- * - Mutations are placeholders (thread mutators not yet implemented)
  *
  * For new code, prefer using Zero queries directly:
  * - useQuery(queries.threads.all()) for threads
@@ -13,7 +12,7 @@
  */
 
 import { useCallback, useMemo } from "react";
-import { useQuery, queries } from "../store/zero";
+import { mutators, queries, useQuery, useZero } from "../store/zero";
 import type { Message, Thread } from "../types/thread";
 
 interface UseThreadsReturn {
@@ -66,8 +65,7 @@ function convertThread(row: any): Thread {
 // }
 
 export function useThreads(): UseThreadsReturn {
-	// Note: zero instance not currently used as mutations are not implemented
-	// const zero = useZero();
+	const zero = useZero();
 	const [threadRows] = useQuery(queries.threads.all());
 
 	// Convert Zero rows to app Thread types
@@ -82,16 +80,23 @@ export function useThreads(): UseThreadsReturn {
 
 	const createThread = useCallback(
 		(title: string, firstMessage: string): Thread => {
-			// TODO: Implement thread.create mutator in zero-mutators.ts
-			// For now, return a placeholder
-			console.warn(
-				"[useThreads.createThread] Thread mutators not yet implemented in zero-mutators.ts",
-				{ title, firstMessage },
+			const now = new Date();
+			const timestamp = now.getTime();
+			const id = `thread-${timestamp}`;
+
+			// Create thread using Zero mutator
+			zero.mutate(
+				mutators.threads.create({
+					id,
+					title,
+					status: "active",
+					source_type: "user",
+					timestamp,
+				}),
 			);
 
-			const now = new Date();
 			const newThread: Thread = {
-				id: `thread-${Date.now()}`,
+				id,
 				title,
 				preview: firstMessage.slice(0, 100),
 				createdAt: now,
@@ -102,74 +107,84 @@ export function useThreads(): UseThreadsReturn {
 
 			return newThread;
 		},
-		[],
+		[zero],
 	);
 
 	const archiveThread = useCallback(
-		(_threadId: string) => {
-			// TODO: Implement thread.update mutator in zero-mutators.ts
-			// Should update status to "archived"
-			console.warn(
-				"[useThreads.archiveThread] Thread mutators not yet implemented in zero-mutators.ts",
-				{ threadId: _threadId },
+		(threadId: string) => {
+			const timestamp = Date.now();
+
+			// Update thread status to archived using Zero mutator
+			zero.mutate(
+				mutators.threads.update({
+					id: threadId,
+					status: "archived",
+					timestamp,
+				}),
 			);
 		},
-		[],
+		[zero],
 	);
 
 	const deleteThread = useCallback(
-		(_threadId: string) => {
-			// TODO: Implement thread.delete mutator in zero-mutators.ts
-			console.warn(
-				"[useThreads.deleteThread] Thread mutators not yet implemented in zero-mutators.ts",
-				{ threadId: _threadId },
+		(threadId: string) => {
+			// Delete thread using Zero mutator
+			zero.mutate(
+				mutators.threads.delete({
+					id: threadId,
+				}),
 			);
 		},
-		[],
+		[zero],
 	);
 
-	const getThreadMessages = useCallback(
-		(_threadId: string): Message[] => {
-			// Note: This is not reactive and requires Zero's internal cache
-			// For reactive message lists, components should use:
-			//   const [rows] = useQuery(queries.messages.byThread({ threadId }))
-			//
-			// This function is provided for API compatibility but cannot query synchronously
-			console.warn(
-				`[useThreads.getThreadMessages] Cannot synchronously query messages for thread ${_threadId}. Use useQuery(queries.messages.byThread({ threadId })) in components for reactive access.`,
-			);
-			return [];
-		},
-		[],
-	);
+	const getThreadMessages = useCallback((_threadId: string): Message[] => {
+		// Note: This is not reactive and requires Zero's internal cache
+		// For reactive message lists, components should use:
+		//   const [rows] = useQuery(queries.messages.byThread({ threadId }))
+		//
+		// This function is provided for API compatibility but cannot query synchronously
+		console.warn(
+			`[useThreads.getThreadMessages] Cannot synchronously query messages for thread ${_threadId}. Use useQuery(queries.messages.byThread({ threadId })) in components for reactive access.`,
+		);
+		return [];
+	}, []);
 
 	const addMessage = useCallback(
 		(
 			threadId: string,
 			role: Message["role"],
 			content: string,
-			toolCalls?: Message["toolCalls"],
+			_toolCalls?: Message["toolCalls"],
 		): Message => {
-			// TODO: Use messages.send mutator or create a new one
-			// messages.send creates both user and assistant messages
-			// May need a different mutator for just adding a single message
-			console.warn(
-				"[useThreads.addMessage] Message mutators exist but may need adjustment for single message adds",
+			const now = new Date();
+			const timestamp = now.getTime();
+			const id = `msg-${timestamp}-${Math.random().toString(36).substr(2, 9)}`;
+
+			// Create message using Zero mutator
+			zero.mutate(
+				mutators.messages.create({
+					id,
+					threadId,
+					role,
+					content,
+					status: "completed",
+					timestamp,
+				}),
 			);
 
-			const now = new Date();
 			const newMessage: Message = {
-				id: `msg-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+				id,
 				threadId,
 				role,
 				content,
 				timestamp: now,
-				toolCalls,
+				toolCalls: _toolCalls,
 			};
 
 			return newMessage;
 		},
-		[],
+		[zero],
 	);
 
 	return {
