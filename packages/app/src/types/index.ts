@@ -6,7 +6,7 @@ export type { Approval, ApprovalStatus } from "./approval";
 
 export type { Habit, HabitEntry, HabitType } from "./habit";
 
-export type { Task, TaskPriority, TaskQuadrant } from "./task";
+export type { Task, TaskPriority, TaskStatus } from "./task";
 export type {
 	Message,
 	MessageRole,

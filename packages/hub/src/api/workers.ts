@@ -11,21 +11,21 @@
  * - POST /api/workers/:id/submit-result - Submit tool call result
  */
 
+import type { ToolResultEvent, WorkerRegisterEvent } from '@remy/core/protocol/worker'
+import { and, eq } from 'drizzle-orm'
 import type { Context } from 'hono'
 import { Hono } from 'hono'
-import { eq, and } from 'drizzle-orm'
+import { hashSecret, validateBearerToken } from '../auth'
 import type { HubDatabase } from '../db/drizzle-client'
 import { toolCalls, workers } from '../db/drizzle-schema'
-import { hashSecret, validateBearerToken } from '../auth'
-import { registerWorker, updateHeartbeat, validateWorkerSecret } from '../registry/workers'
-import { handleWorkerResult } from '../mcp/executor'
-import type { WorkerRegisterEvent, ToolResultEvent } from '@remy/core/protocol/worker'
 import {
-  getPendingToolCalls,
   claimToolCall,
   completeToolCall,
   failToolCall,
+  getPendingToolCalls,
 } from '../db/queries/message-parts'
+import { handleWorkerResult } from '../mcp/executor'
+import { registerWorker, updateHeartbeat, validateWorkerSecret } from '../registry/workers'
 
 /**
  * Create worker API router
@@ -104,6 +104,8 @@ export function createWorkerRouter(db: HubDatabase, refreshTools: () => Promise<
       }
 
       // Register worker using existing registry function
+      // Use hostname from platform info as display name for new workers
+      const displayName = platform?.hostname
       const worker = await registerWorker(
         {
           type: 'register',
@@ -112,7 +114,8 @@ export function createWorkerRouter(db: HubDatabase, refreshTools: () => Promise<
           capabilities: capabilities || [],
           platform,
         },
-        secretHash
+        secretHash,
+        displayName
       )
 
       // Refresh worker tools after successful registration

@@ -276,6 +276,7 @@ export const tasks = pgTable(
   (table) => ({
     statusIdx: index('idx_tasks_status').on(table.status),
     dueIdx: index('idx_tasks_due').on(table.due_at),
+    scheduledAtIdx: index('idx_tasks_scheduled_at').on(table.scheduled_at),
     sourceIdx: index('idx_tasks_source').on(table.source, table.source_id),
     sortOrderIdx: index('idx_tasks_sort_order').on(table.sort_order),
   })

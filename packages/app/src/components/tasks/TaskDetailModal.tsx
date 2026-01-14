@@ -33,7 +33,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import type { Task, TaskPriority, TaskQuadrant } from "@/types/task";
+import type { Task, TaskPriority, TaskStatus } from "@/types/task";
 
 interface TaskDetailModalProps {
 	task?: Task;
@@ -47,8 +47,9 @@ export interface TaskFormData {
 	title: string;
 	description?: string;
 	dueDate?: Date;
+	scheduledAt?: Date;
 	priority: TaskPriority;
-	quadrant: TaskQuadrant;
+	status: TaskStatus;
 	tags: string[];
 	agentActionable?: boolean;
 }
@@ -63,7 +64,8 @@ export function TaskDetailModal({
 	const titleId = useId();
 	const descriptionId = useId();
 	const priorityId = useId();
-	const quadrantId = useId();
+	const statusId = useId();
+	const scheduledAtId = useId();
 	const tagsId = useId();
 	const agentActionableId = useId();
 
@@ -71,7 +73,7 @@ export function TaskDetailModal({
 		title: "",
 		description: "",
 		priority: "medium",
-		quadrant: "inbox",
+		status: "inbox",
 		tags: [],
 		agentActionable: false,
 	});
@@ -83,8 +85,9 @@ export function TaskDetailModal({
 				title: task.title,
 				description: task.description,
 				dueDate: task.dueDate,
+				scheduledAt: task.scheduledAt,
 				priority: task.priority,
-				quadrant: task.quadrant,
+				status: task.status,
 				tags: task.tags,
 				agentActionable: task.agentActionable,
 			});
@@ -93,7 +96,7 @@ export function TaskDetailModal({
 				title: "",
 				description: "",
 				priority: "medium",
-				quadrant: "inbox",
+				status: "inbox",
 				tags: [],
 				agentActionable: false,
 			});
@@ -196,29 +199,65 @@ export function TaskDetailModal({
 						</div>
 
 						<div className="space-y-2">
-							<Label htmlFor={quadrantId}>Quadrant</Label>
+							<Label htmlFor={statusId}>Status</Label>
 							<Select
-								value={formData.quadrant}
+								value={formData.status}
 								onValueChange={(value) =>
 									setFormData((prev) => ({
 										...prev,
-										quadrant: value as TaskQuadrant,
+										status: value as TaskStatus,
+										// Clear scheduledAt if status is not 'upcoming'
+										scheduledAt:
+											value === "upcoming" ? prev.scheduledAt : undefined,
 									}))
 								}
 							>
-								<SelectTrigger id={quadrantId}>
+								<SelectTrigger id={statusId}>
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
-									<SelectItem value="do-first">Do First</SelectItem>
-									<SelectItem value="schedule">Schedule</SelectItem>
-									<SelectItem value="delegate">Delegate</SelectItem>
-									<SelectItem value="delete">Delete</SelectItem>
 									<SelectItem value="inbox">Inbox</SelectItem>
+									<SelectItem value="today">Today</SelectItem>
+									<SelectItem value="upcoming">Upcoming</SelectItem>
+									<SelectItem value="anytime">Anytime</SelectItem>
+									<SelectItem value="someday">Someday</SelectItem>
+									<SelectItem value="waiting">Waiting</SelectItem>
 								</SelectContent>
 							</Select>
 						</div>
 					</div>
+
+					{formData.status === "upcoming" && (
+						<div className="space-y-2">
+							<Label htmlFor={scheduledAtId}>Scheduled Date *</Label>
+							<Popover>
+								<PopoverTrigger asChild>
+									<Button
+										variant="outline"
+										className={cn(
+											"w-full justify-start text-left font-normal",
+											!formData.scheduledAt && "text-muted-foreground",
+										)}
+									>
+										<CalendarIcon className="mr-2 h-4 w-4" />
+										{formData.scheduledAt
+											? format(formData.scheduledAt, "PPP")
+											: "Pick a date"}
+									</Button>
+								</PopoverTrigger>
+								<PopoverContent className="w-auto p-0" align="start">
+									<Calendar
+										mode="single"
+										selected={formData.scheduledAt}
+										onSelect={(date) =>
+											setFormData((prev) => ({ ...prev, scheduledAt: date }))
+										}
+										initialFocus
+									/>
+								</PopoverContent>
+							</Popover>
+						</div>
+					)}
 
 					<div className="space-y-2">
 						<Label>Due Date</Label>
