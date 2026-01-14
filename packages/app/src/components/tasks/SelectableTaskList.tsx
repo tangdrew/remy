@@ -1,11 +1,13 @@
 /**
  * SelectableTaskList - Task list with multi-select and bulk actions
  *
- * Features:
- * - Click checkbox to select/deselect
- * - Shift+click for range selection
- * - Bulk action bar for selected tasks
- * - Select all toggle
+ * Selection pattern (no separate checkbox to avoid confusion with completion):
+ * - Cmd/Ctrl+click: Toggle selection on single task
+ * - Shift+click: Range select from last clicked
+ * - Normal click: Open task details (unless items are selected, then toggles selection)
+ * - Completion checkbox: Toggle task completion (unchanged)
+ *
+ * When items are selected, a bulk action bar appears at the bottom.
  */
 
 import { format, isPast, isThisWeek, isToday, isTomorrow } from "date-fns";
@@ -57,12 +59,11 @@ export function SelectableTaskList({
 	title,
 	emptyMessage = "No tasks",
 }: SelectableTaskListProps) {
-	const { moveToStatus, deleteTask } = useTasks();
+	const { moveToStatus, deleteTask, toggleComplete } = useTasks();
 
 	const taskIds = useMemo(() => tasks.map((t) => t.id), [tasks]);
 
 	const {
-		selectedIds,
 		selectedCount,
 		toggleSelection,
 		selectAll,
@@ -72,26 +73,50 @@ export function SelectableTaskList({
 	} = useTaskSelection({ taskIds });
 
 	const handleRowClick = (task: Task, e: React.MouseEvent) => {
-		// If clicking the selection checkbox area, don't trigger task click
-		if ((e.target as HTMLElement).closest('[data-selection-checkbox]')) {
+		// If clicking the completion checkbox, don't handle row click
+		if ((e.target as HTMLElement).closest("[data-completion-checkbox]")) {
 			return;
 		}
+
+		const isMeta = e.metaKey || e.ctrlKey;
+		const isShift = e.shiftKey;
+
+		// Cmd/Ctrl+click or Shift+click: selection behavior
+		if (isMeta || isShift) {
+			e.preventDefault();
+			toggleSelection(task.id, isShift);
+			return;
+		}
+
+		// If items are selected and clicking without modifier, clear and open
+		// Or just open if nothing selected
+		if (selectedCount > 0) {
+			// If clicking a selected item, deselect it
+			if (isSelected(task.id)) {
+				toggleSelection(task.id, false);
+				return;
+			}
+			// If clicking unselected item while others are selected, clear and open
+			clearSelection();
+		}
+
 		onTaskClick?.(task);
 	};
 
-	const handleCheckboxClick = (taskId: string, e: React.MouseEvent) => {
-		e.stopPropagation();
-		toggleSelection(taskId, e.shiftKey);
+	const handleCompletionChange = (taskId: string) => {
+		toggleComplete(taskId);
 	};
 
 	const handleBulkMoveToStatus = async (status: TaskStatus) => {
-		const promises = [...selectedIds].map((id) => moveToStatus(id, status));
+		const selectedIds = tasks.filter((t) => isSelected(t.id)).map((t) => t.id);
+		const promises = selectedIds.map((id) => moveToStatus(id, status));
 		await Promise.all(promises);
 		clearSelection();
 	};
 
 	const handleBulkDelete = async () => {
-		const promises = [...selectedIds].map((id) => deleteTask(id));
+		const selectedIds = tasks.filter((t) => isSelected(t.id)).map((t) => t.id);
+		const promises = selectedIds.map((id) => deleteTask(id));
 		await Promise.all(promises);
 		clearSelection();
 	};
@@ -113,33 +138,43 @@ export function SelectableTaskList({
 					<CardHeader className="pb-2">
 						<div className="flex items-center justify-between">
 							<CardTitle className="text-base">{title}</CardTitle>
-							<div className="flex items-center gap-2">
-								<button
-									type="button"
-									onClick={() => (isAllSelected ? clearSelection() : selectAll())}
-									className="text-xs text-muted-foreground hover:text-foreground"
-								>
-									{isAllSelected ? "Deselect all" : "Select all"}
-								</button>
-							</div>
+							{selectedCount > 0 && (
+								<div className="flex items-center gap-2 text-xs text-muted-foreground">
+									<span>{selectedCount} selected</span>
+									<button
+										type="button"
+										onClick={clearSelection}
+										className="hover:text-foreground underline"
+									>
+										Clear
+									</button>
+								</div>
+							)}
 						</div>
 					</CardHeader>
 				)}
 				<CardContent className={cn(!title && "pt-4")}>
-					{/* Select all row when no title */}
-					{!title && (
-						<div className="flex items-center gap-3 px-3 py-2 border-b mb-1">
-							<Checkbox
-								checked={isAllSelected}
-								onCheckedChange={() =>
-									isAllSelected ? clearSelection() : selectAll()
-								}
-							/>
-							<span className="text-sm text-muted-foreground">
-								{isAllSelected
-									? `All ${tasks.length} selected`
-									: `Select all (${tasks.length})`}
+					{/* Selection hint - show when nothing selected */}
+					{selectedCount === 0 && (
+						<div className="text-xs text-muted-foreground mb-2 px-3">
+							Tip: {navigator.platform.includes("Mac") ? "⌘" : "Ctrl"}+click to
+							select multiple tasks
+						</div>
+					)}
+
+					{/* Selection controls - show when items selected */}
+					{selectedCount > 0 && (
+						<div className="flex items-center gap-3 px-3 py-2 mb-2 bg-primary/5 rounded-md">
+							<span className="text-sm font-medium">
+								{selectedCount} selected
 							</span>
+							<button
+								type="button"
+								onClick={() => (isAllSelected ? clearSelection() : selectAll())}
+								className="text-xs text-primary hover:underline"
+							>
+								{isAllSelected ? "Deselect all" : "Select all"}
+							</button>
 						</div>
 					)}
 
@@ -156,20 +191,27 @@ export function SelectableTaskList({
 									key={task.id}
 									className={cn(
 										"flex items-center gap-3 px-3 py-2.5 rounded-md hover:bg-muted/50 cursor-pointer group transition-colors w-full text-left",
-										selected && "bg-primary/5",
+										selected && "bg-primary/10 hover:bg-primary/15",
 										task.completed && "opacity-50",
 									)}
 									onClick={(e) => handleRowClick(task, e)}
 								>
-									{/* Selection checkbox - using span with onClick since parent button handles keyboard */}
+									{/* Completion checkbox */}
 									{/* biome-ignore lint/a11y/useKeyWithClickEvents: parent button handles keyboard */}
-									{/* biome-ignore lint/a11y/noStaticElementInteractions: intentional click target */}
-									<span
-										data-selection-checkbox
-										onClick={(e) => handleCheckboxClick(task.id, e)}
+									{/* biome-ignore lint/a11y/noStaticElementInteractions: stop propagation wrapper */}
+									<div
+										data-completion-checkbox
+										onClick={(e) => e.stopPropagation()}
 									>
-										<Checkbox checked={selected} tabIndex={-1} />
-									</span>
+										<Checkbox
+											checked={task.completed}
+											onCheckedChange={() => handleCompletionChange(task.id)}
+											className={cn(
+												selected &&
+													"border-primary data-[state=unchecked]:bg-primary/10",
+											)}
+										/>
+									</div>
 
 									{/* Priority indicator */}
 									<div
@@ -195,6 +237,11 @@ export function SelectableTaskList({
 											</div>
 										)}
 									</div>
+
+									{/* Selection indicator */}
+									{selected && (
+										<div className="w-1.5 h-1.5 rounded-full bg-primary flex-shrink-0" />
+									)}
 
 									{/* Tags and due date */}
 									<div className="flex items-center gap-2 flex-shrink-0">
