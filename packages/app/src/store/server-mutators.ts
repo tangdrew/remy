@@ -10,7 +10,11 @@
 
 import { defineMutator, defineMutators } from "@rocicorp/zero";
 import { z } from "zod";
+import { eq } from "drizzle-orm";
 import { executeScheduleRun } from "@/scheduler/executor";
+import { getDb } from "@/db/instance";
+import { tasks } from "@/db/schema";
+import { getObsidianPlugin } from "@/plugins/obsidian";
 import { mutators as clientMutators } from "./zero-mutators";
 
 /**
@@ -62,6 +66,153 @@ export function createServerMutators(asyncTasks: AsyncTask[]) {
 						);
 						await executeScheduleRun(args.schedule_id, args.run_id);
 					});
+				},
+			),
+		},
+		tasks: {
+			/**
+			 * Server-side task update that triggers Obsidian write-back
+			 *
+			 * When a task with obsidian source is marked as done or cancelled,
+			 * schedule an async write-back to update the markdown file.
+			 */
+			update: defineMutator(
+				z.object({
+					id: z.string(),
+					source: z.string().optional(),
+					source_id: z.string().optional(),
+					title: z.string().optional(),
+					description: z.string().optional(),
+					status: z.string().optional(),
+					priority: z.number().optional(),
+					due_at: z.number().optional(),
+					scheduled_at: z.number().optional(),
+					project: z.string().optional(),
+					tags: z.any().optional(),
+					obsidian_file: z.string().optional(),
+					obsidian_line: z.number().optional(),
+					obsidian_checksum: z.string().optional(),
+					obsidian_synced_at: z.number().optional(),
+					thread_id: z.string().optional(),
+					agent_actionable: z.number().optional(),
+					sort_order: z.string().optional(),
+					completed_at: z.number().optional(),
+					timestamp: z.number(),
+				}),
+				async ({ tx, args }) => {
+					// First, run the base mutation
+					await tx.mutate.tasks.update({
+						id: args.id,
+						source: args.source,
+						source_id: args.source_id,
+						title: args.title,
+						description: args.description,
+						status: args.status,
+						priority: args.priority,
+						due_at: args.due_at,
+						scheduled_at: args.scheduled_at,
+						project: args.project,
+						tags: args.tags,
+						obsidian_file: args.obsidian_file,
+						obsidian_line: args.obsidian_line,
+						obsidian_checksum: args.obsidian_checksum,
+						obsidian_synced_at: args.obsidian_synced_at,
+						thread_id: args.thread_id,
+						agent_actionable: args.agent_actionable,
+						sort_order: args.sort_order,
+						completed_at: args.completed_at,
+						updated_at: args.timestamp,
+					});
+
+					// If status changed to done/cancelled, schedule Obsidian write-back
+					if (args.status && ["done", "cancelled"].includes(args.status)) {
+						asyncTasks.push(async () => {
+							try {
+								// Get the task to check if it has Obsidian source
+								const db = getDb();
+								const [task] = await db
+									.select()
+									.from(tasks)
+									.where(eq(tasks.id, args.id))
+									.limit(1);
+
+								if (task?.obsidian_file && task?.obsidian_line) {
+									const plugin = getObsidianPlugin();
+									if (plugin) {
+										console.log(
+											`[server-mutators] Writing back task ${args.id} status to Obsidian`,
+										);
+										await plugin.writeBack.writeBackAndUpdateDb(
+											task.id,
+											task.obsidian_file,
+											task.obsidian_line,
+											args.status as "done" | "cancelled",
+										);
+									}
+								}
+							} catch (error) {
+								console.error(
+									"[server-mutators] Obsidian write-back failed:",
+									error instanceof Error ? error.message : error,
+								);
+							}
+						});
+					}
+				},
+			),
+
+			/**
+			 * Server-side moveToStatus that triggers Obsidian write-back
+			 */
+			moveToStatus: defineMutator(
+				z.object({
+					id: z.string(),
+					status: z.string(),
+					scheduled_at: z.number().optional(),
+					timestamp: z.number(),
+				}),
+				async ({ tx, args }) => {
+					// First, run the base mutation
+					await tx.mutate.tasks.update({
+						id: args.id,
+						status: args.status,
+						scheduled_at: args.scheduled_at,
+						updated_at: args.timestamp,
+					});
+
+					// If status changed to done/cancelled, schedule Obsidian write-back
+					if (["done", "cancelled"].includes(args.status)) {
+						asyncTasks.push(async () => {
+							try {
+								const db = getDb();
+								const [task] = await db
+									.select()
+									.from(tasks)
+									.where(eq(tasks.id, args.id))
+									.limit(1);
+
+								if (task?.obsidian_file && task?.obsidian_line) {
+									const plugin = getObsidianPlugin();
+									if (plugin) {
+										console.log(
+											`[server-mutators] Writing back task ${args.id} status to Obsidian`,
+										);
+										await plugin.writeBack.writeBackAndUpdateDb(
+											task.id,
+											task.obsidian_file,
+											task.obsidian_line,
+											args.status as "done" | "cancelled",
+										);
+									}
+								}
+							} catch (error) {
+								console.error(
+									"[server-mutators] Obsidian write-back failed:",
+									error instanceof Error ? error.message : error,
+								);
+							}
+						});
+					}
 				},
 			),
 		},
