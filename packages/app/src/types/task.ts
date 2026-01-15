@@ -25,6 +25,7 @@ export interface Task {
 	tags: string[];
 	agentActionable?: boolean;
 	completed: boolean;
+	completedAt?: Date;
 	createdAt: Date;
 	sortOrder: string | null;
 }
