@@ -10,6 +10,7 @@ import { handleMutateRequest } from "@rocicorp/zero/server";
 import { zeroDrizzle } from "@rocicorp/zero/server/adapters/drizzle";
 import { createFileRoute } from "@tanstack/react-router";
 import { executeScheduleRun } from "@/scheduler/executor";
+import { ensureServerInitialized } from "@/server/init";
 import { getDb } from "@/store/db";
 import { mutators } from "@/store/zero-mutators";
 import type { ZeroContext } from "@/store/zero-queries";
@@ -41,6 +42,9 @@ export const Route = createFileRoute("/api/zero/mutate")({
 	server: {
 		handlers: {
 			POST: async ({ request }: { request: Request }) => {
+				// Ensure server-side components are initialized
+				await ensureServerInitialized();
+
 				// Collect schedule triggers to execute after mutation completes
 				const pendingTriggers: PendingScheduleTrigger[] = [];
 

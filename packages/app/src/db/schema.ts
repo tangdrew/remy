@@ -166,6 +166,37 @@ export const scheduleRuns = pgTable(
   })
 );
 
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: text("id").primaryKey(),
+    source: text("source").notNull(),
+    source_id: text("source_id"),
+    title: text("title").notNull(),
+    description: text("description"),
+    status: text("status").default("pending"),
+    priority: integer("priority"),
+    due_at: timestamp("due_at", { mode: "string" }),
+    scheduled_at: timestamp("scheduled_at", { mode: "string" }),
+    project: text("project"),
+    tags: jsonb("tags"),
+    obsidian_file: text("obsidian_file"),
+    obsidian_line: integer("obsidian_line"),
+    obsidian_checksum: text("obsidian_checksum"),
+    obsidian_synced_at: timestamp("obsidian_synced_at", { mode: "string" }),
+    thread_id: text("thread_id"),
+    agent_actionable: integer("agent_actionable"),
+    sort_order: text("sort_order"),
+    completed_at: timestamp("completed_at", { mode: "string" }),
+    created_at: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
+    updated_at: timestamp("updated_at", { mode: "string" }).notNull().defaultNow(),
+  },
+  (table) => ({
+    statusIdx: index("idx_tasks_status").on(table.status),
+    obsidianFileIdx: index("idx_tasks_obsidian_file").on(table.obsidian_file, table.obsidian_line),
+  })
+);
+
 // ============================================================================
 // TYPE EXPORTS
 // ============================================================================
@@ -187,6 +218,9 @@ export type NewSchedule = typeof schedules.$inferInsert;
 
 export type ScheduleRun = typeof scheduleRuns.$inferSelect;
 export type NewScheduleRun = typeof scheduleRuns.$inferInsert;
+
+export type Task = typeof tasks.$inferSelect;
+export type NewTask = typeof tasks.$inferInsert;
 
 // Alias for MessagePart row type
 export type MessagePartRow = MessagePart;
