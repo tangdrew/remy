@@ -2,7 +2,7 @@
  * ScheduleCard - Display schedule summary card
  */
 
-import { format } from "date-fns";
+import { format, formatDistanceToNow } from "date-fns";
 import {
 	Calendar,
 	Clock,
@@ -153,7 +153,12 @@ export function ScheduleCard({
 					{schedule.nextRunAt && (
 						<div className="flex items-center gap-2">
 							<Clock className="h-3.5 w-3.5" />
-							<span>Next: {format(schedule.nextRunAt, "MMM d, h:mm a")}</span>
+							<span>
+								Next: {format(schedule.nextRunAt, "MMM d, h:mm a")}{" "}
+								<span className="text-foreground/70">
+									({formatDistanceToNow(schedule.nextRunAt, { addSuffix: true })})
+								</span>
+							</span>
 						</div>
 					)}
 					{lastRun && (

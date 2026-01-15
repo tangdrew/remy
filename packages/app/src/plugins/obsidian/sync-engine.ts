@@ -25,9 +25,20 @@ function calculateChecksum(text: string): string {
 
 /**
  * Map parsed task status to database status
+ * - Unchecked tasks (pending) go to inbox for triage
+ * - Completed/cancelled tasks keep their status
  */
 function mapStatus(status: "pending" | "done" | "cancelled"): string {
-	return status;
+	switch (status) {
+		case "pending":
+			return "inbox";
+		case "done":
+			return "done";
+		case "cancelled":
+			return "cancelled";
+		default:
+			return "inbox";
+	}
 }
 
 /**

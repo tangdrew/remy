@@ -4,13 +4,14 @@
  * Loads and validates configuration from .remy/plugins/obsidian.md
  */
 
+import { existsSync } from "fs";
 import { readFile, access, constants } from "fs/promises";
 import { homedir } from "os";
-import { join, resolve } from "path";
+import { dirname, join, resolve } from "path";
 import yaml from "js-yaml";
 import type { ObsidianConfig, TaskSyncConfig } from "./types";
 
-const CONFIG_PATH = ".remy/plugins/obsidian.md";
+const CONFIG_RELATIVE_PATH = "plugins/obsidian.md";
 
 interface PluginConfigFile {
 	plugin: string;
@@ -39,6 +40,36 @@ const DEFAULT_TASK_SYNC: TaskSyncConfig = {
 };
 
 /**
+ * Find the .remy directory
+ *
+ * Looks for .remy directory in this order:
+ * 1. REMY_DIR environment variable
+ * 2. Walk up from cwd to find .remy directory
+ * 3. Fall back to cwd/.remy
+ */
+function findRemyDir(): string {
+	// Check REMY_DIR env var first
+	if (process.env.REMY_DIR) {
+		return process.env.REMY_DIR;
+	}
+
+	// Walk up from cwd to find .remy directory
+	let dir = process.cwd();
+	const root = dirname(dir);
+
+	while (dir !== root) {
+		const remyPath = join(dir, ".remy");
+		if (existsSync(remyPath)) {
+			return remyPath;
+		}
+		dir = dirname(dir);
+	}
+
+	// Fall back to cwd/.remy
+	return join(process.cwd(), ".remy");
+}
+
+/**
  * Expand ~ in paths to the home directory
  */
 function expandPath(path: string): string {
@@ -62,14 +93,14 @@ function extractFrontmatter(content: string): string | null {
 /**
  * Load Obsidian configuration from the .remy directory
  *
- * @param baseDir - Base directory to look for .remy folder (defaults to cwd)
+ * @param baseDir - Base directory to look for .remy folder (defaults to auto-detected)
  * @returns ObsidianConfig if enabled, null otherwise
  */
 export async function loadObsidianConfig(
 	baseDir?: string,
 ): Promise<ObsidianConfig | null> {
-	const workingDir = baseDir ?? process.cwd();
-	const configFile = resolve(workingDir, CONFIG_PATH);
+	const remyDir = baseDir ?? findRemyDir();
+	const configFile = resolve(remyDir, CONFIG_RELATIVE_PATH);
 
 	try {
 		// Check if config file exists
