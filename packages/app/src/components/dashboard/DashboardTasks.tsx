@@ -10,8 +10,8 @@
  */
 
 import { Link } from "@tanstack/react-router";
-import { isPast, isToday } from "date-fns";
-import { AlertTriangle, Clock, Sun } from "lucide-react";
+import { isPast, isToday, startOfDay } from "date-fns";
+import { AlertTriangle, CheckCircle2, Clock, Sun } from "lucide-react";
 import { useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -121,43 +121,70 @@ function TaskSection({
 export function DashboardTasks() {
 	const { tasks, toggleComplete } = useTasks();
 
-	// Categorize tasks using same logic as TodayView
-	const { committedTasks, scheduledTasks, overdueTasks } = useMemo(() => {
-		const committed: Task[] = [];
-		const scheduled: Task[] = [];
-		const overdue: Task[] = [];
+	// Categorize tasks - include completed tasks that would have shown if incomplete
+	const { committedTasks, scheduledTasks, overdueTasks, completedTodayTasks } =
+		useMemo(() => {
+			const committed: Task[] = [];
+			const scheduled: Task[] = [];
+			const overdue: Task[] = [];
+			const completedToday: Task[] = [];
+			const todayStart = startOfDay(new Date());
 
-		tasks.forEach((task) => {
-			// Skip completed tasks
-			if (task.completed) return;
+			tasks.forEach((task) => {
+				const wouldBeOverdue =
+					task.dueDate && isPast(task.dueDate) && !isToday(task.dueDate);
+				const wouldBeScheduled = task.scheduledAt && isToday(task.scheduledAt);
 
-			// Overdue: has dueDate in the past (not today)
-			if (task.dueDate && isPast(task.dueDate) && !isToday(task.dueDate)) {
-				overdue.push(task);
-				return;
-			}
+				// Overdue: has dueDate in the past (not today)
+				if (wouldBeOverdue && !task.completed) {
+					overdue.push(task);
+					return;
+				}
 
-			// Committed: status = 'today'
-			if (task.status === "today") {
-				committed.push(task);
-				return;
-			}
+				// Committed: status = 'today'
+				if (!task.completed && task.status === "today") {
+					committed.push(task);
+					return;
+				}
 
-			// Scheduled: scheduledAt = today's date
-			if (task.scheduledAt && isToday(task.scheduledAt)) {
-				scheduled.push(task);
-			}
-		});
+				// Scheduled: scheduledAt = today's date
+				if (wouldBeScheduled && !task.completed) {
+					scheduled.push(task);
+					return;
+				}
 
-		return {
-			committedTasks: committed,
-			scheduledTasks: scheduled,
-			overdueTasks: overdue,
-		};
-	}, [tasks]);
+				// Handle completed tasks - only show if completed today
+				if (task.completed && task.completedAt && task.completedAt >= todayStart) {
+					// If it had a past due date (overdue) and was completed today
+					if (wouldBeOverdue) {
+						overdue.push(task);
+						return;
+					}
 
-	const totalCount =
-		committedTasks.length + scheduledTasks.length + overdueTasks.length;
+					// If it was scheduled for today
+					if (wouldBeScheduled) {
+						scheduled.push(task);
+						return;
+					}
+
+					// Otherwise, add to "Completed Today" section
+					completedToday.push(task);
+				}
+			});
+
+			return {
+				committedTasks: committed,
+				scheduledTasks: scheduled,
+				overdueTasks: overdue,
+				completedTodayTasks: completedToday,
+			};
+		}, [tasks]);
+
+	const hasAnyTasks =
+		committedTasks.length > 0 ||
+		scheduledTasks.length > 0 ||
+		overdueTasks.length > 0 ||
+		completedTodayTasks.length > 0;
 
 	return (
 		<Card>
@@ -168,7 +195,7 @@ export function DashboardTasks() {
 				</CardTitle>
 			</CardHeader>
 			<CardContent className="pt-0 space-y-3">
-				{totalCount === 0 ? (
+				{!hasAnyTasks ? (
 					<div className="py-6 text-center text-sm text-muted-foreground">
 						No tasks for today. You're all clear!
 					</div>
@@ -198,8 +225,40 @@ export function DashboardTasks() {
 							onToggleComplete={toggleComplete}
 						/>
 
-					{/* View all link at bottom */}
-					{totalCount > 0 && (
+						{/* Completed Today - Other tasks completed today (subtle) */}
+						{completedTodayTasks.length > 0 && (
+							<div className="space-y-1 opacity-50">
+								<div className="flex items-center gap-1.5 px-2 py-1">
+									<CheckCircle2 className="h-3 w-3 text-green-500" />
+									<span className="text-xs font-medium text-muted-foreground">
+										Completed Today
+									</span>
+									<span className="text-xs text-muted-foreground">
+										({completedTodayTasks.length})
+									</span>
+								</div>
+								<div className="space-y-0.5">
+									{completedTodayTasks.slice(0, 3).map((task) => (
+										<CompactTaskRow
+											key={task.id}
+											task={task}
+											onToggleComplete={toggleComplete}
+										/>
+									))}
+								</div>
+								{completedTodayTasks.length > 3 && (
+									<Link
+										to="/tasks"
+										search={{ view: "today" }}
+										className="block px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
+									>
+										+{completedTodayTasks.length - 3} more completed →
+									</Link>
+								)}
+							</div>
+						)}
+
+						{/* View all link at bottom */}
 						<Link
 							to="/tasks"
 							search={{ view: "today" }}
@@ -207,7 +266,6 @@ export function DashboardTasks() {
 						>
 							View all tasks →
 						</Link>
-					)}
 					</>
 				)}
 			</CardContent>
