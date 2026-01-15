@@ -27,11 +27,12 @@ import {
 	verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { format, isPast, isToday } from "date-fns";
+import { format, isPast, isToday, startOfDay } from "date-fns";
 import { generateKeyBetween } from "fractional-indexing";
 import {
 	AlertTriangle,
 	Calendar,
+	CheckCircle2,
 	Clock,
 	GripVertical,
 	Sun,
@@ -318,47 +319,92 @@ export function TodayView({
 	onToggleComplete,
 	onUpdateSortOrder,
 }: TodayViewProps) {
-	// Categorize tasks
-	const { committedTasks, scheduledTasks, overdueTasks } = useMemo(() => {
-		const committed: Task[] = [];
-		const scheduled: Task[] = [];
-		const overdue: Task[] = [];
+	// Categorize tasks - include completed tasks that would have shown if incomplete
+	const { committedTasks, scheduledTasks, overdueTasks, completedTodayTasks } =
+		useMemo(() => {
+			const committed: Task[] = [];
+			const scheduled: Task[] = [];
+			const overdue: Task[] = [];
+			const completedToday: Task[] = [];
+			const categorizedIds = new Set<string>();
+			const todayStart = startOfDay(new Date());
 
-		tasks.forEach((task) => {
-			// Skip completed tasks
-			if (task.completed) return;
+			tasks.forEach((task) => {
+				// For completed tasks, check if they would have shown in a section
+				// For incomplete tasks, categorize normally
+				const wouldBeOverdue =
+					task.dueDate && isPast(task.dueDate) && !isToday(task.dueDate);
+				const wouldBeScheduled = task.scheduledAt && isToday(task.scheduledAt);
 
-			// Overdue: has dueDate in the past (not today)
-			if (task.dueDate && isPast(task.dueDate) && !isToday(task.dueDate)) {
-				overdue.push(task);
-				return;
-			}
+				// Overdue: has dueDate in the past (not today)
+				// Include completed tasks if they had an overdue dueDate
+				if (wouldBeOverdue && !task.completed) {
+					overdue.push(task);
+					categorizedIds.add(task.id);
+					return;
+				}
 
-			// Committed: status = 'today'
-			if (task.status === "today") {
-				committed.push(task);
-				return;
-			}
+				// Committed: status = 'today' (or was 'today' before completion)
+				// Note: when a task is completed, status changes to 'done', so we can't rely on status alone
+				// We include completed tasks that were scheduled for today or had status 'today'
+				if (!task.completed && task.status === "today") {
+					committed.push(task);
+					categorizedIds.add(task.id);
+					return;
+				}
 
-			// Scheduled: scheduledAt = today's date
-			if (task.scheduledAt && isToday(task.scheduledAt)) {
-				scheduled.push(task);
-			}
-		});
+				// Scheduled: scheduledAt = today's date
+				if (wouldBeScheduled && !task.completed) {
+					scheduled.push(task);
+					categorizedIds.add(task.id);
+					return;
+				}
 
-		return {
-			committedTasks: committed,
-			scheduledTasks: scheduled,
-			overdueTasks: overdue,
-		};
-	}, [tasks]);
+				// Handle completed tasks - only show if completed today
+				if (task.completed && task.completedAt && task.completedAt >= todayStart) {
+					// If it had a past due date (overdue) and was completed today
+					if (wouldBeOverdue) {
+						overdue.push(task);
+						categorizedIds.add(task.id);
+						return;
+					}
 
-	const totalCount =
-		committedTasks.length + scheduledTasks.length + overdueTasks.length;
+					// If it was scheduled for today
+					if (wouldBeScheduled) {
+						scheduled.push(task);
+						categorizedIds.add(task.id);
+						return;
+					}
+
+					// Otherwise, add to "Completed Today" section
+					completedToday.push(task);
+					categorizedIds.add(task.id);
+				}
+			});
+
+			return {
+				committedTasks: committed,
+				scheduledTasks: scheduled,
+				overdueTasks: overdue,
+				completedTodayTasks: completedToday,
+			};
+		}, [tasks]);
+
+	// Count only incomplete tasks for the header
+	const activeCount =
+		committedTasks.filter((t) => !t.completed).length +
+		scheduledTasks.filter((t) => !t.completed).length +
+		overdueTasks.filter((t) => !t.completed).length;
+
+	const hasAnyTasks =
+		committedTasks.length > 0 ||
+		scheduledTasks.length > 0 ||
+		overdueTasks.length > 0 ||
+		completedTodayTasks.length > 0;
 
 	return (
 		<div className="space-y-4">
-			{/* Header with total count */}
+			{/* Header with active task count */}
 			<div className="flex items-center justify-between">
 				<div className="flex items-center gap-3">
 					<Sun className="h-6 w-6 text-orange-500" />
@@ -370,9 +416,9 @@ export function TodayView({
 					</div>
 				</div>
 				<div className="text-right">
-					<div className="text-3xl font-bold">{totalCount}</div>
+					<div className="text-3xl font-bold">{activeCount}</div>
 					<div className="text-sm text-muted-foreground">
-						task{totalCount !== 1 ? "s" : ""}
+						task{activeCount !== 1 ? "s" : ""} remaining
 					</div>
 				</div>
 			</div>
@@ -414,8 +460,58 @@ export function TodayView({
 				variant="accent"
 			/>
 
+			{/* Completed Today - Other tasks completed today (subtle) */}
+			{completedTodayTasks.length > 0 && (
+				<Card className="opacity-60">
+					<CardHeader className="pb-2">
+						<div className="flex items-center justify-between">
+							<CardTitle className="text-base flex items-center gap-2 text-muted-foreground">
+								<CheckCircle2 className="h-4 w-4 text-green-500" />
+								Completed Today
+								<Badge variant="secondary" className="ml-1">
+									{completedTodayTasks.length}
+								</Badge>
+							</CardTitle>
+						</div>
+					</CardHeader>
+					<CardContent className="pt-0">
+						<div className="divide-y divide-border/50">
+							{completedTodayTasks.map((task) => (
+								<div
+									key={task.id}
+									className="flex items-center gap-3 px-3 py-2.5 rounded-md hover:bg-muted/50 transition-colors opacity-50"
+								>
+									<div className="w-4" /> {/* Spacer for alignment */}
+									<Checkbox
+										checked={task.completed}
+										onCheckedChange={() => onToggleComplete?.(task.id)}
+									/>
+									<button
+										type="button"
+										className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
+										onClick={() => onTaskClick?.(task)}
+									>
+										<div
+											className={cn(
+												"w-2 h-2 rounded-full flex-shrink-0",
+												priorityColors[task.priority],
+											)}
+										/>
+										<div className="flex-1 min-w-0">
+											<div className="font-medium line-through">
+												{task.title}
+											</div>
+										</div>
+									</button>
+								</div>
+							))}
+						</div>
+					</CardContent>
+				</Card>
+			)}
+
 			{/* Empty state when no tasks at all */}
-			{totalCount === 0 && (
+			{!hasAnyTasks && (
 				<Card className="border-dashed">
 					<CardContent className="py-12 text-center">
 						<Calendar className="h-12 w-12 text-muted-foreground/50 mx-auto mb-4" />
