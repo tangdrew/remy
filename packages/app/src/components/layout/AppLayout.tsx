@@ -1,58 +1,88 @@
 "use client";
 
-import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
-import { CommandPalette } from "@/components/CommandPalette";
+import { useCallback } from "react";
+import {
+  CommandContextProvider,
+  CommandPalette,
+  KeyboardShortcutsDialog,
+  useCommandContext,
+  useKeyboardShortcuts,
+} from "@/commands";
 import { QuickCaptureModal } from "@/components/tasks/QuickCaptureModal";
 import { SidebarProvider } from "@/components/ui/sidebar";
-import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { useSidebarState } from "@/hooks/use-sidebar-state";
 import { AppSidebar } from "./AppSidebar";
 import { MainContent } from "./MainContent";
 import { TopBar } from "./TopBar";
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
-	const navigate = useNavigate();
-	const [isCollapsed, setIsCollapsed] = useSidebarState();
-	const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-	const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useSidebarState();
 
-	// Register global keyboard shortcuts
-	useKeyboardShortcuts({
-		onCommandPalette: () => setCommandPaletteOpen(true),
-		onQuickCapture: () => setQuickCaptureOpen(true),
-		onToday: () => {
-			navigate({
-				to: "/tasks",
-				search: { view: "list" },
-			});
-		},
-		onInbox: () => {
-			navigate({
-				to: "/tasks",
-				search: { view: "list" },
-			});
-		},
-	});
+  const toggleSidebar = useCallback(() => {
+    setIsCollapsed((prev) => !prev);
+  }, [setIsCollapsed]);
 
-	return (
-		<SidebarProvider
-			open={!isCollapsed}
-			onOpenChange={(open) => setIsCollapsed(!open)}
-		>
-			<AppSidebar />
-			<div className="flex min-h-screen w-full flex-col">
-				<TopBar />
-				<MainContent>{children}</MainContent>
-			</div>
-			<CommandPalette
-				open={commandPaletteOpen}
-				onOpenChange={setCommandPaletteOpen}
-			/>
-			<QuickCaptureModal
-				open={quickCaptureOpen}
-				onOpenChange={setQuickCaptureOpen}
-			/>
-		</SidebarProvider>
-	);
+  return (
+    <SidebarProvider
+      open={!isCollapsed}
+      onOpenChange={(open) => setIsCollapsed(!open)}
+    >
+      <CommandContextProvider onToggleSidebar={toggleSidebar}>
+        <AppLayoutInner>{children}</AppLayoutInner>
+      </CommandContextProvider>
+    </SidebarProvider>
+  );
+}
+
+function AppLayoutInner({ children }: { children: React.ReactNode }) {
+  const { activeModal, openModal, closeModal } = useCommandContext();
+
+  // Register global keyboard shortcuts
+  useKeyboardShortcuts();
+
+  return (
+    <>
+      <AppSidebar />
+      <div className="flex min-h-screen w-full flex-col">
+        <TopBar />
+        <MainContent>{children}</MainContent>
+      </div>
+
+      {/* Command Palette */}
+      <CommandPalette
+        open={activeModal === "command-palette"}
+        onOpenChange={(open) => {
+          if (open) {
+            openModal("command-palette");
+          } else {
+            closeModal();
+          }
+        }}
+      />
+
+      {/* Quick Capture Modal */}
+      <QuickCaptureModal
+        open={activeModal === "quick-capture"}
+        onOpenChange={(open) => {
+          if (open) {
+            openModal("quick-capture");
+          } else {
+            closeModal();
+          }
+        }}
+      />
+
+      {/* Keyboard Shortcuts Help Dialog */}
+      <KeyboardShortcutsDialog
+        open={activeModal === "keyboard-shortcuts"}
+        onOpenChange={(open) => {
+          if (open) {
+            openModal("keyboard-shortcuts");
+          } else {
+            closeModal();
+          }
+        }}
+      />
+    </>
+  );
 }
