@@ -6,15 +6,86 @@ import { useCommandContext } from "./context";
 // Timeout for G-prefix sequences (ms)
 const SEQUENCE_TIMEOUT = 1500;
 
+// Input types that are NOT text inputs (buttons, checkboxes, etc.)
+const NON_TEXT_INPUT_TYPES = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
+
+/**
+ * Check if an element or any of its ancestors is contentEditable
+ */
+function isInContentEditable(element: HTMLElement | null): boolean {
+  let current = element;
+  while (current) {
+    if (current.isContentEditable) return true;
+    current = current.parentElement;
+  }
+  return false;
+}
+
 /**
  * Check if the event target is a text input element
+ *
+ * This follows Linear's approach:
+ * - Check for textarea elements
+ * - Check for text-like input elements (excluding buttons, checkboxes, etc.)
+ * - Check for contentEditable elements (including ancestors)
+ * - Check for ARIA textbox/searchbox roles
+ * - Also check document.activeElement as fallback
  */
 function isTextInput(target: EventTarget | null): boolean {
-  if (!target || !(target instanceof HTMLElement)) return false;
+  // Check the event target
+  if (target instanceof HTMLElement) {
+    if (isTextInputElement(target)) return true;
+  }
 
-  const tagName = target.tagName.toLowerCase();
-  if (tagName === "input" || tagName === "textarea") return true;
-  if (target.isContentEditable) return true;
+  // Also check activeElement (in case target differs)
+  const activeElement = document.activeElement;
+  if (activeElement instanceof HTMLElement) {
+    if (isTextInputElement(activeElement)) return true;
+  }
+
+  return false;
+}
+
+/**
+ * Check if a specific element is a text input
+ */
+function isTextInputElement(element: HTMLElement): boolean {
+  const tagName = element.tagName.toLowerCase();
+
+  // Textarea is always a text input
+  if (tagName === "textarea") return true;
+
+  // For input elements, check the type
+  if (tagName === "input") {
+    const inputType = (element as HTMLInputElement).type?.toLowerCase() || "text";
+    // If it's not in the non-text list, it's a text input
+    return !NON_TEXT_INPUT_TYPES.has(inputType);
+  }
+
+  // Check for contentEditable (including ancestors)
+  if (isInContentEditable(element)) return true;
+
+  // Check for ARIA roles that indicate text input
+  const role = element.getAttribute("role")?.toLowerCase();
+  if (role === "textbox" || role === "searchbox" || role === "combobox") {
+    return true;
+  }
+
+  // Check for common text input component patterns
+  // Some libraries use data attributes to mark editable areas
+  if (element.dataset.slateEditor !== undefined) return true; // Slate.js
+  if (element.classList.contains("ProseMirror")) return true; // ProseMirror/TipTap
+  if (element.classList.contains("cm-content")) return true; // CodeMirror
 
   return false;
 }
