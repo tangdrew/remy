@@ -15,11 +15,13 @@
 PROD_HUB_PORT    ?= 7420
 PROD_STREAM_PORT ?= 7421
 PROD_WEB_PORT    ?= 7422
+PROD_APP_PORT    ?= 3000
 
 # Development ports (for local development, isolated from production)
 DEV_HUB_PORT    ?= 7430
 DEV_STREAM_PORT ?= 7431
 DEV_WEB_PORT    ?= 7432
+DEV_APP_PORT    ?= 3000
 
 #------------------------------------------------------------------------------
 # Tailscale Configuration
@@ -370,6 +372,7 @@ ts-up:
 	$(TAILSCALE_CMD) serve --bg --https=$(PROD_HUB_PORT) http://localhost:$(PROD_HUB_PORT)
 	$(TAILSCALE_CMD) serve --bg --https=$(PROD_STREAM_PORT) http://localhost:$(PROD_STREAM_PORT)
 	$(TAILSCALE_CMD) serve --bg --https=$(PROD_WEB_PORT) http://localhost:$(PROD_WEB_PORT)
+	$(TAILSCALE_CMD) serve --bg --https=$(PROD_APP_PORT) http://localhost:$(PROD_APP_PORT)
 	@echo ""
 	@$(MAKE) --no-print-directory ts-info
 
@@ -383,9 +386,11 @@ ts-up-dev:
 	@echo "  :$(PROD_HUB_PORT) -> localhost:$(DEV_HUB_PORT)"
 	@echo "  :$(PROD_STREAM_PORT) -> localhost:$(DEV_STREAM_PORT)"
 	@echo "  :$(PROD_WEB_PORT) -> localhost:$(DEV_WEB_PORT)"
+	@echo "  :$(PROD_APP_PORT) -> localhost:$(DEV_APP_PORT)"
 	$(TAILSCALE_CMD) serve --bg --https=$(PROD_HUB_PORT) http://localhost:$(DEV_HUB_PORT)
 	$(TAILSCALE_CMD) serve --bg --https=$(PROD_STREAM_PORT) http://localhost:$(DEV_STREAM_PORT)
 	$(TAILSCALE_CMD) serve --bg --https=$(PROD_WEB_PORT) http://localhost:$(DEV_WEB_PORT)
+	$(TAILSCALE_CMD) serve --bg --https=$(PROD_APP_PORT) http://localhost:$(DEV_APP_PORT)
 	@echo ""
 	@$(MAKE) --no-print-directory ts-info
 
@@ -420,6 +425,7 @@ ts-info:
 	@echo "Hostname: $(TS_HOSTNAME)"
 	@echo ""
 	@echo "Production URLs:"
+	@echo "  App:      https://$(TS_HOSTNAME):$(PROD_APP_PORT)/"
 	@echo "  Web UI:   https://$(TS_HOSTNAME):$(PROD_WEB_PORT)/"
 	@echo "  Hub API:  https://$(TS_HOSTNAME):$(PROD_HUB_PORT)/"
 	@echo "  Streams:  https://$(TS_HOSTNAME):$(PROD_STREAM_PORT)/"

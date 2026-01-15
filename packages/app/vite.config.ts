@@ -9,9 +9,11 @@ import viteTsConfigPaths from "vite-tsconfig-paths";
 const config = defineConfig({
 	server: {
 		port: 3000,
-		// Allow requests from Docker containers via host.docker.internal
+		// Listen on all interfaces for Tailscale access
+		host: true,
+		// Allow requests from Docker containers and Tailscale hosts
 		// This is required for zero-cache to call the API endpoints
-		allowedHosts: ["localhost", "host.docker.internal"],
+		allowedHosts: ["localhost", "host.docker.internal", ".ts.net"],
 	},
 	resolve: {
 		// Force production conditions for devlop package to suppress verbose
