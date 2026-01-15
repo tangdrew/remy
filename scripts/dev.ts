@@ -208,6 +208,43 @@ async function main() {
     }
     console.log(`✅ App running on ${hubUrl}`)
 
+    // Initialize server-side components (schedules, scheduler, etc.)
+    console.log('⚙️  Initializing server...')
+    try {
+      const initResponse = await fetch(`${hubUrl}/api/init`)
+      if (initResponse.ok) {
+        const initResult = await initResponse.json()
+        console.log('✅ Server initialized')
+
+        // Display schedule info
+        if (initResult.schedulesSynced > 0) {
+          const parts: string[] = []
+          if (initResult.schedulesCreated > 0) parts.push(`${initResult.schedulesCreated} created`)
+          if (initResult.schedulesUpdated > 0) parts.push(`${initResult.schedulesUpdated} updated`)
+          const unchanged =
+            initResult.schedulesSynced - initResult.schedulesCreated - initResult.schedulesUpdated
+          if (unchanged > 0) parts.push(`${unchanged} unchanged`)
+          console.log(`   Schedules: ${initResult.schedulesSynced} synced (${parts.join(', ')})`)
+        } else {
+          console.log('   Schedules: None found')
+        }
+
+        // Display obsidian status
+        if (initResult.obsidianEnabled) {
+          console.log('   Obsidian: Connected')
+        }
+
+        // Display scheduler status
+        if (initResult.schedulerStarted) {
+          console.log('   Scheduler: Running (5s poll)')
+        }
+      } else {
+        console.warn('⚠️  Server init returned non-ok status:', initResponse.status)
+      }
+    } catch (error) {
+      console.warn('⚠️  Server init failed:', error)
+    }
+
     // 2. Start the worker
     console.log('\n🔧 Starting worker with plugins:')
     const { runtime, pluginSummary, workerId } = await createWorker(hubUrl)

@@ -21,6 +21,7 @@ import { Route as ChatIndexRouteImport } from './routes/chat/index'
 import { Route as ApprovalsIndexRouteImport } from './routes/approvals/index'
 import { Route as SchedulesScheduleIdRouteImport } from './routes/schedules/$scheduleId'
 import { Route as ChatThreadIdRouteImport } from './routes/chat/$threadId'
+import { Route as ApiInitRouteImport } from './routes/api/init'
 import { Route as DemoStartServerFuncsRouteImport } from './routes/demo/start.server-funcs'
 import { Route as DemoStartApiRequestRouteImport } from './routes/demo/start.api-request'
 import { Route as DemoApiNamesRouteImport } from './routes/demo/api.names'
@@ -96,6 +97,11 @@ const SchedulesScheduleIdRoute = SchedulesScheduleIdRouteImport.update({
 const ChatThreadIdRoute = ChatThreadIdRouteImport.update({
   id: '/chat/$threadId',
   path: '/chat/$threadId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiInitRoute = ApiInitRouteImport.update({
+  id: '/api/init',
+  path: '/api/init',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DemoStartServerFuncsRoute = DemoStartServerFuncsRouteImport.update({
@@ -183,6 +189,7 @@ const ApiMessagesMessageIdStreamRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/api/init': typeof ApiInitRoute
   '/chat/$threadId': typeof ChatThreadIdRoute
   '/schedules/$scheduleId': typeof SchedulesScheduleIdRoute
   '/approvals': typeof ApprovalsIndexRoute
@@ -213,6 +220,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/api/init': typeof ApiInitRoute
   '/chat/$threadId': typeof ChatThreadIdRoute
   '/schedules/$scheduleId': typeof SchedulesScheduleIdRoute
   '/approvals': typeof ApprovalsIndexRoute
@@ -244,6 +252,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/api/init': typeof ApiInitRoute
   '/chat/$threadId': typeof ChatThreadIdRoute
   '/schedules/$scheduleId': typeof SchedulesScheduleIdRoute
   '/approvals/': typeof ApprovalsIndexRoute
@@ -276,6 +285,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/api/init'
     | '/chat/$threadId'
     | '/schedules/$scheduleId'
     | '/approvals'
@@ -306,6 +316,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/api/init'
     | '/chat/$threadId'
     | '/schedules/$scheduleId'
     | '/approvals'
@@ -336,6 +347,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/api/init'
     | '/chat/$threadId'
     | '/schedules/$scheduleId'
     | '/approvals/'
@@ -367,6 +379,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApiInitRoute: typeof ApiInitRoute
   ChatThreadIdRoute: typeof ChatThreadIdRoute
   SchedulesScheduleIdRoute: typeof SchedulesScheduleIdRoute
   ApprovalsIndexRoute: typeof ApprovalsIndexRoute
@@ -480,6 +493,13 @@ declare module '@tanstack/react-router' {
       path: '/chat/$threadId'
       fullPath: '/chat/$threadId'
       preLoaderRoute: typeof ChatThreadIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/init': {
+      id: '/api/init'
+      path: '/api/init'
+      fullPath: '/api/init'
+      preLoaderRoute: typeof ApiInitRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/demo/start/server-funcs': {
@@ -599,6 +619,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApiInitRoute: ApiInitRoute,
   ChatThreadIdRoute: ChatThreadIdRoute,
   SchedulesScheduleIdRoute: SchedulesScheduleIdRoute,
   ApprovalsIndexRoute: ApprovalsIndexRoute,
