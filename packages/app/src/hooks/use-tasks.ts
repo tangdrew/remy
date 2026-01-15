@@ -109,6 +109,7 @@ function convertToAppTask(coreTask: CoreTask): Task {
 		tags: coreTask.tags || [],
 		agentActionable: coreTask.agentActionable,
 		completed: coreTask.status === "done",
+		completedAt: coreTask.completedAt || undefined,
 		createdAt: coreTask.createdAt,
 		sortOrder: coreTask.sortOrder,
 	};
