@@ -27,6 +27,7 @@ import { Route as DemoApiNamesRouteImport } from './routes/demo/api.names'
 import { Route as ApiZeroQueryRouteImport } from './routes/api/zero/query'
 import { Route as ApiZeroMutateRouteImport } from './routes/api/zero/mutate'
 import { Route as ApiWorkersRegisterRouteImport } from './routes/api/workers/register'
+import { Route as ApiSchedulerFunctionsRouteImport } from './routes/api/scheduler/functions'
 import { Route as DemoStartSsrIndexRouteImport } from './routes/demo/start.ssr.index'
 import { Route as DemoStartSsrSpaModeRouteImport } from './routes/demo/start.ssr.spa-mode'
 import { Route as DemoStartSsrFullSsrRouteImport } from './routes/demo/start.ssr.full-ssr'
@@ -127,6 +128,11 @@ const ApiWorkersRegisterRoute = ApiWorkersRegisterRouteImport.update({
   path: '/api/workers/register',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSchedulerFunctionsRoute = ApiSchedulerFunctionsRouteImport.update({
+  id: '/api/scheduler/functions',
+  path: '/api/scheduler/functions',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DemoStartSsrIndexRoute = DemoStartSsrIndexRouteImport.update({
   id: '/demo/start/ssr/',
   path: '/demo/start/ssr/',
@@ -188,6 +194,7 @@ export interface FileRoutesByFullPath {
   '/tasks': typeof TasksIndexRoute
   '/topology': typeof TopologyIndexRoute
   '/workers': typeof WorkersIndexRoute
+  '/api/scheduler/functions': typeof ApiSchedulerFunctionsRoute
   '/api/workers/register': typeof ApiWorkersRegisterRoute
   '/api/zero/mutate': typeof ApiZeroMutateRoute
   '/api/zero/query': typeof ApiZeroQueryRoute
@@ -217,6 +224,7 @@ export interface FileRoutesByTo {
   '/tasks': typeof TasksIndexRoute
   '/topology': typeof TopologyIndexRoute
   '/workers': typeof WorkersIndexRoute
+  '/api/scheduler/functions': typeof ApiSchedulerFunctionsRoute
   '/api/workers/register': typeof ApiWorkersRegisterRoute
   '/api/zero/mutate': typeof ApiZeroMutateRoute
   '/api/zero/query': typeof ApiZeroQueryRoute
@@ -247,6 +255,7 @@ export interface FileRoutesById {
   '/tasks/': typeof TasksIndexRoute
   '/topology/': typeof TopologyIndexRoute
   '/workers/': typeof WorkersIndexRoute
+  '/api/scheduler/functions': typeof ApiSchedulerFunctionsRoute
   '/api/workers/register': typeof ApiWorkersRegisterRoute
   '/api/zero/mutate': typeof ApiZeroMutateRoute
   '/api/zero/query': typeof ApiZeroQueryRoute
@@ -278,6 +287,7 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/topology'
     | '/workers'
+    | '/api/scheduler/functions'
     | '/api/workers/register'
     | '/api/zero/mutate'
     | '/api/zero/query'
@@ -307,6 +317,7 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/topology'
     | '/workers'
+    | '/api/scheduler/functions'
     | '/api/workers/register'
     | '/api/zero/mutate'
     | '/api/zero/query'
@@ -336,6 +347,7 @@ export interface FileRouteTypes {
     | '/tasks/'
     | '/topology/'
     | '/workers/'
+    | '/api/scheduler/functions'
     | '/api/workers/register'
     | '/api/zero/mutate'
     | '/api/zero/query'
@@ -366,6 +378,7 @@ export interface RootRouteChildren {
   TasksIndexRoute: typeof TasksIndexRoute
   TopologyIndexRoute: typeof TopologyIndexRoute
   WorkersIndexRoute: typeof WorkersIndexRoute
+  ApiSchedulerFunctionsRoute: typeof ApiSchedulerFunctionsRoute
   ApiWorkersRegisterRoute: typeof ApiWorkersRegisterRoute
   ApiZeroMutateRoute: typeof ApiZeroMutateRoute
   ApiZeroQueryRoute: typeof ApiZeroQueryRoute
@@ -511,6 +524,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWorkersRegisterRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/scheduler/functions': {
+      id: '/api/scheduler/functions'
+      path: '/api/scheduler/functions'
+      fullPath: '/api/scheduler/functions'
+      preLoaderRoute: typeof ApiSchedulerFunctionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/demo/start/ssr/': {
       id: '/demo/start/ssr/'
       path: '/demo/start/ssr'
@@ -590,6 +610,7 @@ const rootRouteChildren: RootRouteChildren = {
   TasksIndexRoute: TasksIndexRoute,
   TopologyIndexRoute: TopologyIndexRoute,
   WorkersIndexRoute: WorkersIndexRoute,
+  ApiSchedulerFunctionsRoute: ApiSchedulerFunctionsRoute,
   ApiWorkersRegisterRoute: ApiWorkersRegisterRoute,
   ApiZeroMutateRoute: ApiZeroMutateRoute,
   ApiZeroQueryRoute: ApiZeroQueryRoute,
