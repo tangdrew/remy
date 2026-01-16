@@ -8,6 +8,7 @@
  */
 
 import {
+	Archive,
 	Calendar,
 	Clock,
 	Inbox,
@@ -15,7 +16,6 @@ import {
 	Star,
 	Trash2,
 	X,
-	Archive,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {

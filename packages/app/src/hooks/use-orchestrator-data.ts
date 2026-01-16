@@ -1,24 +1,30 @@
 /**
  * Hook to get all data needed for the Orchestrator view
- * Fetches tasks with "today" status and all their threads in batch
+ * Fetches all incomplete tasks and their threads
  *
- * Linear-style columns:
- * - Planning: Tasks with planning threads
- * - Todo: Tasks not yet started (idle, no threads)
- * - In Progress: Tasks with active threads running
- * - In Review: Tasks blocked waiting on human input
+ * Linear-style columns based on execution state:
+ * - Todo: Tasks not yet started (idle - no threads or all completed)
+ * - In Progress: Tasks with active AI work (planning OR active threads)
+ * - In Review: Tasks blocked waiting on human input (waiting threads)
  * - Done: Tasks completed today
+ *
+ * The "In Progress" state includes a sub-state machine:
+ *   planning → active → (loops back if waiting resolved)
  */
 
-import { useMemo } from "react";
 import { startOfDay } from "date-fns";
+import { useMemo } from "react";
 import { queries, useQuery } from "@/store/zero";
+import type { Task } from "@/types/task";
+import type {
+	TaskExecutionState,
+	Thread,
+	ThreadWaitingType,
+} from "@/types/thread";
 import {
 	getTaskExecutionState,
 	getThreadCounts,
 } from "./use-task-execution-state";
-import type { Task } from "@/types/task";
-import type { Thread, TaskExecutionState, ThreadWaitingType } from "@/types/thread";
 
 interface TaskWithExecution extends Task {
 	executionState: TaskExecutionState;
@@ -27,13 +33,11 @@ interface TaskWithExecution extends Task {
 }
 
 interface OrchestratorData {
-	/** Tasks with planning threads */
-	planningTasks: TaskWithExecution[];
-	/** Tasks not started (idle with no threads) */
+	/** Tasks not started (idle - no threads or all completed) */
 	todoTasks: TaskWithExecution[];
-	/** Tasks with active threads running */
+	/** Tasks with active AI work (planning OR active threads) */
 	inProgressTasks: TaskWithExecution[];
-	/** Tasks blocked waiting on human input */
+	/** Tasks blocked waiting on human input (waiting threads) */
 	inReviewTasks: TaskWithExecution[];
 	/** Tasks completed today */
 	doneTasks: TaskWithExecution[];
@@ -44,8 +48,8 @@ interface OrchestratorData {
 }
 
 export function useOrchestratorData(): OrchestratorData {
-	// Get all "today" tasks
-	const [taskRows] = useQuery(queries.tasks.today());
+	// Get all incomplete tasks (any status except 'done')
+	const [taskRows] = useQuery(queries.tasks.incomplete());
 
 	// Get tasks completed today for the Done column
 	const todayStartMs = useMemo(() => startOfDay(new Date()).getTime(), []);
@@ -62,7 +66,9 @@ export function useOrchestratorData(): OrchestratorData {
 	}, [taskRows, doneTaskRows]);
 
 	// Batch fetch all threads for all tasks
-	const [threadRows] = useQuery(queries.threads.byTaskIds({ taskIds: allTaskIds }));
+	const [threadRows] = useQuery(
+		queries.threads.byTaskIds({ taskIds: allTaskIds }),
+	);
 
 	// Convert and group data
 	const data = useMemo(() => {
@@ -86,6 +92,13 @@ export function useOrchestratorData(): OrchestratorData {
 					? new Date(row.waiting_since)
 					: undefined,
 				waitingType: row.waiting_type as ThreadWaitingType | undefined,
+				// AI Task Assignment fields
+				plan: row.plan as unknown as Thread["plan"],
+				planApprovedAt: row.plan_approved_at
+					? new Date(row.plan_approved_at)
+					: undefined,
+				assignedAt: row.assigned_at ? new Date(row.assigned_at) : undefined,
+				assignedBy: row.assigned_by as Thread["assignedBy"],
 			};
 
 			const existing = threadsMap.get(row.task_id) || [];
@@ -94,7 +107,9 @@ export function useOrchestratorData(): OrchestratorData {
 		}
 
 		// Helper to convert task row to TaskWithExecution
-		const toTaskWithExecution = (row: (typeof taskRows)[0]): TaskWithExecution => {
+		const toTaskWithExecution = (
+			row: (typeof taskRows)[0],
+		): TaskWithExecution => {
 			const threads = threadsMap.get(row.id) || [];
 			const task: Task = {
 				id: row.id,
@@ -121,29 +136,22 @@ export function useOrchestratorData(): OrchestratorData {
 			};
 		};
 
-		// Convert today's tasks
-		const todayTasks = taskRows.map(toTaskWithExecution);
+		// Convert all incomplete tasks
+		const allTasks = taskRows.map(toTaskWithExecution);
 
 		// Group by execution state (Linear-style columns)
-		// Planning: tasks with at least one planning thread
-		const planning = todayTasks.filter((t) =>
-			t.threads.some((thread) => thread.status === "planning"),
-		);
-		const inReview = todayTasks.filter((t) => t.executionState === "blocked");
-		const inProgress = todayTasks.filter((t) => t.executionState === "active");
-		// Todo: only tasks that aren't in planning, active, or blocked state
-		const todo = todayTasks.filter(
-			(t) =>
-				t.executionState === "idle" &&
-				!t.threads.some((thread) => thread.status === "planning"),
-		);
+		// Planning threads are now considered "active" in getTaskExecutionState,
+		// so they'll show in "In Progress" column
+		const inProgress = allTasks.filter((t) => t.executionState === "active");
+		const inReview = allTasks.filter((t) => t.executionState === "blocked");
+		const todo = allTasks.filter((t) => t.executionState === "idle");
 
-		// Convert done tasks
+		// Convert done tasks (completed today)
 		const done = doneTaskRows.map(toTaskWithExecution);
 
 		// Collect all waiting threads
 		const allWaiting: Thread[] = [];
-		for (const task of todayTasks) {
+		for (const task of allTasks) {
 			for (const thread of task.threads) {
 				if (thread.status === "waiting") {
 					allWaiting.push(thread);
@@ -152,7 +160,6 @@ export function useOrchestratorData(): OrchestratorData {
 		}
 
 		return {
-			planningTasks: planning,
 			todoTasks: todo,
 			inProgressTasks: inProgress,
 			inReviewTasks: inReview,

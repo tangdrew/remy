@@ -3,17 +3,24 @@
  *
  * Execution states:
  * - idle: No threads, or all threads completed
- * - active: At least one thread is active
+ * - active: At least one thread is active OR planning (AI work in progress)
  * - blocked: No active threads, at least one waiting
+ *
+ * The "In Progress" column shows all active states including planning,
+ * which is part of the AI execution sub-state machine:
+ *   planning → active → waiting → resolved
  */
 
 import { useMemo } from "react";
-import type { Thread, TaskExecutionState } from "@/types/thread";
+import type { TaskExecutionState, Thread } from "@/types/thread";
 
 export function getTaskExecutionState(threads: Thread[]): TaskExecutionState {
 	if (threads.length === 0) return "idle";
 
-	const hasActive = threads.some((t) => t.status === "active");
+	// Planning is considered active - it's part of the AI execution flow
+	const hasActive = threads.some(
+		(t) => t.status === "active" || t.status === "planning",
+	);
 	const hasWaiting = threads.some((t) => t.status === "waiting");
 	const allCompleted = threads.every(
 		(t) => t.status === "resolved" || t.status === "archived",

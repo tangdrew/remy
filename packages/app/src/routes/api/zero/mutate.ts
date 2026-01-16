@@ -9,6 +9,9 @@ import { mustGetMutator } from "@rocicorp/zero";
 import { handleMutateRequest } from "@rocicorp/zero/server";
 import { zeroDrizzle } from "@rocicorp/zero/server/adapters/drizzle";
 import { createFileRoute } from "@tanstack/react-router";
+import { eq } from "drizzle-orm";
+import { generateThreadPlan } from "@/agent/plan-generator";
+import { threads } from "@/db/schema";
 import { executeScheduleRun } from "@/scheduler/executor";
 import { ensureServerInitialized } from "@/server/init";
 import { getDb } from "@/store/db";
@@ -23,6 +26,15 @@ import { schema } from "@/store/zero-schema";
 interface PendingScheduleTrigger {
 	scheduleId: string;
 	runId: string;
+}
+
+/**
+ * Track assignToAI mutations that need plan generation
+ */
+interface PendingPlanGeneration {
+	threadId: string;
+	title: string;
+	context?: string;
 }
 
 // Create ZQL database adapter for server-side mutations
@@ -47,6 +59,8 @@ export const Route = createFileRoute("/api/zero/mutate")({
 
 				// Collect schedule triggers to execute after mutation completes
 				const pendingTriggers: PendingScheduleTrigger[] = [];
+				// Collect plan generation requests for assignToAI with analyze mode
+				const pendingPlanGenerations: PendingPlanGeneration[] = [];
 
 				try {
 					const body = await request.json();
@@ -126,6 +140,22 @@ export const Route = createFileRoute("/api/zero/mutate")({
 											`[zero.mutate] Queued schedule trigger: ${args.schedule_id} (run: ${args.run_id})`,
 										);
 									}
+
+									// Check if this is a threads.assignToAI mutation with analyze mode
+									// If so, queue plan generation for after the mutation completes
+									if (
+										mutatorName === "threads.assignToAI" &&
+										args?.mode === "analyze"
+									) {
+										pendingPlanGenerations.push({
+											threadId: args.id,
+											title: args.title,
+											context: args.context,
+										});
+										console.log(
+											`[zero.mutate] Queued plan generation for thread: ${args.id}`,
+										);
+									}
 								} catch (err) {
 									console.error("[zero.mutate] Mutator execution error:", err);
 									throw err;
@@ -153,6 +183,41 @@ export const Route = createFileRoute("/api/zero/mutate")({
 								);
 							},
 						);
+					}
+
+					// Fire off plan generation asynchronously (fire-and-forget)
+					// This generates the plan for threads created with assignToAI in analyze mode
+					for (const planRequest of pendingPlanGenerations) {
+						console.log(
+							`[zero.mutate] Triggering plan generation for thread: ${planRequest.threadId}`,
+						);
+						// Fire and forget - don't await
+						generateThreadPlan(
+							planRequest.title,
+							undefined,
+							planRequest.context,
+						)
+							.then(async (plan) => {
+								console.log(
+									`[zero.mutate] Plan generated for thread ${planRequest.threadId}:`,
+									plan,
+								);
+								// Update the thread with the generated plan
+								const db = getDb();
+								await db
+									.update(threads)
+									.set({ plan, updated_at: new Date().toISOString() })
+									.where(eq(threads.id, planRequest.threadId));
+								console.log(
+									`[zero.mutate] Plan saved to thread ${planRequest.threadId}`,
+								);
+							})
+							.catch((err) => {
+								console.error(
+									`[zero.mutate] Plan generation failed for thread ${planRequest.threadId}:`,
+									err,
+								);
+							});
 					}
 
 					return Response.json(response);

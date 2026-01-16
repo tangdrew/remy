@@ -12,18 +12,18 @@
  */
 
 import {
-	registerBuiltinFunctions,
-	registerObsidianFunctions,
-	isFunctionsInitialized,
-} from "@/scheduler/functions";
-import {
-	initializeObsidianPlugin,
 	getObsidianPlugin,
+	initializeObsidianPlugin,
 	shutdownObsidianPlugin,
 } from "@/plugins/obsidian";
-import { syncSchedulesToDatabase, type SyncResult } from "@/scheduler/sync";
+import {
+	isFunctionsInitialized,
+	registerBuiltinFunctions,
+	registerObsidianFunctions,
+} from "@/scheduler/functions";
 import { getDefaultSchedulesDir } from "@/scheduler/loader";
 import { getScheduler, shutdownScheduler } from "@/scheduler/scheduler";
+import { type SyncResult, syncSchedulesToDatabase } from "@/scheduler/sync";
 
 let _initialized = false;
 let _initializing = false;
@@ -68,7 +68,9 @@ function logScheduleSyncResult(result: SyncResult, schedulesDir: string): void {
 	console.log(`[server/init] Synced ${total} schedule(s): ${parts.join(", ")}`);
 
 	if (result.errors.length > 0) {
-		console.warn(`[server/init] Schedule sync had ${result.errors.length} error(s)`);
+		console.warn(
+			`[server/init] Schedule sync had ${result.errors.length} error(s)`,
+		);
 		for (const error of result.errors) {
 			console.warn(`  - ${error}`);
 		}
@@ -132,7 +134,8 @@ export async function initializeServer(): Promise<void> {
 		// Store init result for API response
 		_initResult = {
 			schedulesDir,
-			schedulesSynced: syncResult.created + syncResult.updated + syncResult.unchanged,
+			schedulesSynced:
+				syncResult.created + syncResult.updated + syncResult.unchanged,
 			schedulesCreated: syncResult.created,
 			schedulesUpdated: syncResult.updated,
 			obsidianEnabled: !!getObsidianPlugin(),

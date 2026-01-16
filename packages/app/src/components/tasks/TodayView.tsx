@@ -41,13 +41,13 @@ import {
 	Sun,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { AssignToAIModal } from "@/components/orchestrator/AssignToAIModal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { cn } from "@/lib/utils";
 import { RichTextContent } from "@/components/ui/rich-text-content";
-import { AssignToAIModal } from "@/components/orchestrator/AssignToAIModal";
+import { cn } from "@/lib/utils";
 import type { Task } from "@/types/task";
 
 interface TodayViewProps {
@@ -357,7 +357,7 @@ export function TodayView({
 	onUpdateSortOrder,
 }: TodayViewProps) {
 	const [taskToAssign, setTaskToAssign] = useState<Task | null>(null);
-	
+
 	// Categorize tasks - include completed tasks that would have shown if incomplete
 	const { committedTasks, scheduledTasks, overdueTasks, completedTodayTasks } =
 		useMemo(() => {
@@ -400,7 +400,11 @@ export function TodayView({
 				}
 
 				// Handle completed tasks - only show if completed today
-				if (task.completed && task.completedAt && task.completedAt >= todayStart) {
+				if (
+					task.completed &&
+					task.completedAt &&
+					task.completedAt >= todayStart
+				) {
 					// If it had a past due date (overdue) and was completed today
 					if (wouldBeOverdue) {
 						overdue.push(task);

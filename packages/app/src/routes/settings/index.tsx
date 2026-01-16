@@ -29,8 +29,8 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { useSettings } from "@/hooks/use-settings";
-import type { ToolConfig } from "@/types/tool";
 import { queries, useQuery } from "@/store/zero";
+import type { ToolConfig } from "@/types/tool";
 
 export const Route = createFileRoute("/settings/")({
 	component: SettingsPage,
@@ -59,14 +59,15 @@ function SettingsPage() {
 
 		for (const worker of workers) {
 			// Worker tools are stored as JSON array in the database
-			const workerTools = (worker.tools as Array<{
-				name: string;
-				description?: string;
-				annotations?: {
-					destructiveHint?: boolean;
-					readOnlyHint?: boolean;
-				};
-			}>) || [];
+			const workerTools =
+				(worker.tools as Array<{
+					name: string;
+					description?: string;
+					annotations?: {
+						destructiveHint?: boolean;
+						readOnlyHint?: boolean;
+					};
+				}>) || [];
 
 			for (const tool of workerTools) {
 				// Deduplicate - only add if not already present

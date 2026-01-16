@@ -288,6 +288,16 @@ const taskQueries = {
 				)
 				.orderBy("completed_at", "desc"),
 	),
+
+	/**
+	 * Get all incomplete tasks (status != 'done') for orchestrator
+	 * Shows all tasks regardless of scheduling status
+	 */
+	incomplete: defineQuery(() =>
+		zql.tasks
+			.where(({ cmp }) => cmp("status", "!=", "done"))
+			.orderBy("sort_order", "asc"),
+	),
 };
 
 // Habit Queries

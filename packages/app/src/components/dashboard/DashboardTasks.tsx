@@ -52,14 +52,15 @@ function CompactTaskRow({ task, onToggleComplete }: CompactTaskRowProps) {
 					priorityColors[task.priority],
 				)}
 			/>
-		<Link
-			to="/tasks/$view" params={{ view: "today" }}
-			className="flex-1 min-w-0 text-sm hover:underline cursor-pointer"
-		>
-			<span className={cn(task.completed && "line-through")}>
-				{task.title}
-			</span>
-		</Link>
+			<Link
+				to="/tasks/$view"
+				params={{ view: "today" }}
+				className="flex-1 min-w-0 text-sm hover:underline cursor-pointer"
+			>
+				<span className={cn(task.completed && "line-through")}>
+					{task.title}
+				</span>
+			</Link>
 		</div>
 	);
 }
@@ -104,14 +105,15 @@ function TaskSection({
 					/>
 				))}
 			</div>
-		{hasMore && (
-			<Link
-				to="/tasks/$view" params={{ view: "today" }}
-				className="block px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
-			>
-				View all {tasks.length} tasks →
-			</Link>
-		)}
+			{hasMore && (
+				<Link
+					to="/tasks/$view"
+					params={{ view: "today" }}
+					className="block px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
+				>
+					View all {tasks.length} tasks →
+				</Link>
+			)}
 		</div>
 	);
 }
@@ -152,7 +154,11 @@ export function DashboardTasks() {
 				}
 
 				// Handle completed tasks - only show if completed today
-				if (task.completed && task.completedAt && task.completedAt >= todayStart) {
+				if (
+					task.completed &&
+					task.completedAt &&
+					task.completedAt >= todayStart
+				) {
 					// If it had a past due date (overdue) and was completed today
 					if (wouldBeOverdue) {
 						overdue.push(task);
@@ -246,7 +252,8 @@ export function DashboardTasks() {
 								</div>
 								{completedTodayTasks.length > 3 && (
 									<Link
-										to="/tasks/$view" params={{ view: "today" }}
+										to="/tasks/$view"
+										params={{ view: "today" }}
 										className="block px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
 									>
 										+{completedTodayTasks.length - 3} more completed →
@@ -257,7 +264,8 @@ export function DashboardTasks() {
 
 						{/* View all link at bottom */}
 						<Link
-							to="/tasks/$view" params={{ view: "today" }}
+							to="/tasks/$view"
+							params={{ view: "today" }}
 							className="block text-center text-sm text-primary hover:underline pt-2 border-t"
 						>
 							View all tasks →

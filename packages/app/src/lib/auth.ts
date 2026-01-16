@@ -74,7 +74,8 @@ export function timingSafeEqual(a: string, b: string): boolean {
 		// Do a dummy comparison to maintain constant time
 		let result = 0;
 		for (let i = 0; i < Math.max(a.length, b.length); i++) {
-			result |= (a.charCodeAt(i % a.length) || 0) ^ (b.charCodeAt(i % b.length) || 0);
+			result |=
+				(a.charCodeAt(i % a.length) || 0) ^ (b.charCodeAt(i % b.length) || 0);
 		}
 		return false;
 	}

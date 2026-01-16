@@ -10,14 +10,14 @@
 import { Link } from "@tanstack/react-router";
 import { format, formatDistanceToNow } from "date-fns";
 import {
-	Loader2,
-	Pause,
-	CheckCircle,
-	ExternalLink,
-	Clock,
 	AlertCircle,
-	MessageSquare,
 	Check,
+	CheckCircle,
+	Clock,
+	ExternalLink,
+	Loader2,
+	MessageSquare,
+	Pause,
 	XCircle,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -30,13 +30,13 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { Separator } from "@/components/ui/separator";
-import { cn } from "@/lib/utils";
 import { stripHtml } from "@/components/ui/rich-text-content";
+import { Separator } from "@/components/ui/separator";
 import type { TaskWithExecution } from "@/hooks/use-orchestrator-data";
+import { cn } from "@/lib/utils";
+import { mutators, useZero } from "@/store/zero";
 import type { Thread } from "@/types/thread";
 import { PlanAnalysisCard } from "./PlanAnalysisCard";
-import { useZero, mutators } from "@/store/zero";
 
 interface OrchestratorTaskModalProps {
 	task: TaskWithExecution | null;
@@ -46,16 +46,39 @@ interface OrchestratorTaskModalProps {
 }
 
 const priorityLabels = {
-	high: { label: "High", className: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300" },
-	medium: { label: "Medium", className: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300" },
-	low: { label: "Low", className: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" },
+	high: {
+		label: "High",
+		className: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
+	},
+	medium: {
+		label: "Medium",
+		className:
+			"bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300",
+	},
+	low: {
+		label: "Low",
+		className:
+			"bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
+	},
 };
 
 const threadStatusIcons = {
-	active: { icon: Loader2, className: "text-blue-600 animate-spin", label: "Running" },
+	active: {
+		icon: Loader2,
+		className: "text-blue-600 animate-spin",
+		label: "Running",
+	},
 	waiting: { icon: Pause, className: "text-orange-600", label: "Waiting" },
-	resolved: { icon: CheckCircle, className: "text-green-600", label: "Resolved" },
-	archived: { icon: CheckCircle, className: "text-muted-foreground", label: "Archived" },
+	resolved: {
+		icon: CheckCircle,
+		className: "text-green-600",
+		label: "Resolved",
+	},
+	archived: {
+		icon: CheckCircle,
+		className: "text-muted-foreground",
+		label: "Archived",
+	},
 	planning: { icon: Clock, className: "text-blue-600", label: "Planning" },
 	failed: { icon: XCircle, className: "text-red-600", label: "Failed" },
 };
@@ -75,7 +98,10 @@ export function OrchestratorTaskModal({
 	const waitingThreads = threads.filter((t) => t.status === "waiting");
 	const activeThreads = threads.filter((t) => t.status === "active");
 	const otherThreads = threads.filter(
-		(t) => t.status !== "waiting" && t.status !== "active" && t.status !== "planning",
+		(t) =>
+			t.status !== "waiting" &&
+			t.status !== "active" &&
+			t.status !== "planning",
 	);
 
 	const handleMarkComplete = () => {
@@ -124,10 +150,17 @@ export function OrchestratorTaskModal({
 						<div className="flex-1">
 							<DialogTitle className="text-xl">{task.title}</DialogTitle>
 							<DialogDescription className="mt-1">
-								{task.description ? stripHtml(task.description) : "No description"}
+								{task.description
+									? stripHtml(task.description)
+									: "No description"}
 							</DialogDescription>
 						</div>
-						<Badge className={cn("shrink-0", priorityLabels[task.priority].className)}>
+						<Badge
+							className={cn(
+								"shrink-0",
+								priorityLabels[task.priority].className,
+							)}
+						>
 							{priorityLabels[task.priority].label}
 						</Badge>
 					</div>
@@ -178,13 +211,19 @@ export function OrchestratorTaskModal({
 					{threadCounts.total > 0 && (
 						<div className="flex items-center gap-3 text-sm">
 							{threadCounts.active > 0 && (
-								<span className="text-blue-600">{threadCounts.active} running</span>
+								<span className="text-blue-600">
+									{threadCounts.active} running
+								</span>
 							)}
 							{threadCounts.waiting > 0 && (
-								<span className="text-orange-600">{threadCounts.waiting} waiting</span>
+								<span className="text-orange-600">
+									{threadCounts.waiting} waiting
+								</span>
 							)}
 							{threadCounts.completed > 0 && (
-								<span className="text-green-600">{threadCounts.completed} done</span>
+								<span className="text-green-600">
+									{threadCounts.completed} done
+								</span>
 							)}
 						</div>
 					)}
@@ -198,17 +237,18 @@ export function OrchestratorTaskModal({
 							Plan Ready for Review ({planningThreads.length})
 						</h3>
 						<div className="space-y-3">
-							{planningThreads.map((thread) => (
+							{planningThreads.map((thread) =>
 								thread.plan ? (
 									<PlanAnalysisCard
 										key={thread.id}
+										threadId={thread.id}
 										plan={thread.plan}
 										onApprove={() => handleApprovePlan(thread.id)}
 										onReject={() => handleRejectPlan(thread.id)}
 										onEditPlan={() => handleEditPlan(thread.id)}
 									/>
-								) : null
-							))}
+								) : null,
+							)}
 						</div>
 					</div>
 				)}
@@ -277,7 +317,9 @@ export function OrchestratorTaskModal({
 					<div className="text-center py-8 text-muted-foreground">
 						<MessageSquare className="h-12 w-12 mx-auto mb-3 opacity-50" />
 						<p>No threads yet</p>
-						<p className="text-sm">Start working in Focus Mode to create threads</p>
+						<p className="text-sm">
+							Start working in Focus Mode to create threads
+						</p>
 					</div>
 				)}
 
@@ -323,8 +365,10 @@ function ThreadCard({ thread, taskId, variant }: ThreadCardProps) {
 		<div
 			className={cn(
 				"p-3 rounded-lg border",
-				variant === "warning" && "bg-orange-50/50 dark:bg-orange-950/20 border-orange-200 dark:border-orange-800",
-				variant === "active" && "bg-blue-50/50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800",
+				variant === "warning" &&
+					"bg-orange-50/50 dark:bg-orange-950/20 border-orange-200 dark:border-orange-800",
+				variant === "active" &&
+					"bg-blue-50/50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800",
 				variant === "default" && "bg-muted/30 border-border",
 			)}
 		>

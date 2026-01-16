@@ -48,15 +48,10 @@ function RouteComponent() {
 	const [messageRows] = useQuery(queries.messages.byThread({ threadId }));
 
 	// Get all message IDs for batch parts query
-	const messageIds = useMemo(
-		() => messageRows.map((m) => m.id),
-		[messageRows],
-	);
+	const messageIds = useMemo(() => messageRows.map((m) => m.id), [messageRows]);
 
 	// Fetch ALL parts for ALL messages in ONE query (avoids N+1 problem)
-	const [allParts] = useQuery(
-		queries.messageParts.byMessages({ messageIds }),
-	);
+	const [allParts] = useQuery(queries.messageParts.byMessages({ messageIds }));
 
 	// Group parts by message ID for efficient lookup
 	const partsByMessageId = useMemo(() => {

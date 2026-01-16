@@ -40,6 +40,7 @@ import { Route as ApiWorkersIdSubmitResultRouteImport } from './routes/api/worke
 import { Route as ApiWorkersIdPollTasksRouteImport } from './routes/api/workers/$id.poll-tasks'
 import { Route as ApiWorkersIdHeartbeatRouteImport } from './routes/api/workers/$id.heartbeat'
 import { Route as ApiThreadsThreadIdRunRouteImport } from './routes/api/threads/$threadId.run'
+import { Route as ApiThreadsThreadIdAnalyzeRouteImport } from './routes/api/threads/$threadId.analyze'
 import { Route as ApiMessagesMessageIdStreamRouteImport } from './routes/api/messages/$messageId.stream'
 
 const OrchestrateRoute = OrchestrateRouteImport.update({
@@ -198,6 +199,12 @@ const ApiThreadsThreadIdRunRoute = ApiThreadsThreadIdRunRouteImport.update({
   path: '/api/threads/$threadId/run',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiThreadsThreadIdAnalyzeRoute =
+  ApiThreadsThreadIdAnalyzeRouteImport.update({
+    id: '/api/threads/$threadId/analyze',
+    path: '/api/threads/$threadId/analyze',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiMessagesMessageIdStreamRoute =
   ApiMessagesMessageIdStreamRouteImport.update({
     id: '/api/messages/$messageId/stream',
@@ -230,6 +237,7 @@ export interface FileRoutesByFullPath {
   '/demo/start/api-request': typeof DemoStartApiRequestRoute
   '/demo/start/server-funcs': typeof DemoStartServerFuncsRoute
   '/api/messages/$messageId/stream': typeof ApiMessagesMessageIdStreamRoute
+  '/api/threads/$threadId/analyze': typeof ApiThreadsThreadIdAnalyzeRoute
   '/api/threads/$threadId/run': typeof ApiThreadsThreadIdRunRoute
   '/api/workers/$id/heartbeat': typeof ApiWorkersIdHeartbeatRoute
   '/api/workers/$id/poll-tasks': typeof ApiWorkersIdPollTasksRoute
@@ -264,6 +272,7 @@ export interface FileRoutesByTo {
   '/demo/start/api-request': typeof DemoStartApiRequestRoute
   '/demo/start/server-funcs': typeof DemoStartServerFuncsRoute
   '/api/messages/$messageId/stream': typeof ApiMessagesMessageIdStreamRoute
+  '/api/threads/$threadId/analyze': typeof ApiThreadsThreadIdAnalyzeRoute
   '/api/threads/$threadId/run': typeof ApiThreadsThreadIdRunRoute
   '/api/workers/$id/heartbeat': typeof ApiWorkersIdHeartbeatRoute
   '/api/workers/$id/poll-tasks': typeof ApiWorkersIdPollTasksRoute
@@ -299,6 +308,7 @@ export interface FileRoutesById {
   '/demo/start/api-request': typeof DemoStartApiRequestRoute
   '/demo/start/server-funcs': typeof DemoStartServerFuncsRoute
   '/api/messages/$messageId/stream': typeof ApiMessagesMessageIdStreamRoute
+  '/api/threads/$threadId/analyze': typeof ApiThreadsThreadIdAnalyzeRoute
   '/api/threads/$threadId/run': typeof ApiThreadsThreadIdRunRoute
   '/api/workers/$id/heartbeat': typeof ApiWorkersIdHeartbeatRoute
   '/api/workers/$id/poll-tasks': typeof ApiWorkersIdPollTasksRoute
@@ -335,6 +345,7 @@ export interface FileRouteTypes {
     | '/demo/start/api-request'
     | '/demo/start/server-funcs'
     | '/api/messages/$messageId/stream'
+    | '/api/threads/$threadId/analyze'
     | '/api/threads/$threadId/run'
     | '/api/workers/$id/heartbeat'
     | '/api/workers/$id/poll-tasks'
@@ -369,6 +380,7 @@ export interface FileRouteTypes {
     | '/demo/start/api-request'
     | '/demo/start/server-funcs'
     | '/api/messages/$messageId/stream'
+    | '/api/threads/$threadId/analyze'
     | '/api/threads/$threadId/run'
     | '/api/workers/$id/heartbeat'
     | '/api/workers/$id/poll-tasks'
@@ -403,6 +415,7 @@ export interface FileRouteTypes {
     | '/demo/start/api-request'
     | '/demo/start/server-funcs'
     | '/api/messages/$messageId/stream'
+    | '/api/threads/$threadId/analyze'
     | '/api/threads/$threadId/run'
     | '/api/workers/$id/heartbeat'
     | '/api/workers/$id/poll-tasks'
@@ -438,6 +451,7 @@ export interface RootRouteChildren {
   DemoStartApiRequestRoute: typeof DemoStartApiRequestRoute
   DemoStartServerFuncsRoute: typeof DemoStartServerFuncsRoute
   ApiMessagesMessageIdStreamRoute: typeof ApiMessagesMessageIdStreamRoute
+  ApiThreadsThreadIdAnalyzeRoute: typeof ApiThreadsThreadIdAnalyzeRoute
   ApiThreadsThreadIdRunRoute: typeof ApiThreadsThreadIdRunRoute
   ApiWorkersIdHeartbeatRoute: typeof ApiWorkersIdHeartbeatRoute
   ApiWorkersIdPollTasksRoute: typeof ApiWorkersIdPollTasksRoute
@@ -667,6 +681,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiThreadsThreadIdRunRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/threads/$threadId/analyze': {
+      id: '/api/threads/$threadId/analyze'
+      path: '/api/threads/$threadId/analyze'
+      fullPath: '/api/threads/$threadId/analyze'
+      preLoaderRoute: typeof ApiThreadsThreadIdAnalyzeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/messages/$messageId/stream': {
       id: '/api/messages/$messageId/stream'
       path: '/api/messages/$messageId/stream'
@@ -702,6 +723,7 @@ const rootRouteChildren: RootRouteChildren = {
   DemoStartApiRequestRoute: DemoStartApiRequestRoute,
   DemoStartServerFuncsRoute: DemoStartServerFuncsRoute,
   ApiMessagesMessageIdStreamRoute: ApiMessagesMessageIdStreamRoute,
+  ApiThreadsThreadIdAnalyzeRoute: ApiThreadsThreadIdAnalyzeRoute,
   ApiThreadsThreadIdRunRoute: ApiThreadsThreadIdRunRoute,
   ApiWorkersIdHeartbeatRoute: ApiWorkersIdHeartbeatRoute,
   ApiWorkersIdPollTasksRoute: ApiWorkersIdPollTasksRoute,

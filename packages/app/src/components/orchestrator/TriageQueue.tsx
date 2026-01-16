@@ -2,13 +2,13 @@
  * TriageQueue - Card-by-card processing of waiting threads
  */
 
-import { useState, useCallback } from "react";
-import { ArrowLeft, ArrowRight, X, SkipForward } from "lucide-react";
+import { ArrowLeft, ArrowRight, SkipForward, X } from "lucide-react";
+import { useCallback, useState } from "react";
+import { ThreadPanel } from "@/components/focus/ThreadPanel";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ThreadPanel } from "@/components/focus/ThreadPanel";
 import { cn } from "@/lib/utils";
-import { useZero, mutators } from "@/store/zero";
+import { mutators, useZero } from "@/store/zero";
 import type { Thread } from "@/types/thread";
 
 interface TriageQueueProps {
