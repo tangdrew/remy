@@ -8,7 +8,7 @@
     "db:migrate": "bash -lc 'set -a; source ../../.env; set +a; drizzle-kit migrate'",
     "db:push": "bash -lc 'set -a; source ../../.env; set +a; drizzle-kit push'",
     "db:studio": "bash -lc 'set -a; source ../../.env; set +a; drizzle-kit studio'",
-    "zero:generate": "bash -lc 'set -a; source ../../.env; set +a; bunx drizzle-zero generate'"
+    "zero:generate": "bash -lc 'set -a; source ../../.env; set +a; bunx drizzle-zero generate && sed -E \"s/import type \\{ CustomType \\} from \\\"drizzle-zero\\\";/\\/\\/ CustomType import removed for app compatibility/; s/import type \\* as drizzleSchema from \\\".\\/src\\/db\\/drizzle-schema\\\";/\\/\\/ drizzleSchema import removed for app compatibility/; s/CustomType<typeof drizzleSchema, \\\"[^\\\"]+\\\", \\\"[^\\\"]+\\\">/string/g\" zero-schema.gen.ts > ../app/src/store/zero-schema.ts'"
   },
   "exports": {
     ".": "./src/index.ts",
