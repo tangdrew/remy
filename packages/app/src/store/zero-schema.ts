@@ -710,14 +710,14 @@ const threadsTable = {
       customType: null as unknown as ReadonlyJSONValue,
     },
     plan_approved_at: {
-      type: "string",
+      type: "number",
       optional: true,
-      customType: null as unknown as string,
+      customType: null as unknown as number,
     },
     assigned_at: {
-      type: "string",
+      type: "number",
       optional: true,
-      customType: null as unknown as string,
+      customType: null as unknown as number,
     },
     assigned_by: {
       type: "string",
