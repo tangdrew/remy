@@ -60,7 +60,7 @@ export const globalCommands: Command[] = [
     icon: Calendar,
     group: "navigation",
     priority: 90,
-    execute: ({ navigate }) => navigate({ to: "/tasks", search: { view: "today" } }),
+    execute: ({ navigate }) => navigate({ to: "/tasks/$view", params: { view: "today" } }),
   },
   {
     id: "nav:tasks:inbox",
@@ -70,7 +70,7 @@ export const globalCommands: Command[] = [
     icon: Inbox,
     group: "navigation",
     priority: 90,
-    execute: ({ navigate }) => navigate({ to: "/tasks", search: { view: "inbox" } }),
+    execute: ({ navigate }) => navigate({ to: "/tasks/$view", params: { view: "inbox" } }),
   },
   {
     id: "nav:orchestrate",

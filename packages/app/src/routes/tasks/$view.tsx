@@ -51,7 +51,7 @@ export const Route = createFileRoute("/tasks/$view")({
 	beforeLoad: ({ params }) => {
 		// Validate view parameter, redirect to today if invalid
 		if (!validViews.includes(params.view as TaskView)) {
-			throw redirect({ to: "/tasks/today" });
+			throw redirect({ to: "/tasks/$view", params: { view: "today" } });
 		}
 	},
 	// Preload task data when this route is about to be visited
