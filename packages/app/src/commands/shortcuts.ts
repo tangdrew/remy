@@ -104,10 +104,15 @@ function eventToShortcut(event: KeyboardEvent): Shortcut {
 }
 
 /**
- * Check if a shortcut requires modifier keys
+ * Check if a shortcut requires "command-level" modifier keys
+ *
+ * Only Cmd/Ctrl and Alt are considered command-level modifiers.
+ * Shift alone is NOT a command-level modifier because it's used for typing
+ * capital letters - we don't want Shift+C to trigger a shortcut when the
+ * user is typing "C" in a text input.
  */
-function requiresModifier(shortcut: Shortcut): boolean {
-	return Boolean(shortcut.meta || shortcut.shift || shortcut.alt);
+function requiresCommandModifier(shortcut: Shortcut): boolean {
+	return Boolean(shortcut.meta || shortcut.alt);
 }
 
 /**
@@ -144,8 +149,10 @@ export function useKeyboardShortcuts() {
 			// Convert event to shortcut format
 			const shortcut = eventToShortcut(event);
 
-			// For single-key shortcuts (no modifiers), skip if in text input
-			if (!requiresModifier(shortcut) && isTextInput(event.target)) {
+			// Skip shortcuts without command-level modifiers when in text input
+			// This allows typing normally (including Shift for capitals) while
+			// still supporting Cmd+K, Alt+X, etc. in text inputs
+			if (!requiresCommandModifier(shortcut) && isTextInput(event.target)) {
 				clearPendingPrefix();
 				return;
 			}
@@ -170,7 +177,7 @@ export function useKeyboardShortcuts() {
 			}
 
 			// Check if this key starts a sequence (currently just "g")
-			if (shortcut.key === "g" && !requiresModifier(shortcut)) {
+			if (shortcut.key === "g" && !requiresCommandModifier(shortcut)) {
 				event.preventDefault();
 				pendingPrefixRef.current = "g";
 
