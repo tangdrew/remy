@@ -7,1108 +7,956 @@ import type { CustomType } from "drizzle-zero";
 import type * as drizzleSchema from "./src/db/drizzle-schema";
 
 const approvalsTable = {
-  name: "approvals",
-  columns: {
-    id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
+    "name": "approvals",
+    "columns": {
+        "id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "thread_id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "part_id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "tool": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "arguments": {
+            "type": "json",
+            "optional": false,
+            "customType": null as unknown as ReadonlyJSONValue
+        },
+        "summary": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "status": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "decided_by": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "decided_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "expires_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "created_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        }
     },
-    thread_id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    part_id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    tool: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    arguments: {
-      type: "json",
-      optional: false,
-      customType: null as unknown as ReadonlyJSONValue,
-    },
-    summary: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    status: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    decided_by: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    decided_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    expires_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    created_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-  },
-  primaryKey: ["id"],
+    "primaryKey": ["id"]
 } as const;
 const clientSubscriptionsTable = {
-  name: "clientSubscriptions",
-  columns: {
-    client_id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
+    "name": "clientSubscriptions",
+    "columns": {
+        "client_id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "thread_id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "subscribed_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        }
     },
-    thread_id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    subscribed_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-  },
-  primaryKey: ["client_id"],
-  serverName: "client_subscriptions",
+    "primaryKey": ["client_id"],
+    "serverName": "client_subscriptions"
 } as const;
 const clientsTable = {
-  name: "clients",
-  columns: {
-    id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
+    "name": "clients",
+    "columns": {
+        "id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "name": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "secret_hash": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "created_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        }
     },
-    name: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    secret_hash: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    created_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-  },
-  primaryKey: ["id"],
+    "primaryKey": ["id"]
 } as const;
 const habitEntriesTable = {
-  name: "habitEntries",
-  columns: {
-    id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
+    "name": "habitEntries",
+    "columns": {
+        "id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "habit_id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "date": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "completed": {
+            "type": "boolean",
+            "optional": true,
+            "customType": null as unknown as boolean
+        },
+        "value": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "notes": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "created_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        }
     },
-    habit_id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    date: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    completed: {
-      type: "boolean",
-      optional: true,
-      customType: null as unknown as boolean,
-    },
-    value: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    notes: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    created_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-  },
-  primaryKey: ["id"],
-  serverName: "habit_entries",
+    "primaryKey": ["id"],
+    "serverName": "habit_entries"
 } as const;
 const habitsTable = {
-  name: "habits",
-  columns: {
-    id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
+    "name": "habits",
+    "columns": {
+        "id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "name": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "description": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "frequency_type": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "frequency_count": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "frequency_period": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "tracking_type": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "target_value": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "unit": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "color": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "icon": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "enabled": {
+            "type": "boolean",
+            "optional": true,
+            "customType": null as unknown as boolean
+        },
+        "sort_order": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "created_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "updated_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        }
     },
-    name: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    description: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    frequency_type: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    frequency_count: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    frequency_period: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    tracking_type: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    target_value: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    unit: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    color: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    icon: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    enabled: {
-      type: "boolean",
-      optional: true,
-      customType: null as unknown as boolean,
-    },
-    sort_order: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    created_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    updated_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-  },
-  primaryKey: ["id"],
+    "primaryKey": ["id"]
 } as const;
 const messagePartsTable = {
-  name: "messageParts",
-  columns: {
-    id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
+    "name": "messageParts",
+    "columns": {
+        "id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "message_id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "part_index": {
+            "type": "number",
+            "optional": false,
+            "customType": null as unknown as number
+        },
+        "type": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "status": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "content": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "tool_call_id": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "tool_name": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "tool_arguments": {
+            "type": "json",
+            "optional": true,
+            "customType": null as unknown as ReadonlyJSONValue
+        },
+        "tool_result": {
+            "type": "json",
+            "optional": true,
+            "customType": null as unknown as ReadonlyJSONValue
+        },
+        "tool_error": {
+            "type": "json",
+            "optional": true,
+            "customType": null as unknown as ReadonlyJSONValue
+        },
+        "worker_id": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "started_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "completed_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "created_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        }
     },
-    message_id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    part_index: {
-      type: "number",
-      optional: false,
-      customType: null as unknown as number,
-    },
-    type: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    status: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    content: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    tool_call_id: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    tool_name: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    tool_arguments: {
-      type: "json",
-      optional: true,
-      customType: null as unknown as ReadonlyJSONValue,
-    },
-    tool_result: {
-      type: "json",
-      optional: true,
-      customType: null as unknown as ReadonlyJSONValue,
-    },
-    tool_error: {
-      type: "json",
-      optional: true,
-      customType: null as unknown as ReadonlyJSONValue,
-    },
-    worker_id: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    started_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    completed_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    created_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-  },
-  primaryKey: ["id"],
-  serverName: "message_parts",
+    "primaryKey": ["id"],
+    "serverName": "message_parts"
 } as const;
 const messagesTable = {
-  name: "messages",
-  columns: {
-    id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
+    "name": "messages",
+    "columns": {
+        "id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "thread_id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "role": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "content": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "status": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "error": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "created_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        }
     },
-    thread_id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    role: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    content: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    status: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    error: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    created_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-  },
-  primaryKey: ["id"],
+    "primaryKey": ["id"]
 } as const;
 const scheduleRunsTable = {
-  name: "scheduleRuns",
-  columns: {
-    id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
+    "name": "scheduleRuns",
+    "columns": {
+        "id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "schedule_id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "execution": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "thread_id": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "result": {
+            "type": "json",
+            "optional": true,
+            "customType": null as unknown as ReadonlyJSONValue
+        },
+        "started_at": {
+            "type": "number",
+            "optional": false,
+            "customType": null as unknown as number
+        },
+        "completed_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "duration_ms": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "status": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "error_type": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "error_message": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "error_stack": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "attempt_number": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "retry_of_run_id": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "triggered_by": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "scheduled_time": {
+            "type": "number",
+            "optional": false,
+            "customType": null as unknown as number
+        }
     },
-    schedule_id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    execution: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    thread_id: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    result: {
-      type: "json",
-      optional: true,
-      customType: null as unknown as ReadonlyJSONValue,
-    },
-    started_at: {
-      type: "number",
-      optional: false,
-      customType: null as unknown as number,
-    },
-    completed_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    duration_ms: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    status: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    error_type: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    error_message: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    error_stack: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    attempt_number: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    retry_of_run_id: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    triggered_by: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    scheduled_time: {
-      type: "number",
-      optional: false,
-      customType: null as unknown as number,
-    },
-  },
-  primaryKey: ["id"],
-  serverName: "schedule_runs",
+    "primaryKey": ["id"],
+    "serverName": "schedule_runs"
 } as const;
 const schedulesTable = {
-  name: "schedules",
-  columns: {
-    id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
+    "name": "schedules",
+    "columns": {
+        "id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "name": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "cron": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "enabled": {
+            "type": "boolean",
+            "optional": true,
+            "customType": null as unknown as boolean
+        },
+        "prompt": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "thread_title_template": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "allowed_tools": {
+            "type": "json",
+            "optional": true,
+            "customType": null as unknown as ReadonlyJSONValue
+        },
+        "next_run_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "last_run_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "created_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "type": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "run_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "timezone": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "execution": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "function": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "function_config": {
+            "type": "json",
+            "optional": true,
+            "customType": null as unknown as ReadonlyJSONValue
+        },
+        "retry_enabled": {
+            "type": "boolean",
+            "optional": true,
+            "customType": null as unknown as boolean
+        },
+        "max_retries": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "retry_delay_ms": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "retry_backoff_multiplier": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "locked_by": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "locked_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        }
     },
-    name: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    cron: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    enabled: {
-      type: "boolean",
-      optional: true,
-      customType: null as unknown as boolean,
-    },
-    prompt: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    thread_title_template: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    allowed_tools: {
-      type: "json",
-      optional: true,
-      customType: null as unknown as ReadonlyJSONValue,
-    },
-    next_run_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    last_run_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    created_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    type: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    run_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    timezone: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    execution: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    function: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    function_config: {
-      type: "json",
-      optional: true,
-      customType: null as unknown as ReadonlyJSONValue,
-    },
-    retry_enabled: {
-      type: "boolean",
-      optional: true,
-      customType: null as unknown as boolean,
-    },
-    max_retries: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    retry_delay_ms: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    retry_backoff_multiplier: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    locked_by: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    locked_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-  },
-  primaryKey: ["id"],
+    "primaryKey": ["id"]
 } as const;
 const sessionMappingsTable = {
-  name: "sessionMappings",
-  columns: {
-    id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
+    "name": "sessionMappings",
+    "columns": {
+        "id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "thread_id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "opencode_session_id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "created_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "updated_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        }
     },
-    thread_id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    opencode_session_id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    created_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    updated_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-  },
-  primaryKey: ["id"],
-  serverName: "session_mappings",
+    "primaryKey": ["id"],
+    "serverName": "session_mappings"
 } as const;
 const settingsTable = {
-  name: "settings",
-  columns: {
-    key: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
+    "name": "settings",
+    "columns": {
+        "key": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "value": {
+            "type": "json",
+            "optional": false,
+            "customType": null as unknown as ReadonlyJSONValue
+        },
+        "updated_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        }
     },
-    value: {
-      type: "json",
-      optional: false,
-      customType: null as unknown as ReadonlyJSONValue,
-    },
-    updated_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-  },
-  primaryKey: ["key"],
+    "primaryKey": ["key"]
 } as const;
 const tasksTable = {
-  name: "tasks",
-  columns: {
-    id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "id"
-      >,
+    "name": "tasks",
+    "columns": {
+        "id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "id">
+        },
+        "source": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "source">
+        },
+        "source_id": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "source_id">
+        },
+        "title": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "title">
+        },
+        "description": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "description">
+        },
+        "status": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "status">
+        },
+        "priority": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "priority">
+        },
+        "due_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "due_at">
+        },
+        "scheduled_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "scheduled_at">
+        },
+        "project": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "project">
+        },
+        "tags": {
+            "type": "json",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "tags">
+        },
+        "obsidian_file": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "obsidian_file">
+        },
+        "obsidian_line": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "obsidian_line">
+        },
+        "obsidian_checksum": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "obsidian_checksum">
+        },
+        "obsidian_synced_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "obsidian_synced_at">
+        },
+        "thread_id": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "thread_id">
+        },
+        "agent_actionable": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "agent_actionable">
+        },
+        "sort_order": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "sort_order">
+        },
+        "completed_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "completed_at">
+        },
+        "created_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "created_at">
+        },
+        "updated_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "tasks", "updated_at">
+        }
     },
-    source: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "source"
-      >,
-    },
-    source_id: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "source_id"
-      >,
-    },
-    title: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "title"
-      >,
-    },
-    description: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "description"
-      >,
-    },
-    status: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "status"
-      >,
-    },
-    priority: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "priority"
-      >,
-    },
-    due_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "due_at"
-      >,
-    },
-    scheduled_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "scheduled_at"
-      >,
-    },
-    project: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "project"
-      >,
-    },
-    tags: {
-      type: "json",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "tags"
-      >,
-    },
-    obsidian_file: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "obsidian_file"
-      >,
-    },
-    obsidian_line: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "obsidian_line"
-      >,
-    },
-    obsidian_checksum: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "obsidian_checksum"
-      >,
-    },
-    obsidian_synced_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "obsidian_synced_at"
-      >,
-    },
-    thread_id: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "thread_id"
-      >,
-    },
-    agent_actionable: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "agent_actionable"
-      >,
-    },
-    sort_order: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "sort_order"
-      >,
-    },
-    completed_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "completed_at"
-      >,
-    },
-    created_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "created_at"
-      >,
-    },
-    updated_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "tasks",
-        "updated_at"
-      >,
-    },
-  },
-  primaryKey: ["id"],
+    "primaryKey": ["id"]
 } as const;
 const threadsTable = {
-  name: "threads",
-  columns: {
-    id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "threads",
-        "id"
-      >,
+    "name": "threads",
+    "columns": {
+        "id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "threads", "id">
+        },
+        "title": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "threads", "title">
+        },
+        "status": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "threads", "status">
+        },
+        "source_type": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "threads", "source_type">
+        },
+        "source_id": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "threads", "source_id">
+        },
+        "is_title_generated": {
+            "type": "boolean",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "threads", "is_title_generated">
+        },
+        "tool_config": {
+            "type": "json",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "threads", "tool_config">
+        },
+        "task_id": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "threads", "task_id">
+        },
+        "waiting_reason": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "threads", "waiting_reason">
+        },
+        "waiting_since": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "threads", "waiting_since">
+        },
+        "waiting_type": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "threads", "waiting_type">
+        },
+        "plan": {
+            "type": "json",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "threads", "plan">
+        },
+        "plan_approved_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "threads", "plan_approved_at">
+        },
+        "assigned_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "threads", "assigned_at">
+        },
+        "assigned_by": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "threads", "assigned_by">
+        },
+        "created_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "threads", "created_at">
+        },
+        "updated_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "threads", "updated_at">
+        }
     },
-    title: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "threads",
-        "title"
-      >,
-    },
-    status: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "threads",
-        "status"
-      >,
-    },
-    source_type: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "threads",
-        "source_type"
-      >,
-    },
-    source_id: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "threads",
-        "source_id"
-      >,
-    },
-    is_title_generated: {
-      type: "boolean",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "threads",
-        "is_title_generated"
-      >,
-    },
-    tool_config: {
-      type: "json",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "threads",
-        "tool_config"
-      >,
-    },
-    task_id: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "threads",
-        "task_id"
-      >,
-    },
-    waiting_reason: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "threads",
-        "waiting_reason"
-      >,
-    },
-    waiting_since: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "threads",
-        "waiting_since"
-      >,
-    },
-    waiting_type: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "threads",
-        "waiting_type"
-      >,
-    },
-    plan: {
-      type: "json",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "threads",
-        "plan"
-      >,
-    },
-    plan_approved_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "threads",
-        "plan_approved_at"
-      >,
-    },
-    assigned_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "threads",
-        "assigned_at"
-      >,
-    },
-    assigned_by: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "threads",
-        "assigned_by"
-      >,
-    },
-    created_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "threads",
-        "created_at"
-      >,
-    },
-    updated_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as CustomType<
-        typeof drizzleSchema,
-        "threads",
-        "updated_at"
-      >,
-    },
-  },
-  primaryKey: ["id"],
+    "primaryKey": ["id"]
 } as const;
 const toolCallsTable = {
-  name: "toolCalls",
-  columns: {
-    id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
+    "name": "toolCalls",
+    "columns": {
+        "id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "thread_id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "tool": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "arguments": {
+            "type": "json",
+            "optional": false,
+            "customType": null as unknown as ReadonlyJSONValue
+        },
+        "worker_id": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "status": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "result": {
+            "type": "json",
+            "optional": true,
+            "customType": null as unknown as ReadonlyJSONValue
+        },
+        "error": {
+            "type": "json",
+            "optional": true,
+            "customType": null as unknown as ReadonlyJSONValue
+        },
+        "started_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "completed_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "created_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        }
     },
-    thread_id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    tool: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    arguments: {
-      type: "json",
-      optional: false,
-      customType: null as unknown as ReadonlyJSONValue,
-    },
-    worker_id: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    status: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    result: {
-      type: "json",
-      optional: true,
-      customType: null as unknown as ReadonlyJSONValue,
-    },
-    error: {
-      type: "json",
-      optional: true,
-      customType: null as unknown as ReadonlyJSONValue,
-    },
-    started_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    completed_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    created_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-  },
-  primaryKey: ["id"],
-  serverName: "tool_calls",
+    "primaryKey": ["id"],
+    "serverName": "tool_calls"
 } as const;
 const workersTable = {
-  name: "workers",
-  columns: {
-    id: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
+    "name": "workers",
+    "columns": {
+        "id": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "name": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "secret_hash": {
+            "type": "string",
+            "optional": false,
+            "customType": null as unknown as string
+        },
+        "platform": {
+            "type": "json",
+            "optional": true,
+            "customType": null as unknown as ReadonlyJSONValue
+        },
+        "capabilities": {
+            "type": "json",
+            "optional": true,
+            "customType": null as unknown as ReadonlyJSONValue
+        },
+        "tools": {
+            "type": "json",
+            "optional": true,
+            "customType": null as unknown as ReadonlyJSONValue
+        },
+        "status": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as string
+        },
+        "last_heartbeat": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        },
+        "created_at": {
+            "type": "number",
+            "optional": true,
+            "customType": null as unknown as number
+        }
     },
-    name: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    secret_hash: {
-      type: "string",
-      optional: false,
-      customType: null as unknown as string,
-    },
-    platform: {
-      type: "json",
-      optional: true,
-      customType: null as unknown as ReadonlyJSONValue,
-    },
-    capabilities: {
-      type: "json",
-      optional: true,
-      customType: null as unknown as ReadonlyJSONValue,
-    },
-    tools: {
-      type: "json",
-      optional: true,
-      customType: null as unknown as ReadonlyJSONValue,
-    },
-    status: {
-      type: "string",
-      optional: true,
-      customType: null as unknown as string,
-    },
-    last_heartbeat: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-    created_at: {
-      type: "number",
-      optional: true,
-      customType: null as unknown as number,
-    },
-  },
-  primaryKey: ["id"],
+    "primaryKey": ["id"]
 } as const;
 /**
  * The Zero schema object.
  * This type is auto-generated from your Drizzle schema definition.
  */
 export const schema = {
-  tables: {
-    approvals: approvalsTable,
-    clientSubscriptions: clientSubscriptionsTable,
-    clients: clientsTable,
-    habitEntries: habitEntriesTable,
-    habits: habitsTable,
-    messageParts: messagePartsTable,
-    messages: messagesTable,
-    scheduleRuns: scheduleRunsTable,
-    schedules: schedulesTable,
-    sessionMappings: sessionMappingsTable,
-    settings: settingsTable,
-    tasks: tasksTable,
-    threads: threadsTable,
-    toolCalls: toolCallsTable,
-    workers: workersTable,
-  },
-  relationships: {},
-  enableLegacyQueries: false,
-  enableLegacyMutators: false,
+    "tables": {
+        "approvals": approvalsTable,
+        "clientSubscriptions": clientSubscriptionsTable,
+        "clients": clientsTable,
+        "habitEntries": habitEntriesTable,
+        "habits": habitsTable,
+        "messageParts": messagePartsTable,
+        "messages": messagesTable,
+        "scheduleRuns": scheduleRunsTable,
+        "schedules": schedulesTable,
+        "sessionMappings": sessionMappingsTable,
+        "settings": settingsTable,
+        "tasks": tasksTable,
+        "threads": threadsTable,
+        "toolCalls": toolCallsTable,
+        "workers": workersTable
+    },
+    "relationships": {},
+    "enableLegacyQueries": false,
+    "enableLegacyMutators": false
 } as const;
 
 /**
@@ -1236,8 +1084,4 @@ export const zql = createBuilder(schema);
 export const builder = zql;
 
 /** Defines the default types for Zero */
-declare module "@rocicorp/zero" {
-  interface DefaultTypes {
-    schema: Schema;
-  }
-}
+declare module '@rocicorp/zero' { interface DefaultTypes { schema: Schema; } }
