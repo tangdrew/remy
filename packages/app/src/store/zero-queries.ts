@@ -47,6 +47,68 @@ const threadQueries = {
 		({ args: { status } }) =>
 			zql.threads.where("status", status).orderBy("updated_at", "desc"),
 	),
+
+	/**
+	 * Get all threads for a specific task (Focus Mode)
+	 */
+	byTaskId: defineQuery(
+		z.object({ taskId: z.string() }),
+		({ args: { taskId } }) =>
+			zql.threads.where("task_id", taskId).orderBy("updated_at", "desc"),
+	),
+
+	/**
+	 * Get threads for a task with a specific status
+	 */
+	byTaskAndStatus: defineQuery(
+		z.object({ taskId: z.string(), status: z.string() }),
+		({ args: { taskId, status } }) =>
+			zql.threads
+				.where(({ cmp, and }) =>
+					and(cmp("task_id", taskId), cmp("status", status)),
+				)
+				.orderBy("updated_at", "desc"),
+	),
+
+	/**
+	 * Get all waiting threads (for orchestrator triage)
+	 */
+	waiting: defineQuery(() =>
+		zql.threads.where("status", "waiting").orderBy("waiting_since", "asc"),
+	),
+
+	/**
+	 * Get all threads with active work (for orchestrator)
+	 * Includes 'active' and 'waiting' threads
+	 */
+	withActiveWork: defineQuery(() =>
+		zql.threads
+			.where(({ cmp, or }) =>
+				or(cmp("status", "active"), cmp("status", "waiting")),
+			)
+			.orderBy("updated_at", "desc"),
+	),
+
+	/**
+	 * Get threads by multiple task IDs (batch query for orchestrator)
+	 */
+	byTaskIds: defineQuery(
+		z.object({ taskIds: z.array(z.string()) }),
+		({ args: { taskIds } }) =>
+			zql.threads
+				.where(({ cmp, or }) => {
+					if (taskIds.length === 0) {
+						return cmp("task_id", "__none__");
+					}
+					if (taskIds.length === 1) {
+						return cmp("task_id", taskIds[0]);
+					}
+					const conditions = taskIds.map((id) => cmp("task_id", id));
+					return or(...conditions);
+				})
+				.orderBy("task_id", "asc")
+				.orderBy("updated_at", "desc"),
+	),
 };
 
 // Message Queries
@@ -194,6 +256,19 @@ const taskQueries = {
 			.where("status", "done")
 			.orderBy("completed_at", "desc")
 			.limit(100),
+	),
+
+	/**
+	 * Get tasks completed today (for orchestrator Done column)
+	 */
+	completedToday: defineQuery(
+		z.object({ todayStartMs: z.number() }),
+		({ args: { todayStartMs } }) =>
+			zql.tasks
+				.where(({ cmp, and }) =>
+					and(cmp("status", "done"), cmp("completed_at", ">=", todayStartMs)),
+				)
+				.orderBy("completed_at", "desc"),
 	),
 };
 

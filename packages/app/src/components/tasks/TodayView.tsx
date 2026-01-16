@@ -27,6 +27,7 @@ import {
 	verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { Link } from "@tanstack/react-router";
 import { format, isPast, isToday, startOfDay } from "date-fns";
 import { generateKeyBetween } from "fractional-indexing";
 import {
@@ -34,14 +35,17 @@ import {
 	Calendar,
 	CheckCircle2,
 	Clock,
+	Focus,
 	GripVertical,
 	Sun,
 } from "lucide-react";
 import { useMemo } from "react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
+import { RichTextContent } from "@/components/ui/rich-text-content";
 import type { Task } from "@/types/task";
 
 interface TodayViewProps {
@@ -124,9 +128,11 @@ function SortableTaskRow({
 						{task.title}
 					</div>
 					{task.description && (
-						<div className="text-sm text-muted-foreground line-clamp-1">
-							{task.description}
-						</div>
+						<RichTextContent
+							content={task.description}
+							truncate
+							className="text-sm text-muted-foreground"
+						/>
 					)}
 				</div>
 				<div className="flex items-center gap-2 flex-shrink-0">
@@ -151,6 +157,19 @@ function SortableTaskRow({
 					)}
 				</div>
 			</button>
+			<Link
+				to="/focus/$taskId"
+				params={{ taskId: task.id }}
+				onClick={(e) => e.stopPropagation()}
+			>
+				<Button
+					variant="ghost"
+					size="icon"
+					className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+				>
+					<Focus className="h-3 w-3" />
+				</Button>
+			</Link>
 		</div>
 	);
 }

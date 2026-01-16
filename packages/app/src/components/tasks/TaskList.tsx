@@ -46,6 +46,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { RichTextContent } from "@/components/ui/rich-text-content";
 import type { Task } from "@/types/task";
 
 interface TaskListProps {
@@ -131,9 +132,11 @@ function TaskRow({
 					{task.title}
 				</div>
 				{task.description && (
-					<div className="text-sm text-muted-foreground line-clamp-1">
-						{task.description}
-					</div>
+					<RichTextContent
+						content={task.description}
+						truncate
+						className="text-sm text-muted-foreground"
+					/>
 				)}
 			</div>
 			<div className="flex items-center gap-2 flex-shrink-0">
@@ -232,9 +235,11 @@ function SortableTaskRow({
 						{task.title}
 					</div>
 					{task.description && (
-						<div className="text-sm text-muted-foreground line-clamp-1">
-							{task.description}
-						</div>
+						<RichTextContent
+							content={task.description}
+							truncate
+							className="text-sm text-muted-foreground"
+						/>
 					)}
 				</div>
 				<div className="flex items-center gap-2 flex-shrink-0">

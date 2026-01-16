@@ -31,8 +31,8 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { NotesEditor } from "@/components/focus/NotesEditor";
 import type { Task, TaskPriority, TaskStatus } from "@/types/task";
 
 interface TaskDetailModalProps {
@@ -161,18 +161,18 @@ export function TaskDetailModal({
 
 					<div className="space-y-2">
 						<Label htmlFor={descriptionId}>Description</Label>
-						<Textarea
-							id={descriptionId}
-							value={formData.description}
-							onChange={(e) =>
-								setFormData((prev) => ({
-									...prev,
-									description: e.target.value,
-								}))
-							}
-							placeholder="Add details about this task"
-							rows={4}
-						/>
+						<div className="border rounded-md p-3 min-h-[120px]">
+							<NotesEditor
+								content={formData.description || ""}
+								onChange={(content) =>
+									setFormData((prev) => ({
+										...prev,
+										description: content,
+									}))
+								}
+								placeholder="Add details about this task"
+							/>
+						</div>
 					</div>
 
 					<div className="grid grid-cols-2 gap-4">
