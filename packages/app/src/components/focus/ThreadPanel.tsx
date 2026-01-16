@@ -4,7 +4,7 @@
  */
 
 import { useMemo, useCallback } from "react";
-import { X, Play } from "lucide-react";
+import { X, Play, Pause } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -101,6 +101,26 @@ export function ThreadPanel({
 		onResume(thread.id);
 	}, [thread.id, onResume]);
 
+	const handlePauseThread = useCallback(async () => {
+		await zero.mutate(
+			mutators.threads.pause({
+				id: thread.id,
+				timestamp: Date.now(),
+			}),
+		);
+	}, [thread.id, zero]);
+
+	const handleCancelThread = useCallback(async () => {
+		await zero.mutate(
+			mutators.threads.update({
+				id: thread.id,
+				status: "archived",
+				timestamp: Date.now(),
+			}),
+		);
+		onClose();
+	}, [thread.id, zero, onClose]);
+
 	return (
 		<div className="h-full flex flex-col">
 			{/* Panel header */}
@@ -117,12 +137,31 @@ export function ThreadPanel({
 					)}
 				</div>
 				<div className="flex items-center gap-2">
-					{thread.status === "waiting" && (
+					{thread.status === "active" && (
+						<Button variant="outline" size="sm" onClick={handlePauseThread}>
+							<Pause className="h-3 w-3 mr-1" />
+							Pause
+						</Button>
+					)}
+					{thread.status === "waiting" && thread.waitingType === "manual" && (
 						<Button variant="outline" size="sm" onClick={handleResumeThread}>
 							<Play className="h-3 w-3 mr-1" />
 							Resume
 						</Button>
 					)}
+					{thread.status !== "resolved" &&
+						thread.status !== "archived" &&
+						thread.status !== "failed" && (
+							<Button
+								variant="outline"
+								size="sm"
+								onClick={handleCancelThread}
+								className="text-destructive hover:text-destructive"
+							>
+								<X className="h-3 w-3 mr-1" />
+								Cancel
+							</Button>
+						)}
 					<Button variant="ghost" size="icon" onClick={onClose}>
 						<X className="h-4 w-4" />
 					</Button>

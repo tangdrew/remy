@@ -8,7 +8,7 @@
  */
 
 import { useState, useCallback, useRef, useEffect } from "react";
-import { Plus, MessageSquare, Loader2, Pause, CheckCircle } from "lucide-react";
+import { Plus, MessageSquare, Loader2, Pause, CheckCircle, Clock, XCircle } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
 import {
@@ -267,6 +267,16 @@ const statusConfig = {
 		icon: CheckCircle,
 		iconClass: "text-muted-foreground",
 		label: "Archived",
+	},
+	planning: {
+		icon: Clock,
+		iconClass: "text-blue-600",
+		label: "Planning",
+	},
+	failed: {
+		icon: XCircle,
+		iconClass: "text-red-500",
+		label: "Failed",
 	},
 };
 
