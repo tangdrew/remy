@@ -84,7 +84,7 @@ export function QuickStats() {
 				}
 				variant={hasOverdueTasks ? "warning" : "default"}
 				onClick={() =>
-					navigate({ to: "/tasks/$view", params: { view: "today" } })
+					navigate({ to: "/tasks/today" })
 				}
 			/>
 
