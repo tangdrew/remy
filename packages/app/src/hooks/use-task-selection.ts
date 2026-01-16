@@ -79,6 +79,7 @@ export function useTaskSelection({ taskIds }: UseTaskSelectionOptions) {
 		selectAll,
 		clearSelection,
 		isSelected,
-		isAllSelected: validSelectedIds.size === taskIds.length && taskIds.length > 0,
+		isAllSelected:
+			validSelectedIds.size === taskIds.length && taskIds.length > 0,
 	};
 }

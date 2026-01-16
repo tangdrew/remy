@@ -2,7 +2,12 @@
  * HabitCard - Individual habit display with check-in functionality
  */
 
-import { ArchiveIcon, MoreVerticalIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import {
+	ArchiveIcon,
+	MoreVerticalIcon,
+	PencilIcon,
+	Trash2Icon,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Habit, HabitEntry } from "../../types/habit";
 import {

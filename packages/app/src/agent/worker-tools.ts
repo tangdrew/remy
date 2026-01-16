@@ -24,8 +24,8 @@ type AnyTool = Tool<any, any>;
 
 // Re-export context functions for use by the agent
 export {
-	setToolExecutionContext,
 	clearToolExecutionContext,
+	setToolExecutionContext,
 } from "@/mcp/executor";
 
 /**
@@ -122,9 +122,7 @@ function createToolExecutor(
 				return { error: `No worker available for tool: ${toolName}` };
 			}
 
-			console.log(
-				`[worker-tools] Executing ${toolName} on worker ${workerId}`,
-			);
+			console.log(`[worker-tools] Executing ${toolName} on worker ${workerId}`);
 
 			const result = await executeOnWorker(
 				workerId,
@@ -142,9 +140,7 @@ function createToolExecutor(
 				return { error: result.error.message };
 			}
 
-			console.log(
-				`[worker-tools] Tool ${toolName} completed in ${duration}ms`,
-			);
+			console.log(`[worker-tools] Tool ${toolName} completed in ${duration}ms`);
 			return result.result;
 		} catch (error) {
 			const duration = Date.now() - startTime;

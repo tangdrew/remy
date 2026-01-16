@@ -6,12 +6,12 @@
  */
 
 import { createHash } from "crypto";
-import { readFile, access, constants } from "fs/promises";
 import { and, eq, isNotNull } from "drizzle-orm";
 import fg from "fast-glob";
+import { access, constants, readFile } from "fs/promises";
 import picomatch from "picomatch";
 import { getDb } from "@/db/instance";
-import { tasks, type Task } from "@/db/schema";
+import { type Task, tasks } from "@/db/schema";
 import { resolveVaultPath } from "./config";
 import { parseFile } from "./parser";
 import type { ObsidianConfig, ParsedTask, SyncResult } from "./types";
@@ -70,16 +70,17 @@ export class ObsidianSyncEngine {
 		const ignorePatterns = config.taskSync?.ignorePatterns ?? [];
 
 		this.isWatchMatcher = picomatch(watchPatterns);
-		this.isIgnoreMatcher = ignorePatterns.length > 0
-			? picomatch(ignorePatterns)
-			: () => false;
+		this.isIgnoreMatcher =
+			ignorePatterns.length > 0 ? picomatch(ignorePatterns) : () => false;
 	}
 
 	/**
 	 * Check if a file should be watched
 	 */
 	shouldWatchFile(relativePath: string): boolean {
-		return this.isWatchMatcher(relativePath) && !this.isIgnoreMatcher(relativePath);
+		return (
+			this.isWatchMatcher(relativePath) && !this.isIgnoreMatcher(relativePath)
+		);
 	}
 
 	/**
@@ -193,7 +194,10 @@ export class ObsidianSyncEngine {
 
 		// Handle tasks that no longer exist in the file
 		for (const existing of existingTasks) {
-			if (existing.obsidian_line && !processedLines.has(existing.obsidian_line)) {
+			if (
+				existing.obsidian_line &&
+				!processedLines.has(existing.obsidian_line)
+			) {
 				// Task was removed from file - delete from database
 				await db.delete(tasks).where(eq(tasks.id, existing.id));
 				result.deleted++;
@@ -284,10 +288,7 @@ export class ObsidianSyncEngine {
 	/**
 	 * Create a new task in the database
 	 */
-	private async createTask(
-		task: ParsedTask,
-		checksum: string,
-	): Promise<void> {
+	private async createTask(task: ParsedTask, checksum: string): Promise<void> {
 		const db = getDb();
 		const now = new Date().toISOString();
 
@@ -360,10 +361,7 @@ export class ObsidianSyncEngine {
 			.select()
 			.from(tasks)
 			.where(
-				and(
-					isNotNull(tasks.obsidian_file),
-					isNotNull(tasks.obsidian_line),
-				),
+				and(isNotNull(tasks.obsidian_file), isNotNull(tasks.obsidian_line)),
 			);
 
 		// Filter to those that need write-back
@@ -373,9 +371,7 @@ export class ObsidianSyncEngine {
 			const lastSync = task.obsidian_synced_at
 				? new Date(task.obsidian_synced_at)
 				: null;
-			const lastUpdate = task.updated_at
-				? new Date(task.updated_at)
-				: null;
+			const lastUpdate = task.updated_at ? new Date(task.updated_at) : null;
 
 			// If updated after sync, needs write-back
 			return lastSync && lastUpdate && lastUpdate > lastSync;

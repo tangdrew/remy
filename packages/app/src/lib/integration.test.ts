@@ -2,9 +2,9 @@
  * Integration tests for database instance and auth utilities
  */
 
-import { describe, test, expect, afterEach } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { getDb, resetDb } from "../db/instance";
-import { hashSecret, validateBearerToken, timingSafeEqual } from "./auth";
+import { hashSecret, timingSafeEqual, validateBearerToken } from "./auth";
 
 describe("Database + Auth Integration", () => {
 	afterEach(() => {

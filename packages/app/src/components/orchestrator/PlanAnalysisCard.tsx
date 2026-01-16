@@ -9,23 +9,26 @@
  * - Approve/Reject/Edit actions
  */
 
+import { AlertCircle, Check, CheckCircle2, Edit, X } from "lucide-react";
 import { useState } from "react";
-import { Check, X, Edit, AlertCircle, CheckCircle2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import {
 	Card,
+	CardContent,
+	CardDescription,
+	CardFooter,
 	CardHeader,
 	CardTitle,
-	CardDescription,
-	CardContent,
-	CardFooter,
 } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+import { generateId, triggerRun } from "@/lib/hub-client";
 import { cn } from "@/lib/utils";
+import { mutators, useZero } from "@/store/zero";
 import type { ThreadPlan } from "@/types/thread";
 
 interface PlanAnalysisCardProps {
+	threadId: string;
 	plan: ThreadPlan;
 	onApprove: () => void;
 	onReject: () => void;
@@ -35,12 +38,14 @@ interface PlanAnalysisCardProps {
 
 const confidenceConfig = {
 	high: {
-		color: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
+		color:
+			"bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
 		icon: CheckCircle2,
 		label: "High Confidence",
 	},
 	medium: {
-		color: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300",
+		color:
+			"bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300",
 		icon: AlertCircle,
 		label: "Medium Confidence",
 	},
@@ -52,22 +57,70 @@ const confidenceConfig = {
 };
 
 export function PlanAnalysisCard({
+	threadId,
 	plan,
 	onApprove,
 	onReject,
 	onEditPlan,
 	onAnswerQuestions,
 }: PlanAnalysisCardProps) {
+	const zero = useZero();
 	const [questionAnswers, setQuestionAnswers] = useState("");
+	const [isApproving, setIsApproving] = useState(false);
 	const hasQuestions = plan.questions && plan.questions.length > 0;
 	const confidenceInfo = confidenceConfig[plan.confidence];
 	const ConfidenceIcon = confidenceInfo.icon;
 
-	const handleApprove = () => {
-		if (hasQuestions && questionAnswers.trim() && onAnswerQuestions) {
-			onAnswerQuestions(questionAnswers);
+	const handleApprove = async () => {
+		if (isApproving) return;
+
+		setIsApproving(true);
+		try {
+			if (hasQuestions && questionAnswers.trim() && onAnswerQuestions) {
+				onAnswerQuestions(questionAnswers);
+			}
+
+			// Call the parent's onApprove (which calls the approvePlan Zero mutator)
+			await onApprove();
+
+			// After approval succeeds, trigger AI execution by creating messages
+			const userMessageId = generateId("msg");
+			const assistantMessageId = generateId("msg");
+			const userPartId = generateId("part");
+			const timestamp = Date.now();
+
+			// Create a user message that instructs AI to execute the approved plan
+			let userContent = "Execute the approved plan.";
+			if (hasQuestions && questionAnswers.trim()) {
+				userContent += `\n\nAdditional context from user:\n${questionAnswers}`;
+			}
+
+			// Create user message and assistant placeholder
+			await zero.mutate(
+				mutators.messages.send({
+					threadId,
+					content: userContent,
+					userMessageId,
+					assistantMessageId,
+					userPartId,
+					timestamp,
+				}),
+			);
+
+			// Trigger the agent run
+			await triggerRun(threadId, {
+				assistantMessageId,
+				userMessageId,
+				userPartId,
+				userContent,
+				timestamp,
+			});
+		} catch (error) {
+			console.error("Failed to approve plan and trigger execution:", error);
+			// TODO: Show error to user
+		} finally {
+			setIsApproving(false);
 		}
-		onApprove();
 	};
 
 	return (
@@ -75,7 +128,9 @@ export function PlanAnalysisCard({
 			<CardHeader>
 				<div className="flex items-start justify-between gap-3">
 					<div className="flex-1">
-						<CardTitle className="text-lg">AI Analysis & Proposed Plan</CardTitle>
+						<CardTitle className="text-lg">
+							AI Analysis & Proposed Plan
+						</CardTitle>
 						<CardDescription className="mt-1">
 							Review the plan and approve to start execution
 						</CardDescription>
@@ -156,13 +211,22 @@ export function PlanAnalysisCard({
 					Edit Plan
 				</Button>
 				<div className="flex gap-2">
-					<Button variant="outline" onClick={onReject} className="gap-2">
+					<Button
+						variant="outline"
+						onClick={onReject}
+						className="gap-2"
+						disabled={isApproving}
+					>
 						<X className="h-4 w-4" />
 						Reject
 					</Button>
-					<Button onClick={handleApprove} className="gap-2">
+					<Button
+						onClick={handleApprove}
+						className="gap-2"
+						disabled={isApproving}
+					>
 						<Check className="h-4 w-4" />
-						Approve & Start
+						{isApproving ? "Starting..." : "Approve & Start"}
 					</Button>
 				</div>
 			</CardFooter>

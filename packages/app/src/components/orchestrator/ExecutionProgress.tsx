@@ -9,10 +9,19 @@
  */
 
 import { useNavigate } from "@tanstack/react-router";
-import { Check, Circle, Loader2, X, Eye, Pause, UserRoundCog, XCircle } from "lucide-react";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import {
+	Check,
+	Circle,
+	Eye,
+	Loader2,
+	Pause,
+	UserRoundCog,
+	X,
+	XCircle,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { Thread, ThreadPlan } from "@/types/thread";
 
@@ -29,7 +38,9 @@ function getStepIcon(status: "pending" | "running" | "completed" | "failed") {
 		case "completed":
 			return <Check className="h-4 w-4 text-green-600 dark:text-green-400" />;
 		case "running":
-			return <Loader2 className="h-4 w-4 text-blue-600 dark:text-blue-400 animate-spin" />;
+			return (
+				<Loader2 className="h-4 w-4 text-blue-600 dark:text-blue-400 animate-spin" />
+			);
 		case "pending":
 			return <Circle className="h-4 w-4 text-muted-foreground" />;
 		case "failed":
@@ -84,9 +95,12 @@ export function ExecutionProgress({
 					variant="outline"
 					className={cn(
 						"text-xs font-medium",
-						plan.confidence === "high" && "border-green-500/50 text-green-600 dark:text-green-400",
-						plan.confidence === "medium" && "border-yellow-500/50 text-yellow-600 dark:text-yellow-400",
-						plan.confidence === "low" && "border-red-500/50 text-red-600 dark:text-red-400",
+						plan.confidence === "high" &&
+							"border-green-500/50 text-green-600 dark:text-green-400",
+						plan.confidence === "medium" &&
+							"border-yellow-500/50 text-yellow-600 dark:text-yellow-400",
+						plan.confidence === "low" &&
+							"border-red-500/50 text-red-600 dark:text-red-400",
 					)}
 				>
 					{plan.confidence} confidence
@@ -124,7 +138,8 @@ export function ExecutionProgress({
 							<p
 								className={cn(
 									"text-sm font-medium",
-									step.status === "completed" && "text-muted-foreground line-through",
+									step.status === "completed" &&
+										"text-muted-foreground line-through",
 									step.status === "failed" && "text-destructive",
 								)}
 							>

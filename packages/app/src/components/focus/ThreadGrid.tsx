@@ -3,8 +3,8 @@
  */
 
 import { cn } from "@/lib/utils";
-import { ThreadCard } from "./ThreadCard";
 import type { Thread } from "@/types/thread";
+import { ThreadCard } from "./ThreadCard";
 
 interface ThreadGridProps {
 	threads: Thread[];

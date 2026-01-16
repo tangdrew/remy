@@ -7,7 +7,7 @@
  * - Include task description and linked notes
  */
 
-import { useState, useId } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -21,7 +21,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
-import { useZero, mutators } from "@/store/zero";
+import { mutators, useZero } from "@/store/zero";
 
 interface AssignToAIModalProps {
 	task: {
@@ -61,7 +61,9 @@ export function AssignToAIModal({
 			const threadId = crypto.randomUUID();
 			const timestamp = Date.now();
 
-			// Call the assignToAI mutator
+			// Call the assignToAI mutator to create the thread
+			// The server-side mutator will automatically trigger plan generation
+			// if mode is "analyze"
 			await z.mutate(
 				mutators.threads.assignToAI({
 					id: threadId,
@@ -94,7 +96,8 @@ export function AssignToAIModal({
 				<DialogHeader>
 					<DialogTitle>Assign to AI</DialogTitle>
 					<DialogDescription>
-						Task: <span className="font-medium text-foreground">{task.title}</span>
+						Task:{" "}
+						<span className="font-medium text-foreground">{task.title}</span>
 					</DialogDescription>
 				</DialogHeader>
 
@@ -102,11 +105,21 @@ export function AssignToAIModal({
 					{/* Mode selector */}
 					<div className="space-y-3">
 						<Label className="text-base">How should AI work on this?</Label>
-						<RadioGroup value={mode} onValueChange={(v) => setMode(v as "analyze" | "immediate")}>
+						<RadioGroup
+							value={mode}
+							onValueChange={(v) => setMode(v as "analyze" | "immediate")}
+						>
 							<div className="flex items-start gap-3 rounded-lg border p-4 hover:bg-muted/50 transition-colors">
-								<RadioGroupItem value="analyze" id={modeAnalyzeId} className="mt-0.5" />
+								<RadioGroupItem
+									value="analyze"
+									id={modeAnalyzeId}
+									className="mt-0.5"
+								/>
 								<div className="flex-1 space-y-1">
-									<Label htmlFor={modeAnalyzeId} className="cursor-pointer font-medium">
+									<Label
+										htmlFor={modeAnalyzeId}
+										className="cursor-pointer font-medium"
+									>
 										Analyze first (recommended)
 									</Label>
 									<p className="text-sm text-muted-foreground">
@@ -116,9 +129,16 @@ export function AssignToAIModal({
 							</div>
 
 							<div className="flex items-start gap-3 rounded-lg border p-4 hover:bg-muted/50 transition-colors">
-								<RadioGroupItem value="immediate" id={modeImmediateId} className="mt-0.5" />
+								<RadioGroupItem
+									value="immediate"
+									id={modeImmediateId}
+									className="mt-0.5"
+								/>
 								<div className="flex-1 space-y-1">
-									<Label htmlFor={modeImmediateId} className="cursor-pointer font-medium">
+									<Label
+										htmlFor={modeImmediateId}
+										className="cursor-pointer font-medium"
+									>
 										Start immediately
 									</Label>
 									<p className="text-sm text-muted-foreground">
@@ -147,9 +167,14 @@ export function AssignToAIModal({
 							<Checkbox
 								id={includeDescriptionId}
 								checked={includeDescription}
-								onCheckedChange={(checked) => setIncludeDescription(checked === true)}
+								onCheckedChange={(checked) =>
+									setIncludeDescription(checked === true)
+								}
 							/>
-							<Label htmlFor={includeDescriptionId} className="cursor-pointer font-normal">
+							<Label
+								htmlFor={includeDescriptionId}
+								className="cursor-pointer font-normal"
+							>
 								Include task description as context
 							</Label>
 						</div>
@@ -160,7 +185,10 @@ export function AssignToAIModal({
 								checked={includeNotes}
 								onCheckedChange={(checked) => setIncludeNotes(checked === true)}
 							/>
-							<Label htmlFor={includeNotesId} className="cursor-pointer font-normal">
+							<Label
+								htmlFor={includeNotesId}
+								className="cursor-pointer font-normal"
+							>
 								Include linked notes
 							</Label>
 						</div>
@@ -168,7 +196,11 @@ export function AssignToAIModal({
 				</div>
 
 				<DialogFooter>
-					<Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
+					<Button
+						variant="outline"
+						onClick={() => onOpenChange(false)}
+						disabled={isSubmitting}
+					>
 						Cancel
 					</Button>
 					<Button onClick={handleAssign} disabled={isSubmitting}>

@@ -19,10 +19,10 @@
  */
 
 import { createFileRoute } from "@tanstack/react-router";
-import { getMessageWithStatus } from "@/db/queries/messages";
 import { getMessageParts } from "@/db/queries/message-parts";
+import { getMessageWithStatus } from "@/db/queries/messages";
+import type { PartInfo, StreamSubscriber } from "@/streaming/manager";
 import { streamingManager } from "@/streaming/manager";
-import type { StreamSubscriber, PartInfo } from "@/streaming/manager";
 
 export const Route = createFileRoute("/api/messages/$messageId/stream")({
 	ssr: false,
@@ -32,12 +32,17 @@ export const Route = createFileRoute("/api/messages/$messageId/stream")({
 				try {
 					const { messageId } = params;
 
-					console.log(`[message.stream] Client connecting to stream for ${messageId}`);
+					console.log(
+						`[message.stream] Client connecting to stream for ${messageId}`,
+					);
 
 					// Check if message exists and get its status
 					const message = await getMessageWithStatus(messageId);
 					if (!message) {
-						return Response.json({ error: "Message not found" }, { status: 404 });
+						return Response.json(
+							{ error: "Message not found" },
+							{ status: 404 },
+						);
 					}
 
 					// If message is already completed, return all parts immediately
@@ -67,12 +72,16 @@ export const Route = createFileRoute("/api/messages/$messageId/stream")({
 											tool_error: part.tool_error,
 										};
 										controller.enqueue(
-											encoder.encode(`event: part\ndata: ${JSON.stringify(partData)}\n\n`),
+											encoder.encode(
+												`event: part\ndata: ${JSON.stringify(partData)}\n\n`,
+											),
 										);
 									}
 
 									// Send complete event
-									controller.enqueue(encoder.encode(`event: complete\ndata: {}\n\n`));
+									controller.enqueue(
+										encoder.encode(`event: complete\ndata: {}\n\n`),
+									);
 									controller.close();
 								},
 							}),
@@ -87,7 +96,9 @@ export const Route = createFileRoute("/api/messages/$messageId/stream")({
 					}
 
 					// For streaming messages, subscribe to real-time updates
-					console.log(`[message.stream] Message ${messageId} is streaming, subscribing`);
+					console.log(
+						`[message.stream] Message ${messageId} is streaming, subscribing`,
+					);
 
 					return new Response(
 						new ReadableStream({
@@ -99,36 +110,49 @@ export const Route = createFileRoute("/api/messages/$messageId/stream")({
 									sendPart: (index: number, part: PartInfo) => {
 										const partData = { index, ...part };
 										controller.enqueue(
-											encoder.encode(`event: part\ndata: ${JSON.stringify(partData)}\n\n`),
+											encoder.encode(
+												`event: part\ndata: ${JSON.stringify(partData)}\n\n`,
+											),
 										);
 									},
 									sendDelta: (index: number, delta: string) => {
 										const deltaData = { index, delta };
 										controller.enqueue(
-											encoder.encode(`event: delta\ndata: ${JSON.stringify(deltaData)}\n\n`),
+											encoder.encode(
+												`event: delta\ndata: ${JSON.stringify(deltaData)}\n\n`,
+											),
 										);
 									},
 									sendPartDone: (index: number) => {
 										const doneData = { index };
 										controller.enqueue(
-											encoder.encode(`event: part_done\ndata: ${JSON.stringify(doneData)}\n\n`),
+											encoder.encode(
+												`event: part_done\ndata: ${JSON.stringify(doneData)}\n\n`,
+											),
 										);
 									},
 									sendComplete: () => {
-										controller.enqueue(encoder.encode(`event: complete\ndata: {}\n\n`));
+										controller.enqueue(
+											encoder.encode(`event: complete\ndata: {}\n\n`),
+										);
 										controller.close();
 									},
 									sendError: (message: string) => {
 										const errorData = { message };
 										controller.enqueue(
-											encoder.encode(`event: error\ndata: ${JSON.stringify(errorData)}\n\n`),
+											encoder.encode(
+												`event: error\ndata: ${JSON.stringify(errorData)}\n\n`,
+											),
 										);
 										controller.close();
 									},
 								};
 
 								// Subscribe to streaming manager and get catchup data
-								const catchup = streamingManager.subscribe(messageId, subscriber);
+								const catchup = streamingManager.subscribe(
+									messageId,
+									subscriber,
+								);
 
 								// Send catchup data for late-joining clients
 								for (const [index, partState] of catchup.parts) {

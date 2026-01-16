@@ -5,10 +5,10 @@
  */
 
 import { existsSync } from "fs";
-import { readFile, access, constants } from "fs/promises";
+import { access, constants, readFile } from "fs/promises";
+import yaml from "js-yaml";
 import { homedir } from "os";
 import { dirname, join, resolve } from "path";
-import yaml from "js-yaml";
 import type { ObsidianConfig, TaskSyncConfig } from "./types";
 
 const CONFIG_RELATIVE_PATH = "plugins/obsidian.md";
@@ -107,9 +107,7 @@ export async function loadObsidianConfig(
 		try {
 			await access(configFile, constants.R_OK);
 		} catch {
-			console.log(
-				`[obsidian/config] No config file found at ${configFile}`,
-			);
+			console.log(`[obsidian/config] No config file found at ${configFile}`);
 			return null;
 		}
 
@@ -117,9 +115,7 @@ export async function loadObsidianConfig(
 		const frontmatter = extractFrontmatter(content);
 
 		if (!frontmatter) {
-			console.warn(
-				`[obsidian/config] No frontmatter found in ${configFile}`,
-			);
+			console.warn(`[obsidian/config] No frontmatter found in ${configFile}`);
 			return null;
 		}
 
@@ -163,9 +159,7 @@ export async function loadObsidianConfig(
 			taskSync,
 		};
 
-		console.log(
-			`[obsidian/config] Loaded config for vault: ${vaultPath}`,
-		);
+		console.log(`[obsidian/config] Loaded config for vault: ${vaultPath}`);
 		console.log(
 			`[obsidian/config] Task sync: ${taskSync.enabled ? "enabled" : "disabled"}`,
 		);

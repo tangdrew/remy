@@ -7,8 +7,8 @@
 
 import { and, asc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db/instance";
-import { messageParts } from "@/db/schema";
 import type { MessagePart } from "@/db/schema";
+import { messageParts } from "@/db/schema";
 
 /**
  * Part types
@@ -178,10 +178,7 @@ export async function updatePart(
 			updates.completed_at = input.completedAt.toISOString();
 		}
 
-		await tx
-			.update(messageParts)
-			.set(updates)
-			.where(eq(messageParts.id, id));
+		await tx.update(messageParts).set(updates).where(eq(messageParts.id, id));
 
 		const [updated] = await tx
 			.select()
@@ -201,7 +198,9 @@ export async function updatePart(
 /**
  * Get parts for a message
  */
-export async function getMessageParts(messageId: string): Promise<MessagePart[]> {
+export async function getMessageParts(
+	messageId: string,
+): Promise<MessagePart[]> {
 	const db = getDb();
 	const rows = await db
 		.select()

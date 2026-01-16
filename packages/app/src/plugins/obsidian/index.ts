@@ -5,18 +5,18 @@
  * Provides bidirectional task synchronization with file watching.
  */
 
-import { watch, type FSWatcher } from "fs";
+import { type FSWatcher, watch } from "fs";
 import { loadObsidianConfig } from "./config";
 import { ObsidianSyncEngine } from "./sync-engine";
-import { ObsidianWriteBack } from "./write-back";
 import type { ObsidianConfig, PluginState, SyncResult } from "./types";
+import { ObsidianWriteBack } from "./write-back";
 
 // Re-export for convenience
 export { loadObsidianConfig } from "./config";
+export { parseFile, parseLine, taskParser } from "./parser";
 export { ObsidianSyncEngine } from "./sync-engine";
-export { ObsidianWriteBack } from "./write-back";
-export { taskParser, parseFile, parseLine } from "./parser";
 export type * from "./types";
+export { ObsidianWriteBack } from "./write-back";
 
 export class ObsidianPlugin {
 	readonly config: ObsidianConfig;
@@ -47,7 +47,9 @@ export class ObsidianPlugin {
 			return;
 		}
 
-		console.log(`[obsidian] Starting plugin for vault: ${this.config.vaultPath}`);
+		console.log(
+			`[obsidian] Starting plugin for vault: ${this.config.vaultPath}`,
+		);
 
 		// Perform initial full sync
 		try {

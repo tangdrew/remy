@@ -6,7 +6,7 @@ import type { CreateMessageInput, Message, MessageRole } from "@remy/core";
 import { generateMessageId } from "@remy/core";
 import { asc, eq } from "drizzle-orm";
 import { getDb } from "@/db/instance";
-import { messages, messageParts } from "@/db/schema";
+import { messageParts, messages } from "@/db/schema";
 
 /**
  * Database row type for messages (snake_case)

@@ -9,12 +9,13 @@
  */
 
 import { defineMutator, defineMutators } from "@rocicorp/zero";
-import { z } from "zod";
 import { eq } from "drizzle-orm";
-import { executeScheduleRun } from "@/scheduler/executor";
+import { z } from "zod";
+import { generateThreadPlan } from "@/agent/plan-generator";
 import { getDb } from "@/db/instance";
-import { tasks } from "@/db/schema";
+import { tasks, threads } from "@/db/schema";
 import { getObsidianPlugin } from "@/plugins/obsidian";
+import { executeScheduleRun } from "@/scheduler/executor";
 import { mutators as clientMutators } from "./zero-mutators";
 
 /**
@@ -33,6 +34,82 @@ export type AsyncTask = () => Promise<void>;
  */
 export function createServerMutators(asyncTasks: AsyncTask[]) {
 	return defineMutators(clientMutators, {
+		threads: {
+			/**
+			 * Server-side assignToAI that triggers async plan generation
+			 *
+			 * The client-side mutation creates the thread optimistically.
+			 * This server-side override additionally schedules plan generation
+			 * when mode is "analyze".
+			 */
+			assignToAI: defineMutator(
+				z.object({
+					id: z.string(),
+					taskId: z.string(),
+					title: z.string(),
+					context: z.string().optional(),
+					mode: z.enum(["analyze", "immediate"]),
+					timestamp: z.number(),
+				}),
+				async ({ tx, args }) => {
+					// First, run the base mutation to insert the thread
+					await tx.mutate.threads.insert({
+						id: args.id,
+						task_id: args.taskId,
+						title: args.title,
+						status: args.mode === "analyze" ? "planning" : "active",
+						source_type: "orchestrator",
+						assigned_at: args.timestamp,
+						assigned_by: "user",
+						created_at: args.timestamp,
+						updated_at: args.timestamp,
+					});
+
+					// If mode is "analyze", schedule async plan generation
+					if (args.mode === "analyze") {
+						asyncTasks.push(async () => {
+							console.log(
+								`[server-mutators] Generating plan for thread ${args.id}`,
+							);
+							try {
+								// Generate the plan using AI
+								const plan = await generateThreadPlan(
+									args.title,
+									undefined, // taskDescription - could be fetched from task
+									args.context,
+								);
+
+								console.log(
+									`[server-mutators] Plan generated with ${plan.steps.length} steps, confidence: ${plan.confidence}`,
+								);
+
+								// Update the thread with the generated plan
+								const db = getDb();
+								await db
+									.update(threads)
+									.set({
+										// biome-ignore lint/suspicious/noExplicitAny: JSONB field accepts any valid JSON
+										plan: plan as any,
+										updated_at: new Date().toISOString(),
+									})
+									.where(eq(threads.id, args.id));
+
+								console.log(
+									`[server-mutators] Thread ${args.id} updated with plan`,
+								);
+							} catch (error) {
+								console.error(
+									`[server-mutators] Failed to generate plan for thread ${args.id}:`,
+									error instanceof Error ? error.message : error,
+								);
+								// Plan generation failed - thread stays in "planning" state
+								// but without a plan. User can see this and retry.
+							}
+						});
+					}
+				},
+			),
+		},
 		scheduleRuns: {
 			/**
 			 * Server-side trigger mutation that schedules async execution

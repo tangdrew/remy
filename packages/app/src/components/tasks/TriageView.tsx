@@ -315,54 +315,55 @@ export function TriageView({ tasks: providedTasks }: TriageViewProps) {
 							Someday
 						</Button>
 
-					<Button
-						onClick={handleDelete}
-						variant="destructive"
-						className="w-full"
-						size="lg"
-					>
-						<Trash2 className="h-4 w-4" />
-						Delete
-					</Button>
-
-					{/* Skip/Unskip button */}
-					{isCurrentSkipped ? (
 						<Button
-							onClick={handleUnskip}
-							variant="secondary"
+							onClick={handleDelete}
+							variant="destructive"
 							className="w-full"
 							size="lg"
 						>
-							Unskip
+							<Trash2 className="h-4 w-4" />
+							Delete
 						</Button>
-					) : (
-						<Button
-							onClick={handleSkip}
-							variant="ghost"
-							className="w-full"
-							size="lg"
-						>
-							<SkipForward className="h-4 w-4" />
-							Skip for now
-						</Button>
-					)}
-				</div>
-			</CardContent>
-		</Card>
 
-		{/* Navigation hint */}
-		<div className="mt-4 text-xs text-muted-foreground text-center max-w-md">
-			{unskippedTasks.length === 0 && skippedTasks.length > 0 ? (
-				<span>
-					All tasks skipped. Review skipped tasks or add new ones to your inbox.
-				</span>
-			) : (
-				<span>
-					Use Skip to come back to a task later. Skipped tasks appear at the
-					end.
-				</span>
-			)}
+						{/* Skip/Unskip button */}
+						{isCurrentSkipped ? (
+							<Button
+								onClick={handleUnskip}
+								variant="secondary"
+								className="w-full"
+								size="lg"
+							>
+								Unskip
+							</Button>
+						) : (
+							<Button
+								onClick={handleSkip}
+								variant="ghost"
+								className="w-full"
+								size="lg"
+							>
+								<SkipForward className="h-4 w-4" />
+								Skip for now
+							</Button>
+						)}
+					</div>
+				</CardContent>
+			</Card>
+
+			{/* Navigation hint */}
+			<div className="mt-4 text-xs text-muted-foreground text-center max-w-md">
+				{unskippedTasks.length === 0 && skippedTasks.length > 0 ? (
+					<span>
+						All tasks skipped. Review skipped tasks or add new ones to your
+						inbox.
+					</span>
+				) : (
+					<span>
+						Use Skip to come back to a task later. Skipped tasks appear at the
+						end.
+					</span>
+				)}
+			</div>
 		</div>
-	</div>
-);
+	);
 }

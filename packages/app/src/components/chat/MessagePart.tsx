@@ -80,7 +80,9 @@ const TextPart = memo(function TextPart({ content }: { content: string }) {
  */
 const ReasoningPart = memo(function ReasoningPart({
 	content,
-}: { content: string }) {
+}: {
+	content: string;
+}) {
 	return (
 		<div className="my-2 rounded-md border border-purple-500/20 bg-purple-500/5 p-3">
 			<div className="mb-2 flex items-center gap-2 text-xs font-medium text-purple-600 dark:text-purple-400">

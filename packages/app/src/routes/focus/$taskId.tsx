@@ -14,18 +14,18 @@
  */
 
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState, useCallback } from "react";
 import { ArrowLeft, Check } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { queries, useQuery, useZero, mutators } from "@/store/zero";
-import { useThreadsByTask } from "@/hooks/use-threads-by-task";
+import { useCallback, useMemo, useState } from "react";
 import {
 	FocusLayout,
+	NewThreadModal,
 	TaskDetailView,
 	TaskPropertiesPanel,
 	ThreadPanel,
-	NewThreadModal,
 } from "@/components/focus";
+import { Button } from "@/components/ui/button";
+import { useThreadsByTask } from "@/hooks/use-threads-by-task";
+import { mutators, queries, useQuery, useZero } from "@/store/zero";
 import type { Task } from "@/types/task";
 
 export const Route = createFileRoute("/focus/$taskId")({
@@ -50,16 +50,29 @@ function FocusMode() {
 	// Thread data
 	const {
 		threads,
+		planningThreads,
 		activeThreads,
 		waitingThreads,
 		completedThreads,
 		createThread,
 		resumeThread,
+		approvePlan,
+		rejectPlan,
 	} = useThreadsByTask(taskId);
 
 	// UI state
 	const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
 	const [showNewThreadModal, setShowNewThreadModal] = useState(false);
+	const [hasAutoSelected, setHasAutoSelected] = useState(false);
+
+	// Auto-select first relevant thread on mount if none selected
+	if (!hasAutoSelected && threads.length > 0) {
+		const target = waitingThreads[0] || planningThreads[0] || activeThreads[0];
+		if (target) {
+			setSelectedThreadId(target.id);
+		}
+		setHasAutoSelected(true);
+	}
 
 	// Convert task row to Task type
 	const task: Task | null = useMemo(() => {
@@ -197,6 +210,7 @@ function FocusMode() {
 					<TaskDetailView
 						task={task}
 						threads={threads}
+						planningThreads={planningThreads}
 						activeThreads={activeThreads}
 						waitingThreads={waitingThreads}
 						completedThreads={completedThreads}
@@ -204,6 +218,8 @@ function FocusMode() {
 						onSelectThread={setSelectedThreadId}
 						onNewThread={() => setShowNewThreadModal(true)}
 						onUpdateTask={handleUpdateTask}
+						onApprovePlan={approvePlan}
+						onRejectPlan={rejectPlan}
 					/>
 				}
 				propertiesPanel={
@@ -216,6 +232,8 @@ function FocusMode() {
 							taskId={taskId}
 							onClose={() => setSelectedThreadId(null)}
 							onResume={resumeThread}
+							onApprovePlan={approvePlan}
+							onRejectPlan={rejectPlan}
 						/>
 					)
 				}
