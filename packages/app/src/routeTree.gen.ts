@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as OrchestrateRouteImport } from './routes/orchestrate'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as WorkersIndexRouteImport } from './routes/workers/index'
 import { Route as TopologyIndexRouteImport } from './routes/topology/index'
@@ -19,7 +20,9 @@ import { Route as HabitsIndexRouteImport } from './routes/habits/index'
 import { Route as FilesIndexRouteImport } from './routes/files/index'
 import { Route as ChatIndexRouteImport } from './routes/chat/index'
 import { Route as ApprovalsIndexRouteImport } from './routes/approvals/index'
+import { Route as TasksViewRouteImport } from './routes/tasks/$view'
 import { Route as SchedulesScheduleIdRouteImport } from './routes/schedules/$scheduleId'
+import { Route as FocusTaskIdRouteImport } from './routes/focus/$taskId'
 import { Route as ChatThreadIdRouteImport } from './routes/chat/$threadId'
 import { Route as ApiInitRouteImport } from './routes/api/init'
 import { Route as DemoStartServerFuncsRouteImport } from './routes/demo/start.server-funcs'
@@ -39,6 +42,11 @@ import { Route as ApiWorkersIdHeartbeatRouteImport } from './routes/api/workers/
 import { Route as ApiThreadsThreadIdRunRouteImport } from './routes/api/threads/$threadId.run'
 import { Route as ApiMessagesMessageIdStreamRouteImport } from './routes/api/messages/$messageId.stream'
 
+const OrchestrateRoute = OrchestrateRouteImport.update({
+  id: '/orchestrate',
+  path: '/orchestrate',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -89,9 +97,19 @@ const ApprovalsIndexRoute = ApprovalsIndexRouteImport.update({
   path: '/approvals/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TasksViewRoute = TasksViewRouteImport.update({
+  id: '/tasks/$view',
+  path: '/tasks/$view',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SchedulesScheduleIdRoute = SchedulesScheduleIdRouteImport.update({
   id: '/schedules/$scheduleId',
   path: '/schedules/$scheduleId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FocusTaskIdRoute = FocusTaskIdRouteImport.update({
+  id: '/focus/$taskId',
+  path: '/focus/$taskId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ChatThreadIdRoute = ChatThreadIdRouteImport.update({
@@ -189,9 +207,12 @@ const ApiMessagesMessageIdStreamRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/orchestrate': typeof OrchestrateRoute
   '/api/init': typeof ApiInitRoute
   '/chat/$threadId': typeof ChatThreadIdRoute
+  '/focus/$taskId': typeof FocusTaskIdRoute
   '/schedules/$scheduleId': typeof SchedulesScheduleIdRoute
+  '/tasks/$view': typeof TasksViewRoute
   '/approvals': typeof ApprovalsIndexRoute
   '/chat': typeof ChatIndexRoute
   '/files': typeof FilesIndexRoute
@@ -220,9 +241,12 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/orchestrate': typeof OrchestrateRoute
   '/api/init': typeof ApiInitRoute
   '/chat/$threadId': typeof ChatThreadIdRoute
+  '/focus/$taskId': typeof FocusTaskIdRoute
   '/schedules/$scheduleId': typeof SchedulesScheduleIdRoute
+  '/tasks/$view': typeof TasksViewRoute
   '/approvals': typeof ApprovalsIndexRoute
   '/chat': typeof ChatIndexRoute
   '/files': typeof FilesIndexRoute
@@ -252,9 +276,12 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/orchestrate': typeof OrchestrateRoute
   '/api/init': typeof ApiInitRoute
   '/chat/$threadId': typeof ChatThreadIdRoute
+  '/focus/$taskId': typeof FocusTaskIdRoute
   '/schedules/$scheduleId': typeof SchedulesScheduleIdRoute
+  '/tasks/$view': typeof TasksViewRoute
   '/approvals/': typeof ApprovalsIndexRoute
   '/chat/': typeof ChatIndexRoute
   '/files/': typeof FilesIndexRoute
@@ -285,9 +312,12 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/orchestrate'
     | '/api/init'
     | '/chat/$threadId'
+    | '/focus/$taskId'
     | '/schedules/$scheduleId'
+    | '/tasks/$view'
     | '/approvals'
     | '/chat'
     | '/files'
@@ -316,9 +346,12 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/orchestrate'
     | '/api/init'
     | '/chat/$threadId'
+    | '/focus/$taskId'
     | '/schedules/$scheduleId'
+    | '/tasks/$view'
     | '/approvals'
     | '/chat'
     | '/files'
@@ -347,9 +380,12 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/orchestrate'
     | '/api/init'
     | '/chat/$threadId'
+    | '/focus/$taskId'
     | '/schedules/$scheduleId'
+    | '/tasks/$view'
     | '/approvals/'
     | '/chat/'
     | '/files/'
@@ -379,9 +415,12 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  OrchestrateRoute: typeof OrchestrateRoute
   ApiInitRoute: typeof ApiInitRoute
   ChatThreadIdRoute: typeof ChatThreadIdRoute
+  FocusTaskIdRoute: typeof FocusTaskIdRoute
   SchedulesScheduleIdRoute: typeof SchedulesScheduleIdRoute
+  TasksViewRoute: typeof TasksViewRoute
   ApprovalsIndexRoute: typeof ApprovalsIndexRoute
   ChatIndexRoute: typeof ChatIndexRoute
   FilesIndexRoute: typeof FilesIndexRoute
@@ -411,6 +450,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/orchestrate': {
+      id: '/orchestrate'
+      path: '/orchestrate'
+      fullPath: '/orchestrate'
+      preLoaderRoute: typeof OrchestrateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -481,11 +527,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApprovalsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tasks/$view': {
+      id: '/tasks/$view'
+      path: '/tasks/$view'
+      fullPath: '/tasks/$view'
+      preLoaderRoute: typeof TasksViewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/schedules/$scheduleId': {
       id: '/schedules/$scheduleId'
       path: '/schedules/$scheduleId'
       fullPath: '/schedules/$scheduleId'
       preLoaderRoute: typeof SchedulesScheduleIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/focus/$taskId': {
+      id: '/focus/$taskId'
+      path: '/focus/$taskId'
+      fullPath: '/focus/$taskId'
+      preLoaderRoute: typeof FocusTaskIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/chat/$threadId': {
@@ -619,9 +679,12 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  OrchestrateRoute: OrchestrateRoute,
   ApiInitRoute: ApiInitRoute,
   ChatThreadIdRoute: ChatThreadIdRoute,
+  FocusTaskIdRoute: FocusTaskIdRoute,
   SchedulesScheduleIdRoute: SchedulesScheduleIdRoute,
+  TasksViewRoute: TasksViewRoute,
   ApprovalsIndexRoute: ApprovalsIndexRoute,
   ChatIndexRoute: ChatIndexRoute,
   FilesIndexRoute: FilesIndexRoute,
