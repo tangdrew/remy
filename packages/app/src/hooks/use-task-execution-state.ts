@@ -35,6 +35,7 @@ export function useTaskExecutionState(threads: Thread[]): TaskExecutionState {
  */
 export function getThreadCounts(threads: Thread[]) {
 	return {
+		planning: threads.filter((t) => t.status === "planning").length,
 		active: threads.filter((t) => t.status === "active").length,
 		waiting: threads.filter((t) => t.status === "waiting").length,
 		completed: threads.filter(

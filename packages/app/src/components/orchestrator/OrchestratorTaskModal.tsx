@@ -18,6 +18,7 @@ import {
 	AlertCircle,
 	MessageSquare,
 	Check,
+	XCircle,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,8 @@ import { cn } from "@/lib/utils";
 import { stripHtml } from "@/components/ui/rich-text-content";
 import type { TaskWithExecution } from "@/hooks/use-orchestrator-data";
 import type { Thread } from "@/types/thread";
+import { PlanAnalysisCard } from "./PlanAnalysisCard";
+import { useZero, mutators } from "@/store/zero";
 
 interface OrchestratorTaskModalProps {
 	task: TaskWithExecution | null;
@@ -53,6 +56,8 @@ const threadStatusIcons = {
 	waiting: { icon: Pause, className: "text-orange-600", label: "Waiting" },
 	resolved: { icon: CheckCircle, className: "text-green-600", label: "Resolved" },
 	archived: { icon: CheckCircle, className: "text-muted-foreground", label: "Archived" },
+	planning: { icon: Clock, className: "text-blue-600", label: "Planning" },
+	failed: { icon: XCircle, className: "text-red-600", label: "Failed" },
 };
 
 export function OrchestratorTaskModal({
@@ -61,13 +66,16 @@ export function OrchestratorTaskModal({
 	onOpenChange,
 	onMarkComplete,
 }: OrchestratorTaskModalProps) {
+	const zero = useZero();
+
 	if (!task) return null;
 
 	const { threadCounts, threads } = task;
+	const planningThreads = threads.filter((t) => t.status === "planning");
 	const waitingThreads = threads.filter((t) => t.status === "waiting");
 	const activeThreads = threads.filter((t) => t.status === "active");
 	const otherThreads = threads.filter(
-		(t) => t.status !== "waiting" && t.status !== "active",
+		(t) => t.status !== "waiting" && t.status !== "active" && t.status !== "planning",
 	);
 
 	const handleMarkComplete = () => {
@@ -75,6 +83,37 @@ export function OrchestratorTaskModal({
 			onMarkComplete(task.id);
 			onOpenChange(false);
 		}
+	};
+
+	const handleApprovePlan = async (threadId: string) => {
+		try {
+			await zero.mutate(
+				mutators.threads.approvePlan({
+					id: threadId,
+					timestamp: Date.now(),
+				}),
+			);
+		} catch (error) {
+			console.error("Failed to approve plan:", error);
+		}
+	};
+
+	const handleRejectPlan = async (threadId: string) => {
+		try {
+			await zero.mutate(
+				mutators.threads.rejectPlan({
+					id: threadId,
+					timestamp: Date.now(),
+				}),
+			);
+		} catch (error) {
+			console.error("Failed to reject plan:", error);
+		}
+	};
+
+	const handleEditPlan = (threadId: string) => {
+		// TODO: Open plan editor modal
+		console.log("Edit plan for thread:", threadId);
 	};
 
 	return (
@@ -150,6 +189,29 @@ export function OrchestratorTaskModal({
 						</div>
 					)}
 				</div>
+
+				{/* Planning threads - awaiting plan approval */}
+				{planningThreads.length > 0 && (
+					<div className="space-y-3">
+						<h3 className="text-sm font-semibold text-blue-600 flex items-center gap-2">
+							<Clock className="h-4 w-4" />
+							Plan Ready for Review ({planningThreads.length})
+						</h3>
+						<div className="space-y-3">
+							{planningThreads.map((thread) => (
+								thread.plan ? (
+									<PlanAnalysisCard
+										key={thread.id}
+										plan={thread.plan}
+										onApprove={() => handleApprovePlan(thread.id)}
+										onReject={() => handleRejectPlan(thread.id)}
+										onEditPlan={() => handleEditPlan(thread.id)}
+									/>
+								) : null
+							))}
+						</div>
+					</div>
+				)}
 
 				{/* Waiting threads - prominent display for human-in-the-loop */}
 				{waitingThreads.length > 0 && (

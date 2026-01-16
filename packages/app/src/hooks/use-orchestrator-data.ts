@@ -3,6 +3,7 @@
  * Fetches tasks with "today" status and all their threads in batch
  *
  * Linear-style columns:
+ * - Planning: Tasks with planning threads
  * - Todo: Tasks not yet started (idle, no threads)
  * - In Progress: Tasks with active threads running
  * - In Review: Tasks blocked waiting on human input
@@ -26,6 +27,8 @@ interface TaskWithExecution extends Task {
 }
 
 interface OrchestratorData {
+	/** Tasks with planning threads */
+	planningTasks: TaskWithExecution[];
 	/** Tasks not started (idle with no threads) */
 	todoTasks: TaskWithExecution[];
 	/** Tasks with active threads running */
@@ -122,9 +125,18 @@ export function useOrchestratorData(): OrchestratorData {
 		const todayTasks = taskRows.map(toTaskWithExecution);
 
 		// Group by execution state (Linear-style columns)
+		// Planning: tasks with at least one planning thread
+		const planning = todayTasks.filter((t) =>
+			t.threads.some((thread) => thread.status === "planning"),
+		);
 		const inReview = todayTasks.filter((t) => t.executionState === "blocked");
 		const inProgress = todayTasks.filter((t) => t.executionState === "active");
-		const todo = todayTasks.filter((t) => t.executionState === "idle");
+		// Todo: only tasks that aren't in planning, active, or blocked state
+		const todo = todayTasks.filter(
+			(t) =>
+				t.executionState === "idle" &&
+				!t.threads.some((thread) => thread.status === "planning"),
+		);
 
 		// Convert done tasks
 		const done = doneTaskRows.map(toTaskWithExecution);
@@ -140,6 +152,7 @@ export function useOrchestratorData(): OrchestratorData {
 		}
 
 		return {
+			planningTasks: planning,
 			todoTasks: todo,
 			inProgressTasks: inProgress,
 			inReviewTasks: inReview,

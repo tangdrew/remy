@@ -13,6 +13,7 @@ import {
   PanelLeft,
   Search,
   Layers,
+  Bot,
 } from "lucide-react";
 import type { Command } from "../types";
 
@@ -145,6 +146,19 @@ export const globalCommands: Command[] = [
     group: "create",
     priority: 90,
     execute: ({ navigate }) => navigate({ to: "/chat" }), // TODO: create and navigate
+  },
+  {
+    id: "task:assign-to-ai",
+    label: "Assign to AI",
+    keywords: ["ai", "agent", "automate", "delegate"],
+    shortcut: { key: "a", meta: true, shift: true },
+    icon: Bot,
+    group: "create",
+    priority: 85,
+    execute: () => {
+      // TODO: Full implementation requires context about selected task
+      console.log("Assign to AI shortcut triggered (Cmd+Shift+A)");
+    },
   },
 
   // Help

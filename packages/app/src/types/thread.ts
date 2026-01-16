@@ -2,11 +2,32 @@
  * Thread and message types for agent conversations
  */
 
-export type ThreadStatus = "active" | "waiting" | "archived" | "resolved";
+export type ThreadStatus =
+	| "planning"
+	| "active"
+	| "waiting"
+	| "archived"
+	| "resolved"
+	| "failed";
 
 export type MessageRole = "user" | "assistant";
 
 export type ThreadWaitingType = "question" | "approval" | "manual";
+
+export type ThreadAssignedBy = "user" | "bulk" | "schedule" | "label";
+
+export interface ThreadPlanStep {
+	id: string;
+	title: string;
+	description?: string;
+	status: "pending" | "running" | "completed" | "failed";
+}
+
+export interface ThreadPlan {
+	steps: ThreadPlanStep[];
+	confidence: "high" | "medium" | "low";
+	questions?: string[];
+}
 
 export interface ToolCall {
 	id: string;
@@ -37,6 +58,11 @@ export interface Thread {
 	waitingReason?: string;
 	waitingSince?: Date;
 	waitingType?: ThreadWaitingType;
+	// AI Task Assignment fields
+	plan?: ThreadPlan;
+	planApprovedAt?: Date;
+	assignedAt?: Date;
+	assignedBy?: ThreadAssignedBy;
 }
 
 /**

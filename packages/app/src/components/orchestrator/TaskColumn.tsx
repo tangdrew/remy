@@ -17,7 +17,7 @@ import { OrchestratorTaskCard } from "./OrchestratorTaskCard";
 import { Button } from "@/components/ui/button";
 import type { TaskWithExecution } from "@/hooks/use-orchestrator-data";
 
-export type ColumnId = "todo" | "in-progress" | "in-review" | "done";
+export type ColumnId = "planning" | "todo" | "in-progress" | "in-review" | "done";
 
 interface TaskColumnProps {
 	id: ColumnId;

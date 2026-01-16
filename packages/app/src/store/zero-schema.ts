@@ -704,6 +704,26 @@ const threadsTable = {
       optional: true,
       customType: null as unknown as string,
     },
+    plan: {
+      type: "json",
+      optional: true,
+      customType: null as unknown as ReadonlyJSONValue,
+    },
+    plan_approved_at: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
+    assigned_at: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
+    assigned_by: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
     created_at: {
       type: "number",
       optional: true,

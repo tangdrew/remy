@@ -29,6 +29,7 @@ import {
 	TaskColumn,
 	OrchestratorTaskModal,
 	TriageQueue,
+	ActivityFeed,
 } from "@/components/orchestrator";
 import { OrchestratorTaskCard } from "@/components/orchestrator/OrchestratorTaskCard";
 import type { ColumnId } from "@/components/orchestrator/TaskColumn";
@@ -40,6 +41,9 @@ export const Route = createFileRoute("/orchestrate")({
 	ssr: false,
 	validateSearch: (search: Record<string, unknown>) => ({
 		triage: search.triage === true || search.triage === "true",
+		view: typeof search.view === "string" && (search.view === "board" || search.view === "activity") 
+			? search.view 
+			: "board",
 	}),
 	loader: async ({ context }) => {
 		// Preload today's tasks and active threads
@@ -49,7 +53,7 @@ export const Route = createFileRoute("/orchestrate")({
 });
 
 function OrchestratorMode() {
-	const { triage } = Route.useSearch();
+	const { triage, view } = Route.useSearch();
 	const navigate = useNavigate();
 	const z = useZero();
 	const {
@@ -178,7 +182,7 @@ function OrchestratorMode() {
 				threads={allWaitingThreads}
 				onClose={() => {
 					// Navigate back to orchestrator without triage param
-					navigate({ to: "/orchestrate", search: { triage: false } });
+					navigate({ to: "/orchestrate", search: { triage: false, view } });
 				}}
 			/>
 		);
@@ -192,11 +196,27 @@ function OrchestratorMode() {
 						<div className="flex items-center gap-4">
 							<h1 className="text-sm font-semibold">My Tasks</h1>
 							<div className="flex items-center gap-1">
-								<button className="px-3 py-1.5 text-xs font-medium rounded-md bg-accent text-accent-foreground">
+								<button 
+									type="button"
+									onClick={() => navigate({ to: "/orchestrate", search: { triage, view: "board" } })}
+									className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+										view === "board" 
+											? "bg-accent text-accent-foreground" 
+											: "text-muted-foreground hover:text-foreground hover:bg-accent/50"
+									}`}
+								>
 									Board
 								</button>
-								<button className="px-3 py-1.5 text-xs font-medium rounded-md text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors">
-									List
+								<button 
+									type="button"
+									onClick={() => navigate({ to: "/orchestrate", search: { triage, view: "activity" } })}
+									className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+										view === "activity" 
+											? "bg-accent text-accent-foreground" 
+											: "text-muted-foreground hover:text-foreground hover:bg-accent/50"
+									}`}
+								>
+									Activity
 								</button>
 							</div>
 							<div className="flex-1" />
@@ -212,57 +232,61 @@ function OrchestratorMode() {
 					waitingThreadCount > 0 && <AttentionBanner count={waitingThreadCount} />
 				}
 				content={
-					<DndContext
-						sensors={sensors}
-						collisionDetection={closestCorners}
-						onDragStart={handleDragStart}
-						onDragEnd={handleDragEnd}
-					>
-						<div className="flex gap-4 p-4 h-full overflow-x-auto bg-muted/30">
-							<TaskColumn
-								id="todo"
-								title="Todo"
-								tasks={todoTasks}
-								variant="default"
-								emptyMessage="No tasks to do"
-								onTaskClick={handleTaskClick}
-							/>
-							<TaskColumn
-								id="in-progress"
-								title="In Progress"
-								tasks={inProgressTasks}
-								variant="primary"
-								emptyMessage="No tasks in progress"
-								onTaskClick={handleTaskClick}
-							/>
-							<TaskColumn
-								id="in-review"
-								title="In Review"
-								tasks={inReviewTasks}
-								variant="warning"
-								emptyMessage="No tasks waiting"
-								onTaskClick={handleTaskClick}
-							/>
-							<TaskColumn
-								id="done"
-								title="Done"
-								tasks={doneTasks}
-								variant="success"
-								emptyMessage="No completed tasks today"
-								onTaskClick={handleTaskClick}
-							/>
-						</div>
-
-						{/* Drag overlay for visual feedback */}
-						<DragOverlay>
-							{activeTask && (
-								<OrchestratorTaskCard
-									task={activeTask}
-									isDragOverlay
+					view === "activity" ? (
+						<ActivityFeed />
+					) : (
+						<DndContext
+							sensors={sensors}
+							collisionDetection={closestCorners}
+							onDragStart={handleDragStart}
+							onDragEnd={handleDragEnd}
+						>
+							<div className="flex gap-4 p-4 h-full overflow-x-auto bg-muted/30">
+								<TaskColumn
+									id="todo"
+									title="Todo"
+									tasks={todoTasks}
+									variant="default"
+									emptyMessage="No tasks to do"
+									onTaskClick={handleTaskClick}
 								/>
-							)}
-						</DragOverlay>
-					</DndContext>
+								<TaskColumn
+									id="in-progress"
+									title="In Progress"
+									tasks={inProgressTasks}
+									variant="primary"
+									emptyMessage="No tasks in progress"
+									onTaskClick={handleTaskClick}
+								/>
+								<TaskColumn
+									id="in-review"
+									title="In Review"
+									tasks={inReviewTasks}
+									variant="warning"
+									emptyMessage="No tasks waiting"
+									onTaskClick={handleTaskClick}
+								/>
+								<TaskColumn
+									id="done"
+									title="Done"
+									tasks={doneTasks}
+									variant="success"
+									emptyMessage="No completed tasks today"
+									onTaskClick={handleTaskClick}
+								/>
+							</div>
+
+							{/* Drag overlay for visual feedback */}
+							<DragOverlay>
+								{activeTask && (
+									<OrchestratorTaskCard
+										task={activeTask}
+										isDragOverlay
+									/>
+								)}
+							</DragOverlay>
+						</DndContext>
+					)
 				}
 			/>
 
