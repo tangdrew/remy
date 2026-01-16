@@ -9,15 +9,30 @@
  */
 
 import { useDroppable } from "@dnd-kit/core";
-import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { Circle, CircleDot, CircleDashed, CheckCircle2, MoreHorizontal, Plus } from "lucide-react";
+import {
+	SortableContext,
+	verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import {
+	CheckCircle2,
+	Circle,
+	CircleDashed,
+	CircleDot,
+	MoreHorizontal,
+	Plus,
+} from "lucide-react";
 import { useMemo } from "react";
-import { cn } from "@/lib/utils";
-import { OrchestratorTaskCard } from "./OrchestratorTaskCard";
 import { Button } from "@/components/ui/button";
 import type { TaskWithExecution } from "@/hooks/use-orchestrator-data";
+import { cn } from "@/lib/utils";
+import { OrchestratorTaskCard } from "./OrchestratorTaskCard";
 
-export type ColumnId = "planning" | "todo" | "in-progress" | "in-review" | "done";
+export type ColumnId =
+	| "planning"
+	| "todo"
+	| "in-progress"
+	| "in-review"
+	| "done";
 
 interface TaskColumnProps {
 	id: ColumnId;
@@ -87,10 +102,18 @@ export function TaskColumn({
 				<span className="text-sm font-medium text-foreground">{title}</span>
 				<span className="text-sm text-muted-foreground">{tasks.length}</span>
 				<div className="flex-1" />
-				<Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-foreground">
+				<Button
+					variant="ghost"
+					size="icon"
+					className="h-6 w-6 text-muted-foreground hover:text-foreground"
+				>
 					<MoreHorizontal className="h-4 w-4" />
 				</Button>
-				<Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-foreground">
+				<Button
+					variant="ghost"
+					size="icon"
+					className="h-6 w-6 text-muted-foreground hover:text-foreground"
+				>
 					<Plus className="h-4 w-4" />
 				</Button>
 			</div>

@@ -5,6 +5,7 @@
 import { format } from "date-fns";
 import { CalendarIcon, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
+import { NotesEditor } from "@/components/focus/NotesEditor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -32,7 +33,6 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { NotesEditor } from "@/components/focus/NotesEditor";
 import type { Task, TaskPriority, TaskStatus } from "@/types/task";
 
 interface TaskDetailModalProps {

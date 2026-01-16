@@ -2,17 +2,17 @@
  * PlanEditor - Modal for editing AI's proposed execution plan
  */
 
+import { ChevronDown, ChevronUp, Plus, X } from "lucide-react";
 import { useState } from "react";
-import { ChevronUp, ChevronDown, X, Plus } from "lucide-react";
 import type { ThreadPlan, ThreadPlanStep } from "@/types/thread";
+import { Button } from "../ui/button";
 import {
 	Dialog,
 	DialogContent,
+	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-	DialogFooter,
 } from "../ui/dialog";
-import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 
 interface PlanEditorProps {

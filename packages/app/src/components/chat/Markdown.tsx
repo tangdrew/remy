@@ -74,10 +74,7 @@ export const Markdown = memo(function Markdown({
 			// Headings
 			h1({ children, ...props }) {
 				return (
-					<h1
-						className="mb-3 mt-4 text-lg font-semibold first:mt-0"
-						{...props}
-					>
+					<h1 className="mb-3 mt-4 text-lg font-semibold first:mt-0" {...props}>
 						{children}
 					</h1>
 				);

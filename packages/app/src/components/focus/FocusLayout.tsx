@@ -8,8 +8,8 @@
  * - Panel (bottom, expandable for thread conversation)
  */
 
-import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 interface FocusLayoutProps {
 	header: ReactNode;
@@ -30,13 +30,13 @@ export function FocusLayout({
 			{header}
 
 			{/* Body */}
-			<div className="flex-1 flex overflow-hidden">
+			<div className="flex-1 flex overflow-hidden min-h-0">
 				{/* Main + Panel */}
-				<div className="flex-1 flex flex-col overflow-hidden">
+				<div className="flex-1 flex flex-col overflow-hidden min-h-0">
 					{/* Main area */}
 					<div
 						className={cn(
-							"flex-1 flex overflow-hidden",
+							"flex-1 flex overflow-hidden min-h-0",
 							panel && "flex-none h-1/2",
 						)}
 					>
@@ -45,7 +45,7 @@ export function FocusLayout({
 
 					{/* Expandable panel */}
 					{panel && (
-						<div className="flex-1 border-t overflow-hidden">{panel}</div>
+						<div className="flex-1 border-t overflow-hidden min-h-0">{panel}</div>
 					)}
 				</div>
 

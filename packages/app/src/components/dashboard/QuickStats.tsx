@@ -83,7 +83,9 @@ export function QuickStats() {
 							: `${todayTasksCount} tasks`
 				}
 				variant={hasOverdueTasks ? "warning" : "default"}
-				onClick={() => navigate({ to: "/tasks/$view", params: { view: "today" } })}
+				onClick={() =>
+					navigate({ to: "/tasks/$view", params: { view: "today" } })
+				}
 			/>
 
 			<StatCard

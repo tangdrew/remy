@@ -32,8 +32,8 @@
  */
 
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { readFile, mkdir } from "node:fs/promises";
-import { join, basename, dirname } from "node:path";
+import { mkdir, readFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import yaml from "js-yaml";
 
 /**
@@ -147,7 +147,9 @@ function parseFrontmatter(content: string): {
 /**
  * Parse a single schedule file
  */
-export async function parseScheduleFile(filePath: string): Promise<ScheduleFile> {
+export async function parseScheduleFile(
+	filePath: string,
+): Promise<ScheduleFile> {
 	const content = await readFile(filePath, "utf-8");
 	const { frontmatter, body } = parseFrontmatter(content);
 
@@ -241,7 +243,10 @@ export async function loadScheduleFiles(
 			const schedule = await parseScheduleFile(filePath);
 			schedules.push(schedule);
 		} catch (error) {
-			console.error(`[scheduler/loader] Failed to parse schedule file ${file}:`, error);
+			console.error(
+				`[scheduler/loader] Failed to parse schedule file ${file}:`,
+				error,
+			);
 			// Continue with other files
 		}
 	}
@@ -291,7 +296,9 @@ export function getDefaultSchedulesDir(): string {
 /**
  * Ensure schedules directory exists
  */
-export async function ensureSchedulesDir(schedulesDir?: string): Promise<string> {
+export async function ensureSchedulesDir(
+	schedulesDir?: string,
+): Promise<string> {
 	const dir = schedulesDir || getDefaultSchedulesDir();
 	const parentDir = dirname(dir);
 

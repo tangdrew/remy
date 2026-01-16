@@ -39,9 +39,7 @@ const PATTERNS = {
 /**
  * Map checkbox character to task status
  */
-function parseCheckboxStatus(
-	char: string,
-): "pending" | "done" | "cancelled" {
+function parseCheckboxStatus(char: string): "pending" | "done" | "cancelled" {
 	switch (char.toLowerCase()) {
 		case "x":
 			return "done";
@@ -115,20 +113,22 @@ function extractDates(text: string): {
  * Clean task title by removing metadata markers
  */
 function cleanTitle(text: string): string {
-	return text
-		// Remove date emojis and dates
-		.replace(/🗓️\s*\d{4}-\d{2}-\d{2}/g, "")
-		.replace(/⏳\s*\d{4}-\d{2}-\d{2}/g, "")
-		.replace(/➕\s*\d{4}-\d{2}-\d{2}/g, "")
-		.replace(/✅\s*\d{4}-\d{2}-\d{2}/g, "")
-		// Remove dataview fields
-		.replace(/\[priority::\s*[^\]]+\]/gi, "")
-		.replace(/\[project::\s*[^\]]+\]/gi, "")
-		// Remove block ID
-		.replace(/\s*\^[\w-]+$/, "")
-		// Clean up extra whitespace
-		.replace(/\s+/g, " ")
-		.trim();
+	return (
+		text
+			// Remove date emojis and dates
+			.replace(/🗓️\s*\d{4}-\d{2}-\d{2}/g, "")
+			.replace(/⏳\s*\d{4}-\d{2}-\d{2}/g, "")
+			.replace(/➕\s*\d{4}-\d{2}-\d{2}/g, "")
+			.replace(/✅\s*\d{4}-\d{2}-\d{2}/g, "")
+			// Remove dataview fields
+			.replace(/\[priority::\s*[^\]]+\]/gi, "")
+			.replace(/\[project::\s*[^\]]+\]/gi, "")
+			// Remove block ID
+			.replace(/\s*\^[\w-]+$/, "")
+			// Clean up extra whitespace
+			.replace(/\s+/g, " ")
+			.trim()
+	);
 }
 
 /**

@@ -1,15 +1,22 @@
 /**
  * Hook to get all threads for a specific task
  * Returns threads grouped by status for easy display
+ *
+ * Thread status groups:
+ * - planningThreads: Threads with generated plan awaiting approval
+ * - activeThreads: Threads actively executing (includes planning for legacy compat)
+ * - waitingThreads: Threads blocked waiting for human input
+ * - completedThreads: Resolved or archived threads
  */
 
 import { useMemo } from "react";
-import { queries, useQuery, useZero, mutators } from "@/store/zero";
 import { generateId } from "@/lib/hub-client";
+import { mutators, queries, useQuery, useZero } from "@/store/zero";
 import type { Thread, ThreadStatus, ThreadWaitingType } from "@/types/thread";
 
 interface UseThreadsByTaskResult {
 	threads: Thread[];
+	planningThreads: Thread[];
 	activeThreads: Thread[];
 	waitingThreads: Thread[];
 	completedThreads: Thread[];
@@ -20,6 +27,8 @@ interface UseThreadsByTaskResult {
 		type: ThreadWaitingType,
 	) => Promise<void>;
 	resumeThread: (threadId: string) => Promise<void>;
+	approvePlan: (threadId: string) => Promise<void>;
+	rejectPlan: (threadId: string) => Promise<void>;
 	isLoading: boolean;
 }
 
@@ -39,14 +48,24 @@ export function useThreadsByTask(taskId: string): UseThreadsByTaskResult {
 			updatedAt: new Date(row.updated_at ?? 0),
 			taskId: row.task_id ?? undefined,
 			waitingReason: row.waiting_reason ?? undefined,
-			waitingSince: row.waiting_since
-				? new Date(row.waiting_since)
-				: undefined,
+			waitingSince: row.waiting_since ? new Date(row.waiting_since) : undefined,
 			waitingType: row.waiting_type as ThreadWaitingType | undefined,
+			// AI Task Assignment fields
+			plan: row.plan as unknown as Thread["plan"],
+			planApprovedAt: row.plan_approved_at
+				? new Date(row.plan_approved_at)
+				: undefined,
+			assignedAt: row.assigned_at ? new Date(row.assigned_at) : undefined,
+			assignedBy: row.assigned_by as Thread["assignedBy"],
 		}));
 	}, [threadRows]);
 
 	// Group threads by status
+	const planningThreads = useMemo(
+		() => threads.filter((t) => t.status === "planning"),
+		[threads],
+	);
+
 	const activeThreads = useMemo(
 		() => threads.filter((t) => t.status === "active"),
 		[threads],
@@ -117,14 +136,35 @@ export function useThreadsByTask(taskId: string): UseThreadsByTaskResult {
 		);
 	};
 
+	const approvePlan = async (threadId: string) => {
+		await zero.mutate(
+			mutators.threads.approvePlan({
+				id: threadId,
+				timestamp: Date.now(),
+			}),
+		);
+	};
+
+	const rejectPlan = async (threadId: string) => {
+		await zero.mutate(
+			mutators.threads.rejectPlan({
+				id: threadId,
+				timestamp: Date.now(),
+			}),
+		);
+	};
+
 	return {
 		threads,
+		planningThreads,
 		activeThreads,
 		waitingThreads,
 		completedThreads,
 		createThread,
 		setThreadWaiting,
 		resumeThread,
+		approvePlan,
+		rejectPlan,
 		isLoading: false,
 	};
 }

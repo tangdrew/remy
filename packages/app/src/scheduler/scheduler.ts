@@ -7,7 +7,7 @@
 
 import { and, eq, isNotNull, isNull, lt, lte } from "drizzle-orm";
 import { getDb } from "@/db/instance";
-import { schedules, scheduleRuns, type Schedule } from "@/db/schema";
+import { type Schedule, scheduleRuns, schedules } from "@/db/schema";
 import { getNextRunTime } from "./cron";
 import { executeScheduleRun } from "./executor";
 
@@ -251,13 +251,18 @@ export class Scheduler {
 	 */
 	private async cleanupStaleLocks(): Promise<void> {
 		const db = getDb();
-		const staleThreshold = new Date(Date.now() - this.lockTimeout).toISOString();
+		const staleThreshold = new Date(
+			Date.now() - this.lockTimeout,
+		).toISOString();
 
 		const result = await db
 			.update(schedules)
 			.set({ locked_by: null, locked_at: null })
 			.where(
-				and(isNotNull(schedules.locked_by), lt(schedules.locked_at, staleThreshold)),
+				and(
+					isNotNull(schedules.locked_by),
+					lt(schedules.locked_at, staleThreshold),
+				),
 			)
 			.returning({ id: schedules.id });
 

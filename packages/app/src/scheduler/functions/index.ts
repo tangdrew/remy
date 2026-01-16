@@ -8,10 +8,10 @@
 export { functionRegistry, type ScheduledFunction } from "./registry";
 export { taskCleanupFunction } from "./task-cleanup";
 
-import { functionRegistry } from "./registry";
-import { taskCleanupFunction } from "./task-cleanup";
 import { getObsidianPlugin } from "@/plugins/obsidian";
 import type { SyncResult } from "@/plugins/obsidian/types";
+import { functionRegistry } from "./registry";
+import { taskCleanupFunction } from "./task-cleanup";
 
 let _initialized = false;
 
@@ -22,9 +22,7 @@ let _initialized = false;
  */
 export function registerBuiltinFunctions(): void {
 	if (_initialized) {
-		console.warn(
-			"[scheduler/functions] Built-in functions already registered",
-		);
+		console.warn("[scheduler/functions] Built-in functions already registered");
 		return;
 	}
 
@@ -69,9 +67,9 @@ export function registerObsidianFunctions(): void {
 				},
 			},
 		},
-		handler: async (
-			_config?: { fullSync?: boolean },
-		): Promise<SyncResult & { writeBackCount: number }> => {
+		handler: async (_config?: {
+			fullSync?: boolean;
+		}): Promise<SyncResult & { writeBackCount: number }> => {
 			const obsidian = getObsidianPlugin();
 			if (!obsidian) {
 				throw new Error("Obsidian plugin not initialized");

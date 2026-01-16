@@ -24,6 +24,7 @@ import {
 } from "@/mcp/executor";
 import { streamingManager } from "@/streaming/manager";
 import { createModel, getDefaultModelConfig } from "./model-factory";
+import { createPlanStepTool } from "./plan-tracker";
 
 /**
  * Agent configuration
@@ -84,6 +85,10 @@ export async function runAgentWithStreaming(
 	// Note: The caller (thread.run endpoint) ensures user and assistant messages
 	// exist in the database before calling this function.
 
+	// Add plan step tracking tool
+	const planStepTool = createPlanStepTool(threadId);
+	const allTools = { ...workerTools, ...planStepTool };
+
 	// Get conversation history with parts
 	const messages = await getThreadMessagesWithParts(threadId);
 	const modelMessages = convertToModelMessages(messages);
@@ -122,7 +127,7 @@ export async function runAgentWithStreaming(
 			model: agentConfig.model,
 			system: agentConfig.systemPrompt,
 			messages: modelMessages,
-			tools: workerTools,
+			tools: allTools,
 			stopWhen: stepCountIs(agentConfig.maxSteps),
 			onStepFinish: async ({ toolCalls, toolResults }) => {
 				// Note: tool_call parts are created by executeOnWorker in the executor

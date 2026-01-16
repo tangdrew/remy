@@ -16,7 +16,7 @@ import { getDb } from "@/db/instance";
 import { createPart } from "@/db/queries/message-parts";
 import { createMessage } from "@/db/queries/messages";
 import { createThread } from "@/db/queries/threads";
-import { schedules, scheduleRuns, type Schedule } from "@/db/schema";
+import { type Schedule, scheduleRuns, schedules } from "@/db/schema";
 import { functionRegistry } from "@/scheduler/functions/registry";
 import { ensureServerInitialized } from "@/server/init";
 import { streamingManager } from "@/streaming/manager";
@@ -61,14 +61,21 @@ async function updateScheduleRun(
 	if (updates.threadId !== undefined) updateData.thread_id = updates.threadId;
 	if (updates.completedAt !== undefined)
 		updateData.completed_at = updates.completedAt.toISOString();
-	if (updates.durationMs !== undefined) updateData.duration_ms = updates.durationMs;
+	if (updates.durationMs !== undefined)
+		updateData.duration_ms = updates.durationMs;
 	if (updates.result !== undefined) updateData.result = updates.result;
-	if (updates.errorType !== undefined) updateData.error_type = updates.errorType;
-	if (updates.errorMessage !== undefined) updateData.error_message = updates.errorMessage;
-	if (updates.errorStack !== undefined) updateData.error_stack = updates.errorStack;
+	if (updates.errorType !== undefined)
+		updateData.error_type = updates.errorType;
+	if (updates.errorMessage !== undefined)
+		updateData.error_message = updates.errorMessage;
+	if (updates.errorStack !== undefined)
+		updateData.error_stack = updates.errorStack;
 
 	if (Object.keys(updateData).length > 0) {
-		await db.update(scheduleRuns).set(updateData).where(eq(scheduleRuns.id, id));
+		await db
+			.update(scheduleRuns)
+			.set(updateData)
+			.where(eq(scheduleRuns.id, id));
 	}
 }
 
@@ -109,7 +116,9 @@ async function executeFunctionSchedule(
 ): Promise<void> {
 	const functionName = schedule.function;
 	if (!functionName) {
-		throw new Error(`Schedule ${schedule.id} has execution=function but no function specified`);
+		throw new Error(
+			`Schedule ${schedule.id} has execution=function but no function specified`,
+		);
 	}
 
 	const fn = functionRegistry.get(functionName);
@@ -121,7 +130,9 @@ async function executeFunctionSchedule(
 		`[scheduler] Executing function ${functionName} for schedule ${schedule.name}`,
 	);
 
-	const config = schedule.function_config as Record<string, unknown> | undefined;
+	const config = schedule.function_config as
+		| Record<string, unknown>
+		| undefined;
 	const result = await fn.handler(config);
 
 	const durationMs = Date.now() - startTime;
@@ -264,7 +275,8 @@ export async function executeScheduleRun(
 	} catch (error) {
 		// Mark run as failed
 		const durationMs = Date.now() - startTime;
-		const errorMessage = error instanceof Error ? error.message : "Unknown error";
+		const errorMessage =
+			error instanceof Error ? error.message : "Unknown error";
 		const errorStack = error instanceof Error ? error.stack : undefined;
 		const errorType = error instanceof Error ? error.constructor.name : "Error";
 

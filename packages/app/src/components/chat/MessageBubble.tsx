@@ -102,7 +102,9 @@ export const MessageBubble = memo(function MessageBubble({
 
 			<div className="flex-1 min-w-0 space-y-1">
 				<div className="flex items-center gap-2">
-					<span className="text-sm font-medium">{isUser ? "User" : "Remy"}</span>
+					<span className="text-sm font-medium">
+						{isUser ? "User" : "Remy"}
+					</span>
 					<span className="text-[10px] text-muted-foreground font-mono">
 						{formatDistanceToNow(timestamp, { addSuffix: true })}
 					</span>

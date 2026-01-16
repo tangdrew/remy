@@ -45,8 +45,8 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
 import { RichTextContent } from "@/components/ui/rich-text-content";
+import { cn } from "@/lib/utils";
 import type { Task } from "@/types/task";
 
 interface TaskListProps {

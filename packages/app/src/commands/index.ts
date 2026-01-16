@@ -1,37 +1,37 @@
 // Types
-export type {
-  Command,
-  CommandGroup,
-  RouteContext,
-  Shortcut,
-  ExecuteContext,
-  ModalName,
-} from "./types";
+
+// Components
+export {
+	CommandPalette,
+	KeyboardShortcutsDialog,
+	ShortcutTooltip,
+} from "./components";
 
 // Context
 export { CommandContextProvider, useCommandContext } from "./context";
 
 // Registry
 export {
-  useCommands,
-  getAllCommands,
-  getCommandById,
-  getAvailableCommands,
-  getCommandsWithShortcuts,
-  findCommandByShortcut,
-  serializeShortcut,
+	findCommandByShortcut,
+	getAllCommands,
+	getAvailableCommands,
+	getCommandById,
+	getCommandsWithShortcuts,
+	serializeShortcut,
+	useCommands,
 } from "./registry";
 
 // Shortcuts
 export {
-  useKeyboardShortcuts,
-  formatShortcut,
-  getShortcutParts,
+	formatShortcut,
+	getShortcutParts,
+	useKeyboardShortcuts,
 } from "./shortcuts";
-
-// Components
-export {
-  CommandPalette,
-  KeyboardShortcutsDialog,
-  ShortcutTooltip,
-} from "./components";
+export type {
+	Command,
+	CommandGroup,
+	ExecuteContext,
+	ModalName,
+	RouteContext,
+	Shortcut,
+} from "./types";

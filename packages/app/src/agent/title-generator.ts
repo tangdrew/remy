@@ -5,8 +5,8 @@
  * Falls back to "New Conversation" on any failure.
  */
 
-import { generateText } from "ai";
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { generateText } from "ai";
 
 /**
  * Generates a concise thread title based on the first user message

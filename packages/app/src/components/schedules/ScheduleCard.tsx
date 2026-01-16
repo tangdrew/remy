@@ -29,7 +29,11 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { Schedule, ScheduleRun, ScheduleRunStatus } from "@/types/schedule";
+import type {
+	Schedule,
+	ScheduleRun,
+	ScheduleRunStatus,
+} from "@/types/schedule";
 
 interface ScheduleCardProps {
 	schedule: Schedule;
@@ -85,44 +89,44 @@ export function ScheduleCard({
 							</Button>
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end">
-						<DropdownMenuItem
-							onClick={(e) => {
-								e.stopPropagation();
-								onToggleEnabled();
-							}}
-						>
-							{schedule.enabled ? (
-								<>
-									<Pause className="mr-2 h-4 w-4" />
-									Pause
-								</>
-							) : (
-								<>
-									<Play className="mr-2 h-4 w-4" />
-									Resume
-								</>
-							)}
-						</DropdownMenuItem>
-						<DropdownMenuItem
-							onClick={(e) => {
-								e.stopPropagation();
-								onTrigger();
-							}}
-							disabled={isRunning}
-						>
-							{isRunning ? (
-								<>
-									<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-									Running...
-								</>
-							) : (
-								<>
-									<PlayCircle className="mr-2 h-4 w-4" />
-									Run Now
-								</>
-							)}
-						</DropdownMenuItem>
-						<DropdownMenuSeparator />
+							<DropdownMenuItem
+								onClick={(e) => {
+									e.stopPropagation();
+									onToggleEnabled();
+								}}
+							>
+								{schedule.enabled ? (
+									<>
+										<Pause className="mr-2 h-4 w-4" />
+										Pause
+									</>
+								) : (
+									<>
+										<Play className="mr-2 h-4 w-4" />
+										Resume
+									</>
+								)}
+							</DropdownMenuItem>
+							<DropdownMenuItem
+								onClick={(e) => {
+									e.stopPropagation();
+									onTrigger();
+								}}
+								disabled={isRunning}
+							>
+								{isRunning ? (
+									<>
+										<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+										Running...
+									</>
+								) : (
+									<>
+										<PlayCircle className="mr-2 h-4 w-4" />
+										Run Now
+									</>
+								)}
+							</DropdownMenuItem>
+							<DropdownMenuSeparator />
 							<DropdownMenuItem
 								onClick={(e) => {
 									e.stopPropagation();
@@ -156,7 +160,9 @@ export function ScheduleCard({
 							<span>
 								Next: {format(schedule.nextRunAt, "MMM d, h:mm a")}{" "}
 								<span className="text-foreground/70">
-									({formatDistanceToNow(schedule.nextRunAt, { addSuffix: true })})
+									(
+									{formatDistanceToNow(schedule.nextRunAt, { addSuffix: true })}
+									)
 								</span>
 							</span>
 						</div>

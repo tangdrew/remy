@@ -191,10 +191,7 @@ export async function getThreadsBySource(
 		.select()
 		.from(threads)
 		.where(
-			and(
-				eq(threads.source_type, sourceType),
-				eq(threads.source_id, sourceId),
-			),
+			and(eq(threads.source_type, sourceType), eq(threads.source_id, sourceId)),
 		);
 
 	return rows.map(rowToThread);
