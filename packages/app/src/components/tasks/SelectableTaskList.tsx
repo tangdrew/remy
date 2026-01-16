@@ -18,6 +18,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useTasks } from "@/hooks/use-tasks";
 import { useTaskSelection } from "@/hooks/use-task-selection";
 import { cn } from "@/lib/utils";
+import { RichTextContent } from "@/components/ui/rich-text-content";
 import type { Task, TaskStatus } from "@/types/task";
 import { BulkActionBar } from "./BulkActionBar";
 
@@ -232,9 +233,11 @@ export function SelectableTaskList({
 											{task.title}
 										</div>
 										{task.description && (
-											<div className="text-sm text-muted-foreground line-clamp-1">
-												{task.description}
-											</div>
+											<RichTextContent
+												content={task.description}
+												truncate
+												className="text-sm text-muted-foreground"
+											/>
 										)}
 									</div>
 

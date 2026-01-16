@@ -31,6 +31,12 @@ export const threads = pgTable(
     source_id: text("source_id"),
     is_title_generated: boolean("is_title_generated").default(false),
     tool_config: jsonb("tool_config"),
+    // Focus Mode: Link thread to a task
+    task_id: text("task_id"),
+    // Waiting state for human-in-the-loop
+    waiting_reason: text("waiting_reason"),
+    waiting_since: timestamp("waiting_since", { mode: "string" }),
+    waiting_type: text("waiting_type"),
     created_at: timestamp("created_at", { mode: "string" })
       .notNull()
       .defaultNow(),
@@ -40,6 +46,7 @@ export const threads = pgTable(
   },
   (table) => ({
     statusIdx: index("idx_threads_status").on(table.status),
+    taskIdIdx: index("idx_threads_task_id").on(table.task_id),
   })
 );
 
@@ -197,6 +204,78 @@ export const tasks = pgTable(
   })
 );
 
+export const approvals = pgTable(
+  "approvals",
+  {
+    id: text("id").primaryKey(),
+    thread_id: text("thread_id")
+      .notNull()
+      .references(() => threads.id, { onDelete: "cascade" }),
+    part_id: text("part_id").notNull(),
+    tool: text("tool").notNull(),
+    arguments: jsonb("arguments").notNull(),
+    summary: text("summary"),
+    status: text("status").default("pending").notNull(),
+    decided_by: text("decided_by"),
+    decided_at: timestamp("decided_at", { mode: "string" }),
+    expires_at: timestamp("expires_at", { mode: "string" }),
+    created_at: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
+  },
+  (table) => ({
+    statusIdx: index("idx_approvals_status").on(table.status),
+  })
+);
+
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  updated_at: timestamp("updated_at", { mode: "string" }).notNull().defaultNow(),
+});
+
+export const habits = pgTable(
+  "habits",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    description: text("description"),
+    frequency_type: text("frequency_type").notNull(),
+    frequency_count: real("frequency_count"),
+    frequency_period: text("frequency_period"),
+    tracking_type: text("tracking_type").notNull().default("boolean"),
+    target_value: real("target_value"),
+    unit: text("unit"),
+    color: text("color"),
+    icon: text("icon"),
+    enabled: boolean("enabled").default(true).notNull(),
+    sort_order: text("sort_order"),
+    created_at: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
+    updated_at: timestamp("updated_at", { mode: "string" }).notNull().defaultNow(),
+  },
+  (table) => ({
+    enabledIdx: index("idx_habits_enabled").on(table.enabled),
+  })
+);
+
+export const habitEntries = pgTable(
+  "habit_entries",
+  {
+    id: text("id").primaryKey(),
+    habit_id: text("habit_id")
+      .notNull()
+      .references(() => habits.id, { onDelete: "cascade" }),
+    date: text("date").notNull(),
+    completed: boolean("completed").default(false).notNull(),
+    value: real("value"),
+    notes: text("notes"),
+    created_at: timestamp("created_at", { mode: "string" }).notNull().defaultNow(),
+  },
+  (table) => ({
+    habitDateIdx: index("idx_habit_entries_habit_date").on(table.habit_id, table.date),
+    dateIdx: index("idx_habit_entries_date").on(table.date),
+    uniqueHabitDate: unique("uq_habit_entries_habit_date").on(table.habit_id, table.date),
+  })
+);
+
 // ============================================================================
 // TYPE EXPORTS
 // ============================================================================
@@ -221,6 +300,18 @@ export type NewScheduleRun = typeof scheduleRuns.$inferInsert;
 
 export type Task = typeof tasks.$inferSelect;
 export type NewTask = typeof tasks.$inferInsert;
+
+export type Approval = typeof approvals.$inferSelect;
+export type NewApproval = typeof approvals.$inferInsert;
+
+export type Setting = typeof settings.$inferSelect;
+export type NewSetting = typeof settings.$inferInsert;
+
+export type Habit = typeof habits.$inferSelect;
+export type NewHabit = typeof habits.$inferInsert;
+
+export type HabitEntry = typeof habitEntries.$inferSelect;
+export type NewHabitEntry = typeof habitEntries.$inferInsert;
 
 // Alias for MessagePart row type
 export type MessagePartRow = MessagePart;
