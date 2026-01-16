@@ -25,6 +25,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useTasks } from "@/hooks/use-tasks";
 import { cn } from "@/lib/utils";
+import { RichTextContent } from "@/components/ui/rich-text-content";
 import type { Task } from "@/types/task";
 
 interface UpcomingViewProps {
@@ -112,9 +113,11 @@ function TaskRow({ task, onTaskClick, onToggleComplete }: TaskRowProps) {
 					{task.title}
 				</div>
 				{task.description && (
-					<div className="text-sm text-muted-foreground line-clamp-1">
-						{task.description}
-					</div>
+					<RichTextContent
+						content={task.description}
+						truncate
+						className="text-sm text-muted-foreground"
+					/>
 				)}
 			</div>
 			<div className="flex items-center gap-2 flex-shrink-0">

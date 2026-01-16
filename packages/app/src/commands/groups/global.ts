@@ -12,6 +12,7 @@ import {
   Keyboard,
   PanelLeft,
   Search,
+  Layers,
 } from "lucide-react";
 import type { Command } from "../types";
 
@@ -70,6 +71,16 @@ export const globalCommands: Command[] = [
     group: "navigation",
     priority: 90,
     execute: ({ navigate }) => navigate({ to: "/tasks", search: { view: "inbox" } }),
+  },
+  {
+    id: "nav:orchestrate",
+    label: "Go to Orchestrator",
+    keywords: ["manage", "overview", "tasks", "threads", "blocked"],
+    shortcut: { key: "g o", display: "G O" },
+    icon: Layers,
+    group: "navigation",
+    priority: 85,
+    execute: ({ navigate }) => navigate({ to: "/orchestrate" }),
   },
   {
     id: "nav:habits",

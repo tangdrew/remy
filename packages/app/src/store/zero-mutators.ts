@@ -82,6 +82,107 @@ const threadMutators = {
 			await tx.mutate.threads.delete({ id: args.id });
 		},
 	),
+
+	/**
+	 * Set thread to waiting state (Focus Mode)
+	 */
+	setWaiting: defineMutator(
+		z.object({
+			id: z.string(),
+			waitingReason: z.string(),
+			waitingType: z.enum(["question", "approval", "manual"]),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.threads.update({
+				id: args.id,
+				status: "waiting",
+				waiting_reason: args.waitingReason,
+				waiting_type: args.waitingType,
+				waiting_since: args.timestamp,
+				updated_at: args.timestamp,
+			});
+		},
+	),
+
+	/**
+	 * Resume thread from waiting state (Focus Mode)
+	 */
+	resumeFromWaiting: defineMutator(
+		z.object({
+			id: z.string(),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.threads.update({
+				id: args.id,
+				status: "active",
+				waiting_reason: null,
+				waiting_type: null,
+				waiting_since: null,
+				updated_at: args.timestamp,
+			});
+		},
+	),
+
+	/**
+	 * Link thread to a task (Focus Mode)
+	 */
+	linkToTask: defineMutator(
+		z.object({
+			id: z.string(),
+			taskId: z.string(),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.threads.update({
+				id: args.id,
+				task_id: args.taskId,
+				updated_at: args.timestamp,
+			});
+		},
+	),
+
+	/**
+	 * Unlink thread from task (Focus Mode)
+	 */
+	unlinkFromTask: defineMutator(
+		z.object({
+			id: z.string(),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.threads.update({
+				id: args.id,
+				task_id: null,
+				updated_at: args.timestamp,
+			});
+		},
+	),
+
+	/**
+	 * Create thread linked to a task (Focus Mode)
+	 */
+	createForTask: defineMutator(
+		z.object({
+			id: z.string(),
+			taskId: z.string(),
+			title: z.string().optional(),
+			source_type: z.string(),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.threads.insert({
+				id: args.id,
+				task_id: args.taskId,
+				title: args.title,
+				status: "active",
+				source_type: args.source_type,
+				created_at: args.timestamp,
+				updated_at: args.timestamp,
+			});
+		},
+	),
 };
 
 /**
@@ -383,6 +484,8 @@ const taskMutators = {
 				id: args.id,
 				status: args.status,
 				scheduled_at: args.scheduled_at,
+				// Set completed_at when moving to "done" status
+				completed_at: args.status === "done" ? args.timestamp : undefined,
 				updated_at: args.timestamp,
 			});
 		},

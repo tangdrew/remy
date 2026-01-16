@@ -31,11 +31,18 @@ export const threads = pgTable(
     source_id: text('source_id'),
     is_title_generated: boolean('is_title_generated').default(false),
     tool_config: jsonb('tool_config'), // JSON - thread-level tool configuration
+    // Focus Mode: Link thread to a task
+    task_id: text('task_id').references(() => tasks.id, { onDelete: 'set null' }),
+    // Waiting state fields for human-in-the-loop patterns
+    waiting_reason: text('waiting_reason'),
+    waiting_since: timestamp('waiting_since', { mode: 'string' }),
+    waiting_type: text('waiting_type'), // 'question' | 'approval' | 'manual'
     created_at: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
   },
   (table) => ({
     statusIdx: index('idx_threads_status').on(table.status),
+    taskIdIdx: index('idx_threads_task_id').on(table.task_id),
   })
 )
 
