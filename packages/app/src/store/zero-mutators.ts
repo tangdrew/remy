@@ -203,7 +203,7 @@ const threadMutators = {
 				title: args.title,
 				status: args.mode === "analyze" ? "planning" : "active",
 				source_type: "orchestrator",
-				assigned_at: String(args.timestamp),
+				assigned_at: args.timestamp,
 				assigned_by: "user",
 				created_at: args.timestamp,
 				updated_at: args.timestamp,
@@ -223,7 +223,7 @@ const threadMutators = {
 			await tx.mutate.threads.update({
 				id: args.id,
 				status: "active",
-				plan_approved_at: String(args.timestamp),
+				plan_approved_at: args.timestamp,
 				updated_at: args.timestamp,
 			});
 		},
