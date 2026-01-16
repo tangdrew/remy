@@ -7,7 +7,8 @@
     "db:generate": "bash -lc 'set -a; source ../../.env; set +a; drizzle-kit generate'",
     "db:migrate": "bash -lc 'set -a; source ../../.env; set +a; drizzle-kit migrate'",
     "db:push": "bash -lc 'set -a; source ../../.env; set +a; drizzle-kit push'",
-    "db:studio": "bash -lc 'set -a; source ../../.env; set +a; drizzle-kit studio'"
+    "db:studio": "bash -lc 'set -a; source ../../.env; set +a; drizzle-kit studio'",
+    "zero:generate": "bash -lc 'set -a; source ../../.env; set +a; bunx drizzle-zero generate'"
   },
   "exports": {
     ".": "./src/index.ts",
