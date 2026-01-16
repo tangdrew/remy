@@ -1,17 +1,12 @@
 /**
- * Tasks route - GTD-style task management interface
+ * TasksViewPage - Shared component for task view routes
  *
- * Features two views:
- * - List view: GTD-focused with Inbox and Next Actions sections
+ * Features:
+ * - GTD-focused with Inbox and Next Actions sections
  * - Board view: Eisenhower Matrix for prioritization
- *
- * Following ztunes patterns:
- * - ssr: false since Zero doesn't support SSR
- * - loader preloads data using context.zero.run()
- * - Same query used in loader and component for instant navigation
+ * - Used by static route files (today.tsx, inbox.tsx, etc.)
  */
 
-import { createFileRoute, redirect } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { InboxView } from "@/components/tasks/InboxView";
@@ -29,42 +24,22 @@ import { TodayView } from "@/components/tasks/TodayView";
 import { UpcomingView } from "@/components/tasks/UpcomingView";
 import { Button } from "@/components/ui/button";
 import { useTasks } from "@/hooks";
-import { queries } from "@/store/zero";
 import type { Task } from "@/types/task";
 
-const validViews = [
-	"today",
-	"inbox",
-	"upcoming",
-	"anytime",
-	"someday",
-	"waiting",
-	"completed",
-] as const;
+export type TaskView =
+	| "today"
+	| "inbox"
+	| "upcoming"
+	| "anytime"
+	| "someday"
+	| "waiting"
+	| "completed";
 
-type TaskView = (typeof validViews)[number];
+interface TasksViewPageProps {
+	view: TaskView;
+}
 
-export const Route = createFileRoute("/tasks/$view")({
-	component: TasksPage,
-	// Zero doesn't support SSR - disable it for this route
-	ssr: false,
-	beforeLoad: ({ params }) => {
-		// Validate view parameter, redirect to today if invalid
-		if (!validViews.includes(params.view as TaskView)) {
-			throw redirect({ to: "/tasks/$view", params: { view: "today" } });
-		}
-	},
-	// Preload task data when this route is about to be visited
-	// This runs on hover/viewport enter thanks to defaultPreload: 'viewport'
-	loader: async ({ context }) => {
-		// Preload active tasks - same query used in the component
-		// Guard against Zero not being initialized yet (first render before ZeroInit runs)
-		context.zero?.run(queries.tasks.active());
-	},
-});
-
-function TasksPage() {
-	const { view } = Route.useParams() as { view: TaskView };
+export function TasksViewPage({ view }: TasksViewPageProps) {
 	const {
 		tasks,
 		createTask,

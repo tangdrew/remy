@@ -5,7 +5,7 @@
 import { format } from "date-fns";
 import { CalendarIcon, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { NotesEditor } from "@/components/focus/NotesEditor";
+import { NotesEditor } from "@/components/task-details/NotesEditor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";

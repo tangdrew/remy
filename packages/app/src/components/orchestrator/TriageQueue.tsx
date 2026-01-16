@@ -4,7 +4,7 @@
 
 import { ArrowLeft, ArrowRight, SkipForward, X } from "lucide-react";
 import { useCallback, useState } from "react";
-import { ThreadPanel } from "@/components/focus/ThreadPanel";
+import { ThreadPanel } from "@/components/task-details/ThreadPanel";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";

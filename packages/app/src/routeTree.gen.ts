@@ -20,7 +20,14 @@ import { Route as HabitsIndexRouteImport } from './routes/habits/index'
 import { Route as FilesIndexRouteImport } from './routes/files/index'
 import { Route as ChatIndexRouteImport } from './routes/chat/index'
 import { Route as ApprovalsIndexRouteImport } from './routes/approvals/index'
-import { Route as TasksViewRouteImport } from './routes/tasks/$view'
+import { Route as TasksWaitingRouteImport } from './routes/tasks/waiting'
+import { Route as TasksUpcomingRouteImport } from './routes/tasks/upcoming'
+import { Route as TasksTodayRouteImport } from './routes/tasks/today'
+import { Route as TasksSomedayRouteImport } from './routes/tasks/someday'
+import { Route as TasksInboxRouteImport } from './routes/tasks/inbox'
+import { Route as TasksCompletedRouteImport } from './routes/tasks/completed'
+import { Route as TasksAnytimeRouteImport } from './routes/tasks/anytime'
+import { Route as TasksTaskIdRouteImport } from './routes/tasks/$taskId'
 import { Route as SchedulesScheduleIdRouteImport } from './routes/schedules/$scheduleId'
 import { Route as FocusTaskIdRouteImport } from './routes/focus/$taskId'
 import { Route as ChatThreadIdRouteImport } from './routes/chat/$threadId'
@@ -98,9 +105,44 @@ const ApprovalsIndexRoute = ApprovalsIndexRouteImport.update({
   path: '/approvals/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TasksViewRoute = TasksViewRouteImport.update({
-  id: '/tasks/$view',
-  path: '/tasks/$view',
+const TasksWaitingRoute = TasksWaitingRouteImport.update({
+  id: '/tasks/waiting',
+  path: '/tasks/waiting',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TasksUpcomingRoute = TasksUpcomingRouteImport.update({
+  id: '/tasks/upcoming',
+  path: '/tasks/upcoming',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TasksTodayRoute = TasksTodayRouteImport.update({
+  id: '/tasks/today',
+  path: '/tasks/today',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TasksSomedayRoute = TasksSomedayRouteImport.update({
+  id: '/tasks/someday',
+  path: '/tasks/someday',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TasksInboxRoute = TasksInboxRouteImport.update({
+  id: '/tasks/inbox',
+  path: '/tasks/inbox',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TasksCompletedRoute = TasksCompletedRouteImport.update({
+  id: '/tasks/completed',
+  path: '/tasks/completed',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TasksAnytimeRoute = TasksAnytimeRouteImport.update({
+  id: '/tasks/anytime',
+  path: '/tasks/anytime',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TasksTaskIdRoute = TasksTaskIdRouteImport.update({
+  id: '/tasks/$taskId',
+  path: '/tasks/$taskId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SchedulesScheduleIdRoute = SchedulesScheduleIdRouteImport.update({
@@ -219,7 +261,14 @@ export interface FileRoutesByFullPath {
   '/chat/$threadId': typeof ChatThreadIdRoute
   '/focus/$taskId': typeof FocusTaskIdRoute
   '/schedules/$scheduleId': typeof SchedulesScheduleIdRoute
-  '/tasks/$view': typeof TasksViewRoute
+  '/tasks/$taskId': typeof TasksTaskIdRoute
+  '/tasks/anytime': typeof TasksAnytimeRoute
+  '/tasks/completed': typeof TasksCompletedRoute
+  '/tasks/inbox': typeof TasksInboxRoute
+  '/tasks/someday': typeof TasksSomedayRoute
+  '/tasks/today': typeof TasksTodayRoute
+  '/tasks/upcoming': typeof TasksUpcomingRoute
+  '/tasks/waiting': typeof TasksWaitingRoute
   '/approvals': typeof ApprovalsIndexRoute
   '/chat': typeof ChatIndexRoute
   '/files': typeof FilesIndexRoute
@@ -254,7 +303,14 @@ export interface FileRoutesByTo {
   '/chat/$threadId': typeof ChatThreadIdRoute
   '/focus/$taskId': typeof FocusTaskIdRoute
   '/schedules/$scheduleId': typeof SchedulesScheduleIdRoute
-  '/tasks/$view': typeof TasksViewRoute
+  '/tasks/$taskId': typeof TasksTaskIdRoute
+  '/tasks/anytime': typeof TasksAnytimeRoute
+  '/tasks/completed': typeof TasksCompletedRoute
+  '/tasks/inbox': typeof TasksInboxRoute
+  '/tasks/someday': typeof TasksSomedayRoute
+  '/tasks/today': typeof TasksTodayRoute
+  '/tasks/upcoming': typeof TasksUpcomingRoute
+  '/tasks/waiting': typeof TasksWaitingRoute
   '/approvals': typeof ApprovalsIndexRoute
   '/chat': typeof ChatIndexRoute
   '/files': typeof FilesIndexRoute
@@ -290,7 +346,14 @@ export interface FileRoutesById {
   '/chat/$threadId': typeof ChatThreadIdRoute
   '/focus/$taskId': typeof FocusTaskIdRoute
   '/schedules/$scheduleId': typeof SchedulesScheduleIdRoute
-  '/tasks/$view': typeof TasksViewRoute
+  '/tasks/$taskId': typeof TasksTaskIdRoute
+  '/tasks/anytime': typeof TasksAnytimeRoute
+  '/tasks/completed': typeof TasksCompletedRoute
+  '/tasks/inbox': typeof TasksInboxRoute
+  '/tasks/someday': typeof TasksSomedayRoute
+  '/tasks/today': typeof TasksTodayRoute
+  '/tasks/upcoming': typeof TasksUpcomingRoute
+  '/tasks/waiting': typeof TasksWaitingRoute
   '/approvals/': typeof ApprovalsIndexRoute
   '/chat/': typeof ChatIndexRoute
   '/files/': typeof FilesIndexRoute
@@ -327,7 +390,14 @@ export interface FileRouteTypes {
     | '/chat/$threadId'
     | '/focus/$taskId'
     | '/schedules/$scheduleId'
-    | '/tasks/$view'
+    | '/tasks/$taskId'
+    | '/tasks/anytime'
+    | '/tasks/completed'
+    | '/tasks/inbox'
+    | '/tasks/someday'
+    | '/tasks/today'
+    | '/tasks/upcoming'
+    | '/tasks/waiting'
     | '/approvals'
     | '/chat'
     | '/files'
@@ -362,7 +432,14 @@ export interface FileRouteTypes {
     | '/chat/$threadId'
     | '/focus/$taskId'
     | '/schedules/$scheduleId'
-    | '/tasks/$view'
+    | '/tasks/$taskId'
+    | '/tasks/anytime'
+    | '/tasks/completed'
+    | '/tasks/inbox'
+    | '/tasks/someday'
+    | '/tasks/today'
+    | '/tasks/upcoming'
+    | '/tasks/waiting'
     | '/approvals'
     | '/chat'
     | '/files'
@@ -397,7 +474,14 @@ export interface FileRouteTypes {
     | '/chat/$threadId'
     | '/focus/$taskId'
     | '/schedules/$scheduleId'
-    | '/tasks/$view'
+    | '/tasks/$taskId'
+    | '/tasks/anytime'
+    | '/tasks/completed'
+    | '/tasks/inbox'
+    | '/tasks/someday'
+    | '/tasks/today'
+    | '/tasks/upcoming'
+    | '/tasks/waiting'
     | '/approvals/'
     | '/chat/'
     | '/files/'
@@ -433,7 +517,14 @@ export interface RootRouteChildren {
   ChatThreadIdRoute: typeof ChatThreadIdRoute
   FocusTaskIdRoute: typeof FocusTaskIdRoute
   SchedulesScheduleIdRoute: typeof SchedulesScheduleIdRoute
-  TasksViewRoute: typeof TasksViewRoute
+  TasksTaskIdRoute: typeof TasksTaskIdRoute
+  TasksAnytimeRoute: typeof TasksAnytimeRoute
+  TasksCompletedRoute: typeof TasksCompletedRoute
+  TasksInboxRoute: typeof TasksInboxRoute
+  TasksSomedayRoute: typeof TasksSomedayRoute
+  TasksTodayRoute: typeof TasksTodayRoute
+  TasksUpcomingRoute: typeof TasksUpcomingRoute
+  TasksWaitingRoute: typeof TasksWaitingRoute
   ApprovalsIndexRoute: typeof ApprovalsIndexRoute
   ChatIndexRoute: typeof ChatIndexRoute
   FilesIndexRoute: typeof FilesIndexRoute
@@ -541,11 +632,60 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApprovalsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/tasks/$view': {
-      id: '/tasks/$view'
-      path: '/tasks/$view'
-      fullPath: '/tasks/$view'
-      preLoaderRoute: typeof TasksViewRouteImport
+    '/tasks/waiting': {
+      id: '/tasks/waiting'
+      path: '/tasks/waiting'
+      fullPath: '/tasks/waiting'
+      preLoaderRoute: typeof TasksWaitingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tasks/upcoming': {
+      id: '/tasks/upcoming'
+      path: '/tasks/upcoming'
+      fullPath: '/tasks/upcoming'
+      preLoaderRoute: typeof TasksUpcomingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tasks/today': {
+      id: '/tasks/today'
+      path: '/tasks/today'
+      fullPath: '/tasks/today'
+      preLoaderRoute: typeof TasksTodayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tasks/someday': {
+      id: '/tasks/someday'
+      path: '/tasks/someday'
+      fullPath: '/tasks/someday'
+      preLoaderRoute: typeof TasksSomedayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tasks/inbox': {
+      id: '/tasks/inbox'
+      path: '/tasks/inbox'
+      fullPath: '/tasks/inbox'
+      preLoaderRoute: typeof TasksInboxRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tasks/completed': {
+      id: '/tasks/completed'
+      path: '/tasks/completed'
+      fullPath: '/tasks/completed'
+      preLoaderRoute: typeof TasksCompletedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tasks/anytime': {
+      id: '/tasks/anytime'
+      path: '/tasks/anytime'
+      fullPath: '/tasks/anytime'
+      preLoaderRoute: typeof TasksAnytimeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tasks/$taskId': {
+      id: '/tasks/$taskId'
+      path: '/tasks/$taskId'
+      fullPath: '/tasks/$taskId'
+      preLoaderRoute: typeof TasksTaskIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/schedules/$scheduleId': {
@@ -705,7 +845,14 @@ const rootRouteChildren: RootRouteChildren = {
   ChatThreadIdRoute: ChatThreadIdRoute,
   FocusTaskIdRoute: FocusTaskIdRoute,
   SchedulesScheduleIdRoute: SchedulesScheduleIdRoute,
-  TasksViewRoute: TasksViewRoute,
+  TasksTaskIdRoute: TasksTaskIdRoute,
+  TasksAnytimeRoute: TasksAnytimeRoute,
+  TasksCompletedRoute: TasksCompletedRoute,
+  TasksInboxRoute: TasksInboxRoute,
+  TasksSomedayRoute: TasksSomedayRoute,
+  TasksTodayRoute: TasksTodayRoute,
+  TasksUpcomingRoute: TasksUpcomingRoute,
+  TasksWaitingRoute: TasksWaitingRoute,
   ApprovalsIndexRoute: ApprovalsIndexRoute,
   ChatIndexRoute: ChatIndexRoute,
   FilesIndexRoute: FilesIndexRoute,

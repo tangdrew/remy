@@ -35,8 +35,8 @@ import {
 	Bot,
 	Calendar,
 	CheckCircle2,
+	ChevronRight,
 	Clock,
-	Focus,
 	GripVertical,
 	Sun,
 } from "lucide-react";
@@ -172,19 +172,19 @@ function SortableTaskRow({
 			>
 				<Bot className="h-3 w-3" />
 			</Button>
-			<Link
-				to="/focus/$taskId"
-				params={{ taskId: task.id }}
-				onClick={(e) => e.stopPropagation()}
+		<Link
+			to="/tasks/$taskId"
+			params={{ taskId: task.id }}
+			onClick={(e) => e.stopPropagation()}
+		>
+			<Button
+				variant="ghost"
+				size="icon"
+				className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
 			>
-				<Button
-					variant="ghost"
-					size="icon"
-					className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-				>
-					<Focus className="h-3 w-3" />
-				</Button>
-			</Link>
+				<ChevronRight className="h-3 w-3" />
+			</Button>
+		</Link>
 		</div>
 	);
 }
