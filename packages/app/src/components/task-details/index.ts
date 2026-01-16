@@ -1,8 +1,8 @@
 /**
- * Focus Mode Components
+ * Task Details Components
  */
 
-export { FocusLayout } from "./FocusLayout";
+export { TaskDetailsLayout } from "./FocusLayout";
 export { NewThreadModal } from "./NewThreadModal";
 export { NotesEditor } from "./NotesEditor";
 export { TaskDetailView } from "./TaskDetailView";
