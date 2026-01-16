@@ -138,8 +138,8 @@ export function ActivityFeed() {
 
 	const handleThreadClick = (thread: Thread) => {
 		if (thread.taskId) {
-			// Navigate to focus mode for this task
-			navigate({ to: "/focus/$taskId", params: { taskId: thread.taskId } });
+			// Navigate to task details for this task
+			navigate({ to: "/tasks/$taskId", params: { taskId: thread.taskId } });
 		}
 	};
 

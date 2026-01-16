@@ -72,7 +72,7 @@ export function ExecutionProgress({
 	const currentStep = plan.steps.find((s) => s.status === "running");
 
 	const handleViewDetails = () => {
-		navigate({ to: "/focus/$taskId", params: { taskId } });
+		navigate({ to: "/tasks/$taskId", params: { taskId } });
 	};
 
 	return (

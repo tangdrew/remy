@@ -22,8 +22,7 @@ export const taskCommands: Command[] = [
 		contexts: ["tasks"],
 		group: "view",
 		priority: 100,
-		execute: ({ navigate }) =>
-			navigate({ to: "/tasks/$view", params: { view: "today" } }),
+		execute: ({ navigate }) => navigate({ to: "/tasks/today" }),
 	},
 	{
 		id: "tasks:view:inbox",
@@ -33,8 +32,7 @@ export const taskCommands: Command[] = [
 		contexts: ["tasks"],
 		group: "view",
 		priority: 90,
-		execute: ({ navigate }) =>
-			navigate({ to: "/tasks/$view", params: { view: "inbox" } }),
+		execute: ({ navigate }) => navigate({ to: "/tasks/inbox" }),
 	},
 	{
 		id: "tasks:view:upcoming",
@@ -44,8 +42,7 @@ export const taskCommands: Command[] = [
 		contexts: ["tasks"],
 		group: "view",
 		priority: 80,
-		execute: ({ navigate }) =>
-			navigate({ to: "/tasks/$view", params: { view: "upcoming" } }),
+		execute: ({ navigate }) => navigate({ to: "/tasks/upcoming" }),
 	},
 	{
 		id: "tasks:view:completed",
@@ -55,8 +52,7 @@ export const taskCommands: Command[] = [
 		contexts: ["tasks"],
 		group: "view",
 		priority: 70,
-		execute: ({ navigate }) =>
-			navigate({ to: "/tasks/$view", params: { view: "completed" } }),
+		execute: ({ navigate }) => navigate({ to: "/tasks/completed" }),
 	},
 
 	// Actions with selection

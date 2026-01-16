@@ -146,7 +146,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
 					icon: CheckSquare,
 					group: "navigation",
 					priority: 0,
-					path: "/tasks",
+					path: `/tasks/${task.id}`,
 				});
 			}
 

@@ -1,5 +1,5 @@
 /**
- * FocusLayout - Main layout structure for Focus Mode (Linear-inspired)
+ * TaskDetailsLayout - Main layout structure for Task Details page (Linear-inspired)
  *
  * Structure:
  * - Header (full width)
@@ -11,19 +11,19 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-interface FocusLayoutProps {
+interface TaskDetailsLayoutProps {
 	header: ReactNode;
 	main: ReactNode;
 	propertiesPanel: ReactNode;
 	panel?: ReactNode;
 }
 
-export function FocusLayout({
+export function TaskDetailsLayout({
 	header,
 	main,
 	propertiesPanel,
 	panel,
-}: FocusLayoutProps) {
+}: TaskDetailsLayoutProps) {
 	return (
 		<div className="h-screen flex flex-col bg-background">
 			{/* Header */}

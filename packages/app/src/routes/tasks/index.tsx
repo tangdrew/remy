@@ -6,6 +6,6 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/tasks/")({
 	beforeLoad: () => {
-		throw redirect({ to: "/tasks/$view", params: { view: "today" } });
+		throw redirect({ to: "/tasks/today" });
 	},
 });
