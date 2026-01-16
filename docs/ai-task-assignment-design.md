@@ -1,0 +1,1044 @@
+# AI Task Assignment & Orchestration UX Design
+
+**Status:** Design Complete - Ready for Implementation
+**Date:** 2025-01-16
+**Based on:** Devin UX Research, AI Orchestrator UX Patterns, Current Remy Implementation
+
+---
+
+## Table of Contents
+
+1. [Executive Summary](#1-executive-summary)
+2. [Jobs to Be Done](#2-jobs-to-be-done)
+3. [Problems We're Solving](#3-problems-were-solving)
+4. [Core Concepts](#4-core-concepts)
+5. [Solutions Design](#5-solutions-design)
+6. [Data Model Changes](#6-data-model-changes)
+7. [Implementation Plan](#7-implementation-plan)
+8. [Open Questions](#8-open-questions)
+
+---
+
+## 1. Executive Summary
+
+### The Gap
+
+Remy has solid foundations for task management (GTD-style inbox/today/upcoming) and AI execution (threads with messages, waiting states, approvals). However, there's a critical missing piece: **no way to assign a task to AI and have it start working**.
+
+Current flow to start AI on a task:
+1. Navigate to Focus Mode (`/focus/$taskId`)
+2. Click "New Thread"
+3. Enter thread title
+4. Type initial message
+5. Send message to trigger AI
+
+**This is too much friction.** Users want to say "AI, work on this" and move on.
+
+### The Vision
+
+Inspired by Devin's Linear integration, we want Remy to feel like a **teammate you delegate to**, not a tool you operate. The core interaction should be:
+
+```
+Tag task with "ai" label → AI analyzes and proposes plan → User approves → AI works → AI notifies when done/blocked
+```
+
+### Key Design Principles
+
+1. **Delegation, not conversation** - The first-class object is a Task, not a message
+2. **Analyze before execute** - AI proposes a plan for approval before starting
+3. **Async by default** - AI works in background, notifies when needed
+4. **Trust through transparency** - Show confidence, progress, and reasoning
+5. **Learn over time** - Capture knowledge from interactions
+
+---
+
+## 2. Jobs to Be Done
+
+### Primary JTBD
+
+| Job | User Statement | Current Support |
+|-----|----------------|-----------------|
+| **Delegate work** | "Work on this task and tell me when you're done or stuck" | ❌ No "assign to AI" action |
+| **Collaborate on work** | "Let's work on this together in real-time" | ✅ Focus Mode exists |
+| **Stay informed** | "Show me what's happening without me asking" | ⚠️ Attention Banner only |
+| **Maintain control** | "Ask me before doing anything risky" | ✅ Approval system exists |
+| **Review & validate** | "Let me check your work before it's final" | ⚠️ No artifact review |
+| **Recover from mistakes** | "Undo that / try a different approach" | ❌ No undo/retry |
+| **Batch delegate** | "Assign these 5 tasks to AI" | ❌ No bulk operations |
+
+### Remy-Specific JTBD
+
+| Job | User Statement |
+|-----|----------------|
+| **Plan my day** | "Show me my tasks and help me decide which ones AI can handle" |
+| **Quick triage** | "3 things need my input - let me blast through them" |
+| **Track portfolio** | "What's the status of everything AI is working on?" |
+| **Context switch** | "I was collaborating on this task, but need to step away - AI continue" |
+
+---
+
+## 3. Problems We're Solving
+
+### Current State Gaps
+
+| Problem | Impact | Severity |
+|---------|--------|----------|
+| No "assign to AI" action | Can't delegate without manual thread creation | **Critical** |
+| No analysis-before-execution | AI starts immediately, no plan review | **High** |
+| No confidence signals | User can't tell if AI will succeed | **High** |
+| No activity feed | Must check each task individually | **High** |
+| No async notifications | Miss updates when not looking at app | **Medium** |
+| No knowledge capture | AI asks same questions repeatedly | **Medium** |
+| No bulk assignment | Must assign tasks one at a time | **Medium** |
+| Initial message not sent | Thread created but AI doesn't start | **Bug** |
+
+### UX Research Insights (Problems to Avoid)
+
+| Anti-Pattern | Risk | Mitigation |
+|--------------|------|------------|
+| Treating it like a chatbot | Wrong mental model, users expect conversation | Task-centric UI, not chat-centric |
+| Auto-executing without plan | Users don't trust what they don't understand | Always show plan, require approval |
+| Binary approve/reject | Can't say "do this part, change that" | Editable plans, partial approval |
+| Opaque execution | Users don't trust what they can't see | Step-by-step progress, tool traces |
+| Outputs as text walls | Hard to review and act on | Artifact-first with typed outputs |
+
+---
+
+## 4. Core Concepts
+
+### 4.1 Unit of Work Hierarchy
+
+```
+Task (GTD commitment - what user wants done)
+  └── Thread (execution context - AI working on task)
+        └── Run (single execution attempt)
+              └── Step (individual action: read file, call API, etc.)
+```
+
+**Current state:** Task → Thread → Message
+**Addition needed:** Explicit "Run" concept for tracking execution attempts
+
+### 4.2 Thread Execution States
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                                                                         │
+│  ┌──────────┐   ┌──────────┐   ┌──────────┐   ┌──────────┐            │
+│  │ PLANNING │──→│ APPROVED │──→│ RUNNING  │──→│COMPLETED │            │
+│  └──────────┘   └──────────┘   └──────────┘   └──────────┘            │
+│       │              │              │                                   │
+│       │              │              ↓                                   │
+│       │              │         ┌──────────┐                            │
+│       │              │         │ WAITING  │ ← needs human input        │
+│       │              │         └──────────┘                            │
+│       │              │              │                                   │
+│       ↓              │              ↓                                   │
+│  ┌──────────┐        │         ┌──────────┐                            │
+│  │ REJECTED │        │         │  FAILED  │                            │
+│  └──────────┘        │         └──────────┘                            │
+│                      │                                                  │
+│                      └── user edits plan, loop back                     │
+│                                                                         │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+**New state needed:** `planning` (AI has analyzed but not started execution)
+
+### 4.3 Two Modes: Sync + Async
+
+| Aspect | Sync Mode (Focus) | Async Mode (Orchestrate) |
+|--------|-------------------|--------------------------|
+| Mental model | Pair programming | Delegation |
+| User attention | Active, watching | Review later |
+| AI communication | Streaming, real-time | Checkpoints, notifications |
+| Best for | Complex/uncertain tasks | Well-defined tasks |
+| Entry point | `/focus/$taskId` | Assign from anywhere |
+
+**Key capability:** Users can start in Focus (sync), leave, and AI continues (async).
+
+### 4.4 The Plan-Approve-Execute Loop
+
+This is the backbone of trustworthy AI orchestration:
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│                                                                        │
+│   1. ASSIGN        2. ANALYZE       3. APPROVE       4. EXECUTE       │
+│   ────────         ────────         ────────         ────────         │
+│   User tags        AI reads task    User reviews     AI works on      │
+│   task with        and proposes     plan, edits,     plan steps,      │
+│   "ai" label       plan + asks      approves         notifies on      │
+│                    questions                         completion       │
+│                                                                        │
+│        │               │                │                │            │
+│        ↓               ↓                ↓                ↓            │
+│   ┌─────────┐    ┌──────────┐    ┌──────────┐    ┌──────────┐        │
+│   │  Task   │───→│ Planning │───→│ Approved │───→│ Running  │        │
+│   │  idle   │    │  thread  │    │  thread  │    │  thread  │        │
+│   └─────────┘    └──────────┘    └──────────┘    └──────────┘        │
+│                                                                        │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+### 4.5 Confidence Indicators
+
+AI should signal how likely it is to succeed:
+
+| Level | Indicator | Meaning | User Action |
+|-------|-----------|---------|-------------|
+| High | 🟢 | Task is clear, AI has done similar before | Approve and let run |
+| Medium | 🟠 | Some uncertainty, may need guidance | Review plan carefully |
+| Low | 🔴 | Task is vague or complex | Provide more context or collaborate |
+
+### 4.6 Knowledge Capture
+
+When user answers a question, offer to save for future:
+
+```
+User answers: "Use the staging API at api.staging.example.com"
+                    ↓
+AI proposes: "Save to Knowledge: 'Staging API endpoint is api.staging.example.com'"
+                    ↓
+User confirms → Knowledge stored → Future runs use automatically
+```
+
+---
+
+## 5. Solutions Design
+
+### 5.1 Assignment Entry Points
+
+| Location | Trigger | Behavior |
+|----------|---------|----------|
+| Task card (Orchestrator) | "Assign to AI" button | Opens Assignment Modal |
+| Task card (Today View) | "🤖" icon on hover | Opens Assignment Modal |
+| Task row (any list) | Add "ai" label | Triggers immediate analysis |
+| Bulk select | "Assign X to AI" button | Opens Bulk Assignment Modal |
+| Command palette | `Cmd+Shift+A` | Task picker → Assignment Modal |
+| Task detail | "Assign to AI" in actions | Opens Assignment Modal |
+
+### 5.2 Assignment Modal (Single Task)
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ Assign to AI                                                    [×]  │
+├──────────────────────────────────────────────────────────────────────┤
+│                                                                      │
+│ Task: Fix auth token refresh issue                                   │
+│ ───────────────────────────────────────────────────────────────────  │
+│                                                                      │
+│ How should AI work on this?                                          │
+│                                                                      │
+│ ┌────────────────────────────────────────────────────────────────┐  │
+│ │ ● Analyze first (recommended)                                  │  │
+│ │   AI proposes a plan for your approval before starting         │  │
+│ │                                                                 │  │
+│ │ ○ Start immediately                                            │  │
+│ │   AI begins working and notifies when done or blocked          │  │
+│ └────────────────────────────────────────────────────────────────┘  │
+│                                                                      │
+│ Additional context (optional):                                       │
+│ ┌────────────────────────────────────────────────────────────────┐  │
+│ │ The issue affects users inactive for >30 minutes. Check the    │  │
+│ │ auth service token expiry logic in packages/auth/              │  │
+│ │                                                                 │  │
+│ └────────────────────────────────────────────────────────────────┘  │
+│                                                                      │
+│ ☑ Include task description as context                               │
+│ ☑ Include linked notes (if any)                                     │
+│                                                                      │
+│                                    ┌────────────────────────────┐   │
+│                                    │      Assign to AI          │   │
+│                                    └────────────────────────────┘   │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+### 5.3 Plan Analysis View (New Thread State)
+
+After assignment with "Analyze first", task card shows:
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ Fix auth token refresh issue                           🟠 Analyzing  │
+├──────────────────────────────────────────────────────────────────────┤
+│                                                                      │
+│ ⏳ AI is analyzing this task...                                      │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+Once analysis complete:
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ Fix auth token refresh issue                      🟢 Ready to start  │
+├──────────────────────────────────────────────────────────────────────┤
+│                                                                      │
+│ ┌─ AI Analysis ───────────────────────────────────────────────────┐ │
+│ │                                                                  │ │
+│ │ Confidence: 🟢 High                                              │ │
+│ │                                                                  │ │
+│ │ I've analyzed the task and codebase. Here's my plan:            │ │
+│ │                                                                  │ │
+│ │ ☐ 1. Review auth service token configuration                    │ │
+│ │      → packages/auth/src/token-service.ts                       │ │
+│ │                                                                  │ │
+│ │ ☐ 2. Identify the 30-minute timeout setting                     │ │
+│ │      → Check config and environment variables                   │ │
+│ │                                                                  │ │
+│ │ ☐ 3. Implement proactive token refresh                          │ │
+│ │      → Refresh at 25-minute mark before expiry                  │ │
+│ │                                                                  │ │
+│ │ ☐ 4. Add tests for refresh logic                                │ │
+│ │                                                                  │ │
+│ │ ☐ 5. Test with simulated inactive user                          │ │
+│ │                                                                  │ │
+│ │ Questions before I start:                                        │ │
+│ │ • Is there a test user account I should use?                    │ │
+│ │ • Should I also fix the mobile app, or just web?                │ │
+│ │                                                                  │ │
+│ │ ┌──────────────────────────────────────────────────────────────┐│ │
+│ │ │ Answer questions or adjust the plan...                       ││ │
+│ │ └──────────────────────────────────────────────────────────────┘│ │
+│ │                                                                  │ │
+│ └──────────────────────────────────────────────────────────────────┘ │
+│                                                                      │
+│ [Edit Plan]              [Reject]              [✓ Approve & Start]   │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+### 5.4 Execution Progress View
+
+Once approved and running:
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ Fix auth token refresh issue                          🔄 Running 2/5 │
+├──────────────────────────────────────────────────────────────────────┤
+│                                                                      │
+│ Plan Progress:                                                       │
+│ ├── ✓ Review auth service (completed)                               │
+│ ├── ● Identify timeout setting (in progress...)                     │
+│ ├── ○ Implement refresh logic                                        │
+│ ├── ○ Add tests                                                      │
+│ └── ○ Test with user                                                 │
+│                                                                      │
+│ ─────────────────────────────────────────────────────────────────── │
+│                                                                      │
+│ Current activity:                                                    │
+│ Reading packages/auth/src/config.ts                                  │
+│                                                                      │
+│ [View Details]         [Pause]         [Take Over]         [Cancel]  │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+### 5.5 Activity Feed (New View)
+
+New route: `/orchestrate/activity`
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ Activity                                           [All] [Needs Me]  │
+├──────────────────────────────────────────────────────────────────────┤
+│                                                                      │
+│ ● Now ─────────────────────────────────────────────────────────────  │
+│                                                                      │
+│   🔄 Fix auth bug                                          2 min ago │
+│      Executing step 3/5: Implementing token refresh                  │
+│      [View]                                                          │
+│                                                                      │
+│   🟠 Update API docs                                       5 min ago │
+│      💬 "Should I include code examples for each endpoint?"          │
+│      [Reply] [View Thread]                                           │
+│                                                                      │
+│ ● Earlier ─────────────────────────────────────────────────────────  │
+│                                                                      │
+│   ✅ Refactor login flow                                  15 min ago │
+│      Completed! 3 files changed, 12 tests added                      │
+│      [Review Changes] [Mark Task Done]                               │
+│                                                                      │
+│   🔴 Research competitor pricing                           1 hr ago  │
+│      Failed: Could not access pricing page (403 blocked)             │
+│      [Retry] [Take Over] [Archive]                                   │
+│                                                                      │
+│   📋 Write unit tests                                      2 hr ago  │
+│      Plan ready for review                                           │
+│      [Review Plan] [Approve]                                         │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+### 5.6 Bulk Assignment
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ Assign 4 Tasks to AI                                            [×]  │
+├──────────────────────────────────────────────────────────────────────┤
+│                                                                      │
+│ Selected tasks:                                                      │
+│ ┌────────────────────────────────────────────────────────────────┐  │
+│ │ ☑ Fix auth bug              🟢 Has context         Ready       │  │
+│ │ ☑ Update API docs           🟢 Has context         Ready       │  │
+│ │ ☑ Refactor login            🟠 Vague               Needs info  │  │
+│ │ ☑ Write unit tests          🟢 Has context         Ready       │  │
+│ └────────────────────────────────────────────────────────────────┘  │
+│                                                                      │
+│ ⚠️ 1 task needs more context before AI can work on it               │
+│                                                                      │
+│ Strategy:                                                            │
+│ ● Analyze all, then I'll approve each                               │
+│ ○ Start all immediately (skip analysis)                             │
+│                                                                      │
+│                    ┌─────────────────────────────────────────────┐  │
+│                    │      Assign 4 Tasks                         │  │
+│                    └─────────────────────────────────────────────┘  │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+### 5.7 Enhanced Orchestrator Board
+
+Updated column mapping:
+
+| Column | Tasks Shown | Badge |
+|--------|-------------|-------|
+| **Planning** | Threads in `planning` state (awaiting approval) | 📋 |
+| **Running** | Threads in `active` state | 🔄 |
+| **Waiting** | Threads in `waiting` state (needs human) | ⏸️ |
+| **Done** | Tasks completed today | ✅ |
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│ Orchestrate                              [Activity] [Board] [+ Assign] │
+├────────────────────────────────────────────────────────────────────────┤
+│ ┌────────────────────────────────────────────────────────────────────┐│
+│ │ 🔔 3 items need your attention                    [Triage All →]   ││
+│ └────────────────────────────────────────────────────────────────────┘│
+│                                                                        │
+│ ┌──────────────┬──────────────┬──────────────┬──────────────┐        │
+│ │ 📋 Planning  │ 🔄 Running   │ ⏸️ Waiting    │ ✅ Done      │        │
+│ │ (2)          │ (3)          │ (2)          │ (5)          │        │
+│ │              │              │              │              │        │
+│ │ ┌──────────┐ │ ┌──────────┐ │ ┌──────────┐ │ ┌──────────┐ │        │
+│ │ │Task 🟢   │ │ │Task      │ │ │Task 🟠   │ │ │Task ✓    │ │        │
+│ │ │Ready for │ │ │Step 3/5  │ │ │Question  │ │ │Complete  │ │        │
+│ │ │approval  │ │ │Running...│ │ │pending   │ │ │          │ │        │
+│ │ └──────────┘ │ └──────────┘ │ └──────────┘ │ └──────────┘ │        │
+│ │              │              │              │              │        │
+│ │ [Review]     │ [View]       │ [Respond]    │ [Details]    │        │
+│ └──────────────┴──────────────┴──────────────┴──────────────┘        │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+### 5.8 Thread Controls
+
+New actions available on threads:
+
+| Action | When Available | Effect |
+|--------|----------------|--------|
+| **Pause** | Thread is `active` | Sets to `waiting` with type `manual` |
+| **Resume** | Thread is `waiting` | Sets to `active`, continues execution |
+| **Take Over** | Any state | Opens Focus Mode, pauses AI |
+| **Cancel** | Any non-completed | Archives thread, stops execution |
+| **Retry** | Thread `failed` | Creates new run attempt |
+| **Edit Plan** | Thread is `planning` | Opens plan editor |
+
+### 5.9 Knowledge Capture Flow
+
+After user answers a question:
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│                                                                      │
+│ AI: What API endpoint should I use for authentication?               │
+│                                                                      │
+│ You: Use the staging API at api.staging.example.com with the         │
+│      API key from 1Password under "Staging Credentials"              │
+│                                                                      │
+│ ┌────────────────────────────────────────────────────────────────┐  │
+│ │ 💡 Save to Knowledge?                                           │  │
+│ │                                                                 │  │
+│ │ "For authentication, use staging API at api.staging.example.com │  │
+│ │  with API key from 1Password 'Staging Credentials'"             │  │
+│ │                                                                 │  │
+│ │ Tags: [api] [auth] [staging]                                    │  │
+│ │                                                                 │  │
+│ │ [Save]  [Edit & Save]  [Don't Save]                            │  │
+│ └────────────────────────────────────────────────────────────────┘  │
+│                                                                      │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 6. Data Model Changes
+
+### 6.1 Thread Schema Updates
+
+```sql
+-- Add planning state support
+ALTER TABLE threads ADD COLUMN plan JSONB;
+-- Structure: { steps: [{title, description, status}], confidence: 'high'|'medium'|'low', questions: string[] }
+
+ALTER TABLE threads ADD COLUMN plan_approved_at TEXT;
+ALTER TABLE threads ADD COLUMN assigned_at TEXT;
+ALTER TABLE threads ADD COLUMN assigned_by TEXT; -- 'user' | 'bulk' | 'schedule' | 'label'
+
+-- Update status enum to include 'planning'
+-- Note: Postgres enums can't be easily modified, so we use text with CHECK constraint
+-- Current: active, waiting, archived, resolved
+-- New: planning, active, waiting, archived, resolved, failed
+```
+
+### 6.2 New Knowledge Table
+
+```sql
+CREATE TABLE knowledge (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,
+  tags JSONB DEFAULT '[]',
+  source_thread_id TEXT REFERENCES threads(id),
+  source_message_id TEXT REFERENCES messages(id),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX idx_knowledge_tags ON knowledge USING gin(tags);
+```
+
+### 6.3 Activity Log Table (Optional)
+
+```sql
+CREATE TABLE activity_log (
+  id TEXT PRIMARY KEY,
+  type TEXT NOT NULL, -- 'thread_created', 'plan_approved', 'step_completed', 'waiting', 'completed', 'failed'
+  thread_id TEXT REFERENCES threads(id),
+  task_id TEXT REFERENCES tasks(id),
+  message TEXT,
+  metadata JSONB,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX idx_activity_log_thread ON activity_log(thread_id);
+CREATE INDEX idx_activity_log_created ON activity_log(created_at DESC);
+```
+
+### 6.4 Zero Schema Updates
+
+```typescript
+// store/zero-schema.ts additions
+
+// Thread plan structure
+interface ThreadPlan {
+  steps: Array<{
+    id: string;
+    title: string;
+    description?: string;
+    status: 'pending' | 'running' | 'completed' | 'failed';
+  }>;
+  confidence: 'high' | 'medium' | 'low';
+  questions?: string[];
+}
+
+// New thread fields
+plan: { type: 'json', optional: true } as ThreadPlan,
+plan_approved_at: { type: 'string', optional: true },
+assigned_at: { type: 'string', optional: true },
+assigned_by: { type: 'string', optional: true },
+```
+
+### 6.5 New Queries
+
+```typescript
+// store/zero-queries.ts additions
+
+threads: {
+  // Threads awaiting plan approval
+  planning: defineQuery(() =>
+    zql.threads
+      .where("status", "planning")
+      .orderBy("created_at", "desc")
+  ),
+
+  // All threads needing attention (planning OR waiting)
+  needsAttention: defineQuery(() =>
+    zql.threads
+      .where(({ cmp, or }) =>
+        or(cmp("status", "planning"), cmp("status", "waiting"))
+      )
+      .orderBy("created_at", "desc")
+  ),
+}
+
+knowledge: {
+  all: defineQuery(() =>
+    zql.knowledge.orderBy("updated_at", "desc")
+  ),
+
+  byTags: defineQuery(
+    z.object({ tags: z.array(z.string()) }),
+    ({ args: { tags } }) =>
+      zql.knowledge.where(/* tag contains any */)
+  ),
+
+  search: defineQuery(
+    z.object({ query: z.string() }),
+    ({ args: { query } }) =>
+      zql.knowledge.where(/* full text search */)
+  ),
+}
+```
+
+### 6.6 New Mutators
+
+```typescript
+// store/zero-mutators.ts additions
+
+threads: {
+  // Assign task to AI (create thread with planning status)
+  assignToAI: defineMutator(
+    z.object({
+      id: z.string(),
+      taskId: z.string(),
+      title: z.string(),
+      context: z.string().optional(),
+      mode: z.enum(['analyze', 'immediate']),
+      timestamp: z.number(),
+    }),
+    async ({ tx, args }) => {
+      await tx.mutate.threads.insert({
+        id: args.id,
+        task_id: args.taskId,
+        title: args.title,
+        status: args.mode === 'analyze' ? 'planning' : 'active',
+        source_type: 'orchestrator',
+        assigned_at: args.timestamp,
+        assigned_by: 'user',
+        created_at: args.timestamp,
+        updated_at: args.timestamp,
+      });
+    }
+  ),
+
+  // Approve plan and start execution
+  approvePlan: defineMutator(
+    z.object({
+      id: z.string(),
+      plan: z.object({ /* ThreadPlan */ }),
+      timestamp: z.number(),
+    }),
+    async ({ tx, args }) => {
+      await tx.mutate.threads.update({
+        id: args.id,
+        status: 'active',
+        plan: args.plan,
+        plan_approved_at: args.timestamp,
+        updated_at: args.timestamp,
+      });
+    }
+  ),
+
+  // Reject plan
+  rejectPlan: defineMutator(
+    z.object({
+      id: z.string(),
+      timestamp: z.number(),
+    }),
+    async ({ tx, args }) => {
+      await tx.mutate.threads.update({
+        id: args.id,
+        status: 'archived',
+        updated_at: args.timestamp,
+      });
+    }
+  ),
+
+  // Update plan step status
+  updatePlanStep: defineMutator(
+    z.object({
+      threadId: z.string(),
+      stepId: z.string(),
+      status: z.enum(['pending', 'running', 'completed', 'failed']),
+      timestamp: z.number(),
+    }),
+    async ({ tx, args }) => {
+      // Update the specific step in the plan JSON
+    }
+  ),
+
+  // Pause thread
+  pause: defineMutator(
+    z.object({
+      id: z.string(),
+      timestamp: z.number(),
+    }),
+    async ({ tx, args }) => {
+      await tx.mutate.threads.update({
+        id: args.id,
+        status: 'waiting',
+        waiting_type: 'manual',
+        waiting_reason: 'Paused by user',
+        waiting_since: args.timestamp,
+        updated_at: args.timestamp,
+      });
+    }
+  ),
+}
+
+knowledge: {
+  create: defineMutator(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      content: z.string(),
+      tags: z.array(z.string()),
+      sourceThreadId: z.string().optional(),
+      sourceMessageId: z.string().optional(),
+      timestamp: z.number(),
+    }),
+    async ({ tx, args }) => {
+      await tx.mutate.knowledge.insert({
+        id: args.id,
+        title: args.title,
+        content: args.content,
+        tags: args.tags,
+        source_thread_id: args.sourceThreadId,
+        source_message_id: args.sourceMessageId,
+        created_at: args.timestamp,
+        updated_at: args.timestamp,
+      });
+    }
+  ),
+}
+```
+
+---
+
+## 7. Implementation Plan
+
+### Phase 1: Assignment Flow (P0) - Foundation
+
+**Goal:** Enable "Assign to AI" action that creates a thread and triggers analysis
+
+#### 1.1 Data Model Updates
+- [ ] Add `plan`, `plan_approved_at`, `assigned_at`, `assigned_by` columns to threads
+- [ ] Add `planning` to thread status enum (via migration)
+- [ ] Update Zero schema with new fields
+- [ ] Add new queries: `threads.planning`, `threads.needsAttention`
+- [ ] Add new mutators: `threads.assignToAI`, `threads.approvePlan`, `threads.rejectPlan`
+
+**Files to modify:**
+- `packages/hub/src/db/drizzle-schema.ts`
+- `packages/hub/drizzle/` (new migration)
+- `packages/app/src/db/schema.ts`
+- `packages/app/src/store/zero-schema.ts`
+- `packages/app/src/store/zero-queries.ts`
+- `packages/app/src/store/zero-mutators.ts`
+- `packages/app/src/types/thread.ts`
+
+#### 1.2 Assignment Modal Component
+- [ ] Create `AssignToAIModal` component
+- [ ] Mode selector: "Analyze first" vs "Start immediately"
+- [ ] Context input textarea
+- [ ] Include task description checkbox
+- [ ] Trigger thread creation on submit
+
+**Files to create:**
+- `packages/app/src/components/orchestrator/AssignToAIModal.tsx`
+
+#### 1.3 Assignment Entry Points
+- [ ] Add "Assign to AI" button to `OrchestratorTaskCard`
+- [ ] Add "🤖" icon to task rows in `TodayView`
+- [ ] Add keyboard shortcut `Cmd+Shift+A` to command palette
+
+**Files to modify:**
+- `packages/app/src/components/orchestrator/OrchestratorTaskCard.tsx`
+- `packages/app/src/components/tasks/TodayView.tsx`
+- `packages/app/src/commands/groups/global.ts`
+
+#### 1.4 Backend: Plan Generation
+- [ ] Create `/api/threads/:threadId/analyze` endpoint
+- [ ] Implement plan generation prompt
+- [ ] Return structured plan with confidence + questions
+- [ ] Update thread with plan JSON
+
+**Files to modify:**
+- `packages/app/src/api/` (new route)
+- Agent system prompt updates
+
+### Phase 2: Plan Review & Approval (P0)
+
+**Goal:** Show AI's plan and let user approve/edit before execution
+
+#### 2.1 Plan Analysis View Component
+- [ ] Create `PlanAnalysisCard` component showing:
+  - Confidence indicator (🟢🟠🔴)
+  - Plan steps as checklist
+  - Questions section
+  - Reply input for questions
+  - Approve/Reject/Edit buttons
+- [ ] Integrate into `OrchestratorTaskModal`
+
+**Files to create:**
+- `packages/app/src/components/orchestrator/PlanAnalysisCard.tsx`
+
+**Files to modify:**
+- `packages/app/src/components/orchestrator/OrchestratorTaskModal.tsx`
+
+#### 2.2 Plan Editor
+- [ ] Create `PlanEditor` component for editing steps
+- [ ] Drag to reorder steps
+- [ ] Add/remove steps
+- [ ] Edit step descriptions
+
+**Files to create:**
+- `packages/app/src/components/orchestrator/PlanEditor.tsx`
+
+#### 2.3 Approval Flow
+- [ ] On approve: Call `mutators.threads.approvePlan`
+- [ ] On approve: Call `triggerRun` to start execution
+- [ ] On reject: Call `mutators.threads.rejectPlan`
+- [ ] Handle question responses before approval
+
+### Phase 3: Execution Progress (P0)
+
+**Goal:** Show real-time progress as AI executes the plan
+
+#### 3.1 Progress Visualization
+- [ ] Create `ExecutionProgress` component
+- [ ] Show plan steps with status (pending/running/completed/failed)
+- [ ] Show current activity (what AI is doing now)
+- [ ] Expandable detail view for tool traces
+
+**Files to create:**
+- `packages/app/src/components/orchestrator/ExecutionProgress.tsx`
+
+#### 3.2 Step Status Updates
+- [ ] Backend: Update plan step status as execution progresses
+- [ ] Frontend: Subscribe to step status changes
+- [ ] Show step completion animations
+
+#### 3.3 Thread Controls
+- [ ] Add Pause button (sets `waiting` with type `manual`)
+- [ ] Add Take Over button (opens Focus Mode)
+- [ ] Add Cancel button (archives thread)
+
+**Files to modify:**
+- `packages/app/src/components/focus/ThreadPanel.tsx`
+- `packages/app/src/components/orchestrator/OrchestratorTaskCard.tsx`
+
+### Phase 4: Activity Feed (P1)
+
+**Goal:** Centralized view of all AI activity
+
+#### 4.1 Activity Feed Component
+- [ ] Create `ActivityFeed` component
+- [ ] Filter: All / Needs Me
+- [ ] Show: status icon, task title, message, time, actions
+- [ ] Quick actions: Reply, View, Approve, Retry
+
+**Files to create:**
+- `packages/app/src/components/orchestrator/ActivityFeed.tsx`
+
+#### 4.2 Activity Route
+- [ ] Add tab toggle in Orchestrator header: Board / Activity
+- [ ] Route: `/orchestrate?view=activity`
+
+**Files to modify:**
+- `packages/app/src/routes/orchestrate.tsx`
+
+### Phase 5: Orchestrator Board Updates (P1)
+
+**Goal:** Update board columns to reflect new states
+
+#### 5.1 Column Updates
+- [ ] Rename columns: Planning / Running / Waiting / Done
+- [ ] Update `useOrchestratorData` to group by new states
+- [ ] Add Planning column with approve/reject quick actions
+
+**Files to modify:**
+- `packages/app/src/routes/orchestrate.tsx`
+- `packages/app/src/hooks/use-orchestrator-data.ts`
+- `packages/app/src/components/orchestrator/TaskColumn.tsx`
+
+#### 5.2 Card Updates
+- [ ] Show confidence indicator on cards
+- [ ] Show plan step progress (2/5)
+- [ ] Show "Plan ready" badge for planning state
+
+**Files to modify:**
+- `packages/app/src/components/orchestrator/OrchestratorTaskCard.tsx`
+
+### Phase 6: Bulk Assignment (P1)
+
+**Goal:** Assign multiple tasks to AI at once
+
+#### 6.1 Multi-Select Mode
+- [ ] Add selection state to Orchestrator
+- [ ] Checkbox on task cards when in select mode
+- [ ] "Select All" in column headers
+- [ ] Selection count in header
+
+**Files to modify:**
+- `packages/app/src/routes/orchestrate.tsx`
+- `packages/app/src/components/orchestrator/TaskColumn.tsx`
+- `packages/app/src/components/orchestrator/OrchestratorTaskCard.tsx`
+
+#### 6.2 Bulk Assignment Modal
+- [ ] Create `BulkAssignModal` component
+- [ ] Show task list with readiness indicators
+- [ ] Strategy selector: Analyze all / Start immediately
+- [ ] Batch trigger thread creation
+
+**Files to create:**
+- `packages/app/src/components/orchestrator/BulkAssignModal.tsx`
+
+### Phase 7: Notifications (P2)
+
+**Goal:** Notify user of important events when not in app
+
+#### 7.1 Browser Notifications
+- [ ] Request notification permission
+- [ ] Notify on: thread waiting, thread completed, thread failed
+- [ ] Click notification → navigate to thread
+
+**Files to create:**
+- `packages/app/src/lib/notifications.ts`
+
+**Files to modify:**
+- `packages/app/src/routes/__root.tsx` (permission request)
+
+#### 7.2 Notification Settings
+- [ ] Add notification preferences in settings
+- [ ] Types: waiting, completed, failed
+- [ ] Quiet hours
+
+### Phase 8: Knowledge System (P2)
+
+**Goal:** Capture and reuse knowledge from interactions
+
+#### 8.1 Knowledge Capture
+- [ ] Create `KnowledgeCapture` component
+- [ ] Show after user answers a question
+- [ ] Allow editing before save
+- [ ] Tag suggestions
+
+**Files to create:**
+- `packages/app/src/components/knowledge/KnowledgeCapture.tsx`
+
+#### 8.2 Knowledge Management
+- [ ] Create `/knowledge` route
+- [ ] List all knowledge items
+- [ ] Search and filter
+- [ ] Edit and delete
+
+**Files to create:**
+- `packages/app/src/routes/knowledge.tsx`
+- `packages/app/src/components/knowledge/KnowledgeList.tsx`
+- `packages/app/src/components/knowledge/KnowledgeItem.tsx`
+
+#### 8.3 Knowledge Application
+- [ ] Include relevant knowledge in AI context
+- [ ] Show which knowledge was used
+
+### Phase 9: Polish & Integration (P2)
+
+#### 9.1 Fix Existing Issues
+- [ ] Fix: Initial message not sent on thread creation
+- [ ] Fix: No confirmation for destructive actions
+- [ ] Add loading states throughout
+
+#### 9.2 Keyboard Navigation
+- [ ] Arrow keys to navigate board
+- [ ] Enter to open task
+- [ ] Escape to close modals
+- [ ] `A` to assign selected task
+
+#### 9.3 Mobile Responsiveness
+- [ ] Responsive board layout
+- [ ] Touch-friendly interactions
+
+---
+
+## 8. Open Questions
+
+### Decided
+
+| Question | Decision | Rationale |
+|----------|----------|-----------|
+| Should AI auto-execute or require approval? | Analyze first by default, option for immediate | Builds trust, matches Devin pattern |
+| What columns in Orchestrator? | Planning / Running / Waiting / Done | Maps to thread lifecycle |
+| How to show confidence? | 🟢🟠🔴 indicators | Simple, scannable |
+| Where does activity feed live? | Tab in Orchestrator | Single place for AI work |
+
+### To Decide
+
+| Question | Options | Recommendation |
+|----------|---------|----------------|
+| Should label trigger auto-assign? | Yes (like Devin) / No (explicit only) | **Yes** - lowest friction |
+| How long to retain activity? | 24h / 7d / Forever | **7d** then archive |
+| Should paused threads auto-resume? | After timeout / Never / User choice | **User choice** |
+| Plan step granularity? | Fine (each tool call) / Coarse (logical steps) | **Coarse** - easier to review |
+
+---
+
+## Appendix: File Change Summary
+
+### New Files to Create
+
+```
+packages/app/src/components/orchestrator/
+  AssignToAIModal.tsx
+  BulkAssignModal.tsx
+  PlanAnalysisCard.tsx
+  PlanEditor.tsx
+  ExecutionProgress.tsx
+  ActivityFeed.tsx
+
+packages/app/src/components/knowledge/
+  KnowledgeCapture.tsx
+  KnowledgeList.tsx
+  KnowledgeItem.tsx
+
+packages/app/src/routes/
+  knowledge.tsx
+
+packages/app/src/lib/
+  notifications.ts
+
+packages/hub/drizzle/
+  0004_add_thread_planning_fields.sql
+  0005_add_knowledge_table.sql
+```
+
+### Files to Modify
+
+```
+packages/hub/src/db/drizzle-schema.ts
+packages/app/src/db/schema.ts
+packages/app/src/store/zero-schema.ts
+packages/app/src/store/zero-queries.ts
+packages/app/src/store/zero-mutators.ts
+packages/app/src/types/thread.ts
+packages/app/src/hooks/use-orchestrator-data.ts
+packages/app/src/routes/orchestrate.tsx
+packages/app/src/components/orchestrator/OrchestratorTaskCard.tsx
+packages/app/src/components/orchestrator/OrchestratorTaskModal.tsx
+packages/app/src/components/orchestrator/TaskColumn.tsx
+packages/app/src/components/tasks/TodayView.tsx
+packages/app/src/components/focus/ThreadPanel.tsx
+packages/app/src/commands/groups/global.ts
+```
+
+---
+
+## References
+
+- [Devin Linear Integration](https://docs.devin.ai/integrations/linear)
+- [Devin Slack Integration](https://docs.devin.ai/integrations/slack)
+- [Devin December '24 Update](https://cognition.ai/blog/dec-24-product-update)
+- [AI Orchestrator UX Patterns Research](internal)
+- [Focus Mode & Orchestrator Design Doc](./focus-orchestrator-design.md)
+- [Focus Mode Implementation Plan](./focus-orchestrator-implementation-plan.md)

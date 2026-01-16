@@ -32,6 +32,7 @@ import { format, isPast, isToday, startOfDay } from "date-fns";
 import { generateKeyBetween } from "fractional-indexing";
 import {
 	AlertTriangle,
+	Bot,
 	Calendar,
 	CheckCircle2,
 	Clock,
@@ -39,13 +40,14 @@ import {
 	GripVertical,
 	Sun,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { RichTextContent } from "@/components/ui/rich-text-content";
+import { AssignToAIModal } from "@/components/orchestrator/AssignToAIModal";
 import type { Task } from "@/types/task";
 
 interface TodayViewProps {
@@ -65,12 +67,14 @@ interface SortableTaskRowProps {
 	task: Task;
 	onTaskClick?: (task: Task) => void;
 	onToggleComplete?: (taskId: string) => void;
+	onAssignToAI?: (task: Task) => void;
 }
 
 function SortableTaskRow({
 	task,
 	onTaskClick,
 	onToggleComplete,
+	onAssignToAI,
 }: SortableTaskRowProps) {
 	const {
 		attributes,
@@ -157,6 +161,17 @@ function SortableTaskRow({
 					)}
 				</div>
 			</button>
+			<Button
+				variant="ghost"
+				size="icon"
+				className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+				onClick={(e) => {
+					e.stopPropagation();
+					onAssignToAI?.(task);
+				}}
+			>
+				<Bot className="h-3 w-3" />
+			</Button>
 			<Link
 				to="/focus/$taskId"
 				params={{ taskId: task.id }}
@@ -182,6 +197,7 @@ interface TaskSectionProps {
 	onTaskClick?: (task: Task) => void;
 	onToggleComplete?: (taskId: string) => void;
 	onUpdateSortOrder?: (taskId: string, sortOrder: string) => void;
+	onAssignToAI?: (task: Task) => void;
 	variant?: "default" | "warning" | "accent";
 }
 
@@ -193,6 +209,7 @@ function TaskSection({
 	onTaskClick,
 	onToggleComplete,
 	onUpdateSortOrder,
+	onAssignToAI,
 	variant = "default",
 }: TaskSectionProps) {
 	const sensors = useSensors(
@@ -321,6 +338,7 @@ function TaskSection({
 										task={task}
 										onTaskClick={onTaskClick}
 										onToggleComplete={onToggleComplete}
+										onAssignToAI={onAssignToAI}
 									/>
 								))}
 							</div>
@@ -338,6 +356,8 @@ export function TodayView({
 	onToggleComplete,
 	onUpdateSortOrder,
 }: TodayViewProps) {
+	const [taskToAssign, setTaskToAssign] = useState<Task | null>(null);
+	
 	// Categorize tasks - include completed tasks that would have shown if incomplete
 	const { committedTasks, scheduledTasks, overdueTasks, completedTodayTasks } =
 		useMemo(() => {
@@ -452,6 +472,7 @@ export function TodayView({
 					onTaskClick={onTaskClick}
 					onToggleComplete={onToggleComplete}
 					onUpdateSortOrder={onUpdateSortOrder}
+					onAssignToAI={setTaskToAssign}
 					variant="warning"
 				/>
 			)}
@@ -465,6 +486,7 @@ export function TodayView({
 				onTaskClick={onTaskClick}
 				onToggleComplete={onToggleComplete}
 				onUpdateSortOrder={onUpdateSortOrder}
+				onAssignToAI={setTaskToAssign}
 			/>
 
 			{/* Scheduled Tasks - scheduledAt=today */}
@@ -476,6 +498,7 @@ export function TodayView({
 				onTaskClick={onTaskClick}
 				onToggleComplete={onToggleComplete}
 				onUpdateSortOrder={onUpdateSortOrder}
+				onAssignToAI={setTaskToAssign}
 				variant="accent"
 			/>
 
@@ -542,6 +565,12 @@ export function TodayView({
 					</CardContent>
 				</Card>
 			)}
+
+			<AssignToAIModal
+				task={taskToAssign}
+				open={!!taskToAssign}
+				onOpenChange={(open) => !open && setTaskToAssign(null)}
+			/>
 		</div>
 	);
 }

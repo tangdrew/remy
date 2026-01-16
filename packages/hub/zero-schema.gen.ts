@@ -4,7 +4,7 @@
 import type { ReadonlyJSONValue, Row } from "@rocicorp/zero";
 import { createBuilder } from "@rocicorp/zero";
 import type { CustomType } from "drizzle-zero";
-import type * as drizzleSchema from "./drizzle-schema";
+import type * as drizzleSchema from "./src/db/drizzle-schema";
 
 const approvalsTable = {
   name: "approvals",
@@ -912,6 +912,42 @@ const threadsTable = {
         typeof drizzleSchema,
         "threads",
         "waiting_type"
+      >,
+    },
+    plan: {
+      type: "json",
+      optional: true,
+      customType: null as unknown as CustomType<
+        typeof drizzleSchema,
+        "threads",
+        "plan"
+      >,
+    },
+    plan_approved_at: {
+      type: "number",
+      optional: true,
+      customType: null as unknown as CustomType<
+        typeof drizzleSchema,
+        "threads",
+        "plan_approved_at"
+      >,
+    },
+    assigned_at: {
+      type: "number",
+      optional: true,
+      customType: null as unknown as CustomType<
+        typeof drizzleSchema,
+        "threads",
+        "assigned_at"
+      >,
+    },
+    assigned_by: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as CustomType<
+        typeof drizzleSchema,
+        "threads",
+        "assigned_by"
       >,
     },
     created_at: {

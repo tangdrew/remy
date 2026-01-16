@@ -11,8 +11,12 @@
 
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Circle, Loader2, AlertCircle, GripVertical } from "lucide-react";
+import { Circle, Loader2, AlertCircle, GripVertical, Bot } from "lucide-react";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { AssignToAIModal } from "@/components/orchestrator/AssignToAIModal";
 import type { TaskWithExecution } from "@/hooks/use-orchestrator-data";
 
 interface OrchestratorTaskCardProps {
@@ -31,6 +35,18 @@ export function OrchestratorTaskCard({ task, onClick, isDragOverlay }: Orchestra
 	const { threadCounts, threads } = task;
 	const firstWaitingThread = threads.find((t) => t.status === "waiting");
 	const taskIdShort = task.id.slice(0, 8).toUpperCase();
+	const [showAssignModal, setShowAssignModal] = useState(false);
+
+	// Find thread with plan
+	const threadWithPlan = threads.find((t) => t.plan);
+	const plan = threadWithPlan?.plan;
+	
+	// Count completed steps for progress
+	const completedSteps = plan?.steps.filter((s) => s.status === "completed").length ?? 0;
+	const totalSteps = plan?.steps.length ?? 0;
+	
+	// Check if any thread is in planning status
+	const isPlanningStatus = threads.some((t) => t.status === "planning");
 
 	const {
 		attributes,
@@ -53,17 +69,18 @@ export function OrchestratorTaskCard({ task, onClick, isDragOverlay }: Orchestra
 	};
 
 	return (
-		<div
-			ref={setNodeRef}
-			style={style}
-			className={cn(
-				"group bg-card border border-border rounded-lg p-3 transition-all",
-				onClick && "cursor-pointer hover:border-border/80 hover:bg-accent/50",
-				isDragging && "opacity-50 shadow-lg ring-2 ring-primary/20",
-				isDragOverlay && "shadow-xl ring-2 ring-primary/30 rotate-2",
-			)}
-			onClick={onClick}
-		>
+		<>
+			<div
+				ref={setNodeRef}
+				style={style}
+				className={cn(
+					"group bg-card border border-border rounded-lg p-3 transition-all",
+					onClick && "cursor-pointer hover:border-border/80 hover:bg-accent/50",
+					isDragging && "opacity-50 shadow-lg ring-2 ring-primary/20",
+					isDragOverlay && "shadow-xl ring-2 ring-primary/30 rotate-2",
+				)}
+				onClick={onClick}
+			>
 			{/* Task ID and status icon */}
 			<div className="flex items-center gap-2 mb-1">
 				{/* Drag handle */}
@@ -102,6 +119,35 @@ export function OrchestratorTaskCard({ task, onClick, isDragOverlay }: Orchestra
 
 			{/* Labels row */}
 			<div className="flex items-center gap-1.5 flex-wrap">
+				{/* Planning status badge */}
+				{isPlanningStatus && (
+					<Badge variant="outline" className="h-5 text-[10px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20">
+						Plan ready
+					</Badge>
+				)}
+				
+				{/* Confidence badge - only show when thread has plan and is active */}
+				{plan && threadCounts.active > 0 && (
+					<Badge 
+						variant="outline" 
+						className={cn(
+							"h-5 text-[10px]",
+							plan.confidence === "high" && "bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20",
+							plan.confidence === "medium" && "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20",
+							plan.confidence === "low" && "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20",
+						)}
+					>
+						{plan.confidence} confidence
+					</Badge>
+				)}
+				
+				{/* Progress badge - only show when thread has plan and is active */}
+				{plan && threadCounts.active > 0 && totalSteps > 0 && (
+					<Badge variant="outline" className="h-5 text-[10px] bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20">
+						{completedSteps}/{totalSteps}
+					</Badge>
+				)}
+				
 				{/* Thread activity indicators */}
 				{threadCounts.active > 0 && (
 					<span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-yellow-500/20 text-yellow-600 dark:text-yellow-400">
@@ -142,6 +188,29 @@ export function OrchestratorTaskCard({ task, onClick, isDragOverlay }: Orchestra
 					</span>
 				)}
 			</div>
+
+			{/* Assign to AI button - shown on hover */}
+			<div className="mt-2 pt-2 border-t border-border opacity-0 group-hover:opacity-100 transition-opacity">
+				<Button
+					variant="ghost"
+					size="sm"
+					className="w-full justify-start h-7 text-xs"
+					onClick={(e) => {
+						e.stopPropagation();
+						setShowAssignModal(true);
+					}}
+				>
+					<Bot className="h-3.5 w-3.5 mr-1.5" />
+					Assign to AI
+				</Button>
+			</div>
 		</div>
+
+		<AssignToAIModal
+			task={task}
+			open={showAssignModal}
+			onOpenChange={setShowAssignModal}
+		/>
+		</>
 	);
 }
