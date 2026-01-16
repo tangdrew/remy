@@ -53,8 +53,7 @@ function CompactTaskRow({ task, onToggleComplete }: CompactTaskRowProps) {
 				)}
 			/>
 		<Link
-			to="/tasks"
-			search={{ view: "today" }}
+			to="/tasks/$view" params={{ view: "today" }}
 			className="flex-1 min-w-0 text-sm hover:underline cursor-pointer"
 		>
 			<span className={cn(task.completed && "line-through")}>
@@ -107,8 +106,7 @@ function TaskSection({
 			</div>
 		{hasMore && (
 			<Link
-				to="/tasks"
-				search={{ view: "today" }}
+				to="/tasks/$view" params={{ view: "today" }}
 				className="block px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
 			>
 				View all {tasks.length} tasks →
@@ -248,8 +246,7 @@ export function DashboardTasks() {
 								</div>
 								{completedTodayTasks.length > 3 && (
 									<Link
-										to="/tasks"
-										search={{ view: "today" }}
+										to="/tasks/$view" params={{ view: "today" }}
 										className="block px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
 									>
 										+{completedTodayTasks.length - 3} more completed →
@@ -260,8 +257,7 @@ export function DashboardTasks() {
 
 						{/* View all link at bottom */}
 						<Link
-							to="/tasks"
-							search={{ view: "today" }}
+							to="/tasks/$view" params={{ view: "today" }}
 							className="block text-center text-sm text-primary hover:underline pt-2 border-t"
 						>
 							View all tasks →
