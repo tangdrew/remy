@@ -172,7 +172,7 @@ function FocusMode() {
 				header={
 					<div className="flex items-center justify-between px-4 py-2 border-b">
 						<div className="flex items-center gap-2">
-							<Link to="/tasks" search={{ view: "today" }}>
+							<Link to="/tasks/$view" params={{ view: "today" }}>
 								<Button variant="ghost" size="sm" className="gap-1">
 									<ArrowLeft className="h-4 w-4" />
 									<span className="text-sm text-muted-foreground">Tasks</span>

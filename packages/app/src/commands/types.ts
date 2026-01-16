@@ -9,8 +9,8 @@ export type RouteContext =
   | "chat" // /chat/*
   | "chat:thread" // /chat/$threadId (specific thread open)
   | "tasks" // /tasks/*
-  | "tasks:today" // /tasks?view=today
-  | "tasks:inbox" // /tasks?view=inbox
+  | "tasks:today" // /tasks/today
+  | "tasks:inbox" // /tasks/inbox
   | "tasks:selected" // When task(s) selected
   | "habits" // /habits/*
   | "habits:selected" // When habit(s) selected
@@ -92,7 +92,7 @@ export interface ExecuteContext {
   selectionType?: "task" | "thread" | "habit" | "schedule";
 
   /** Navigation function */
-  navigate: (opts: { to: string; search?: Record<string, unknown> }) => void;
+  navigate: (opts: { to: string; params?: Record<string, string>; search?: Record<string, unknown> }) => void;
 
   /** Open a modal by name */
   openModal: (name: ModalName) => void;
