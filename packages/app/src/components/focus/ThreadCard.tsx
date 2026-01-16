@@ -2,7 +2,7 @@
  * ThreadCard - Clickable card showing thread status
  */
 
-import { Loader2, Pause, CheckCircle } from "lucide-react";
+import { Loader2, Pause, CheckCircle, Clock, XCircle } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -34,6 +34,16 @@ const statusConfig = {
 		icon: CheckCircle,
 		iconClass: "text-muted-foreground",
 		cardClass: "opacity-60",
+	},
+	planning: {
+		icon: Clock,
+		iconClass: "text-blue-600",
+		cardClass: "border-blue-200 dark:border-blue-900",
+	},
+	failed: {
+		icon: XCircle,
+		iconClass: "text-red-500",
+		cardClass: "border-red-200 dark:border-red-900",
 	},
 };
 

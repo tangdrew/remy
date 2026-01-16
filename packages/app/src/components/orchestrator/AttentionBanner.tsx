@@ -19,7 +19,7 @@ export function AttentionBanner({ count }: AttentionBannerProps) {
 					{count} thread{count !== 1 ? "s" : ""} need your input
 				</span>
 			</div>
-			<Link to="/orchestrate" search={{ triage: true }}>
+			<Link to="/orchestrate" search={{ triage: true, view: "board" }}>
 				<Button
 					variant="outline"
 					size="sm"

@@ -183,6 +183,110 @@ const threadMutators = {
 			});
 		},
 	),
+
+	/**
+	 * Assign task to AI (create thread with planning or active status)
+	 */
+	assignToAI: defineMutator(
+		z.object({
+			id: z.string(),
+			taskId: z.string(),
+			title: z.string(),
+			context: z.string().optional(),
+			mode: z.enum(["analyze", "immediate"]),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.threads.insert({
+				id: args.id,
+				task_id: args.taskId,
+				title: args.title,
+				status: args.mode === "analyze" ? "planning" : "active",
+				source_type: "orchestrator",
+				assigned_at: String(args.timestamp),
+				assigned_by: "user",
+				created_at: args.timestamp,
+				updated_at: args.timestamp,
+			});
+		},
+	),
+
+	/**
+	 * Approve plan and start execution
+	 */
+	approvePlan: defineMutator(
+		z.object({
+			id: z.string(),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.threads.update({
+				id: args.id,
+				status: "active",
+				plan_approved_at: String(args.timestamp),
+				updated_at: args.timestamp,
+			});
+		},
+	),
+
+	/**
+	 * Reject plan (archive thread)
+	 */
+	rejectPlan: defineMutator(
+		z.object({
+			id: z.string(),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.threads.update({
+				id: args.id,
+				status: "archived",
+				updated_at: args.timestamp,
+			});
+		},
+	),
+
+	/**
+	 * Update plan step status
+	 */
+	updatePlanStep: defineMutator(
+		z.object({
+			threadId: z.string(),
+			stepId: z.string(),
+			status: z.enum(["pending", "running", "completed", "failed"]),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			// Note: Zero doesn't support partial JSON updates directly
+			// This will need to be handled by reading the current plan,
+			// updating the specific step, and writing back the full plan
+			// Implementation should be done in the backend API layer
+			await tx.mutate.threads.update({
+				id: args.threadId,
+				updated_at: args.timestamp,
+			});
+		},
+	),
+
+	/**
+	 * Pause thread (set to waiting with manual type)
+	 */
+	pause: defineMutator(
+		z.object({
+			id: z.string(),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.threads.update({
+				id: args.id,
+				status: "waiting",
+				waiting_type: "manual",
+				waiting_reason: "Paused by user",
+				waiting_since: args.timestamp,
+				updated_at: args.timestamp,
+			});
+		},
+	),
 };
 
 /**

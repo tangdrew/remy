@@ -37,6 +37,11 @@ export const threads = pgTable(
     waiting_reason: text('waiting_reason'),
     waiting_since: timestamp('waiting_since', { mode: 'string' }),
     waiting_type: text('waiting_type'), // 'question' | 'approval' | 'manual'
+    // AI Task Assignment fields (planning state support)
+    plan: jsonb('plan'), // ThreadPlan: { steps: [], confidence: 'high'|'medium'|'low', questions: [] }
+    plan_approved_at: timestamp('plan_approved_at', { mode: 'string' }),
+    assigned_at: timestamp('assigned_at', { mode: 'string' }),
+    assigned_by: text('assigned_by'), // 'user' | 'bulk' | 'schedule' | 'label'
     created_at: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
   },

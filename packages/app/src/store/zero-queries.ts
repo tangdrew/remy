@@ -109,6 +109,24 @@ const threadQueries = {
 				.orderBy("task_id", "asc")
 				.orderBy("updated_at", "desc"),
 	),
+
+	/**
+	 * Get threads awaiting plan approval (status = 'planning')
+	 */
+	planning: defineQuery(() =>
+		zql.threads.where("status", "planning").orderBy("created_at", "desc"),
+	),
+
+	/**
+	 * Get all threads needing attention (planning OR waiting)
+	 */
+	needsAttention: defineQuery(() =>
+		zql.threads
+			.where(({ cmp, or }) =>
+				or(cmp("status", "planning"), cmp("status", "waiting")),
+			)
+			.orderBy("created_at", "desc"),
+	),
 };
 
 // Message Queries
