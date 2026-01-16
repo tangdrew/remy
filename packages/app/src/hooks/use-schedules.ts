@@ -5,7 +5,11 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { mutators, queries, useQuery, useZero } from "../store/zero";
-import type { Schedule, ScheduleRun, ScheduleRunStatus } from "../types/schedule";
+import type {
+	Schedule,
+	ScheduleRun,
+	ScheduleRunStatus,
+} from "../types/schedule";
 
 interface CreateScheduleInput {
 	name: string;

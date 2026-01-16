@@ -8,21 +8,21 @@
  * - Uses Zero queries for threads
  */
 
-import { useMemo, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 import {
-	Circle,
-	Loader2,
 	AlertCircle,
 	CheckCircle2,
-	XCircle,
-	Clock,
-	MessageSquare,
 	ChevronRight,
+	Circle,
+	Clock,
+	Loader2,
+	MessageSquare,
+	XCircle,
 } from "lucide-react";
-import { useNavigate } from "@tanstack/react-router";
-import { queries, useQuery } from "@/store/zero";
+import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
+import { queries, useQuery } from "@/store/zero";
 import type { Thread, ThreadStatus } from "@/types/thread";
 
 type FilterTab = "all" | "needs-me";
@@ -34,7 +34,10 @@ interface ActivityItem {
 	timeGroup: "now" | "earlier" | "yesterday" | "older";
 }
 
-const statusIcons: Record<ThreadStatus, { icon: React.ComponentType<{ className?: string }>; className: string }> = {
+const statusIcons: Record<
+	ThreadStatus,
+	{ icon: React.ComponentType<{ className?: string }>; className: string }
+> = {
 	planning: { icon: Clock, className: "text-purple-500" },
 	active: { icon: Loader2, className: "text-yellow-500 animate-spin" },
 	waiting: { icon: AlertCircle, className: "text-blue-500" },
@@ -76,7 +79,9 @@ export function ActivityFeed() {
 				updatedAt: new Date(updatedAt),
 				taskId: row.task_id ?? undefined,
 				waitingReason: row.waiting_reason ?? undefined,
-				waitingSince: row.waiting_since ? new Date(row.waiting_since) : undefined,
+				waitingSince: row.waiting_since
+					? new Date(row.waiting_since)
+					: undefined,
 				waitingType: row.waiting_type as Thread["waitingType"],
 			};
 
@@ -95,7 +100,9 @@ export function ActivityFeed() {
 			return {
 				thread,
 				taskTitle: thread.taskId ? taskMap.get(thread.taskId) : undefined,
-				relativeTime: formatDistanceToNow(new Date(updatedAt), { addSuffix: true }),
+				relativeTime: formatDistanceToNow(new Date(updatedAt), {
+					addSuffix: true,
+				}),
 				timeGroup,
 			};
 		});
@@ -106,7 +113,7 @@ export function ActivityFeed() {
 			// Show threads that need attention: planning or waiting
 			filteredItems = items.filter(
 				(item) =>
-					item.thread.status === "planning" || item.thread.status === "waiting"
+					item.thread.status === "planning" || item.thread.status === "waiting",
 			);
 		}
 
@@ -148,7 +155,7 @@ export function ActivityFeed() {
 							"px-3 py-1.5 text-xs font-medium rounded-md transition-colors",
 							filterTab === "all"
 								? "bg-accent text-accent-foreground"
-								: "text-muted-foreground hover:text-foreground hover:bg-accent/50"
+								: "text-muted-foreground hover:text-foreground hover:bg-accent/50",
 						)}
 					>
 						All
@@ -160,7 +167,7 @@ export function ActivityFeed() {
 							"px-3 py-1.5 text-xs font-medium rounded-md transition-colors",
 							filterTab === "needs-me"
 								? "bg-accent text-accent-foreground"
-								: "text-muted-foreground hover:text-foreground hover:bg-accent/50"
+								: "text-muted-foreground hover:text-foreground hover:bg-accent/50",
 						)}
 					>
 						Needs Me
@@ -183,22 +190,38 @@ export function ActivityFeed() {
 					<div className="space-y-6 p-4">
 						{/* Now group */}
 						{groupedItems.now.length > 0 && (
-							<TimeGroup title="Now" items={groupedItems.now} onThreadClick={handleThreadClick} />
+							<TimeGroup
+								title="Now"
+								items={groupedItems.now}
+								onThreadClick={handleThreadClick}
+							/>
 						)}
 
 						{/* Earlier group */}
 						{groupedItems.earlier.length > 0 && (
-							<TimeGroup title="Earlier" items={groupedItems.earlier} onThreadClick={handleThreadClick} />
+							<TimeGroup
+								title="Earlier"
+								items={groupedItems.earlier}
+								onThreadClick={handleThreadClick}
+							/>
 						)}
 
 						{/* Yesterday group */}
 						{groupedItems.yesterday.length > 0 && (
-							<TimeGroup title="Yesterday" items={groupedItems.yesterday} onThreadClick={handleThreadClick} />
+							<TimeGroup
+								title="Yesterday"
+								items={groupedItems.yesterday}
+								onThreadClick={handleThreadClick}
+							/>
 						)}
 
 						{/* Older group */}
 						{groupedItems.older.length > 0 && (
-							<TimeGroup title="Older" items={groupedItems.older} onThreadClick={handleThreadClick} />
+							<TimeGroup
+								title="Older"
+								items={groupedItems.older}
+								onThreadClick={handleThreadClick}
+							/>
 						)}
 					</div>
 				)}
@@ -276,9 +299,7 @@ function ActivityItemCard({ item, onClick }: ActivityItemCardProps) {
 					)}
 
 					{/* Relative time */}
-					<p className="text-xs text-muted-foreground/80">
-						{relativeTime}
-					</p>
+					<p className="text-xs text-muted-foreground/80">{relativeTime}</p>
 				</div>
 
 				{/* Arrow icon */}

@@ -10,7 +10,10 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { ScheduleForm, type ScheduleFormData } from "@/components/schedules/ScheduleForm";
+import {
+	ScheduleForm,
+	type ScheduleFormData,
+} from "@/components/schedules/ScheduleForm";
 import { ScheduleList } from "@/components/schedules/ScheduleList";
 import { Button } from "@/components/ui/button";
 import {
@@ -70,7 +73,10 @@ function SchedulesPage() {
 	};
 
 	const handleScheduleClick = (schedule: Schedule) => {
-		navigate({ to: "/schedules/$scheduleId", params: { scheduleId: schedule.id } });
+		navigate({
+			to: "/schedules/$scheduleId",
+			params: { scheduleId: schedule.id },
+		});
 	};
 
 	const handleToggleEnabled = async (scheduleId: string) => {

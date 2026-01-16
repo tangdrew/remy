@@ -25,8 +25,7 @@ export const taskCleanupFunction: ScheduledFunction<
 	TaskCleanupResult
 > = {
 	name: "tasks.cleanup",
-	description:
-		"Remove completed and cancelled tasks older than specified days",
+	description: "Remove completed and cancelled tasks older than specified days",
 	configSchema: {
 		type: "object",
 		properties: {

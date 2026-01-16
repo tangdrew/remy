@@ -8,8 +8,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
 	ensureServerInitialized,
-	isServerInitialized,
 	getInitResult,
+	isServerInitialized,
 } from "@/server/init";
 
 export const Route = createFileRoute("/api/init")({

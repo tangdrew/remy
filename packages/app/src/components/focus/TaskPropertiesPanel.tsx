@@ -9,21 +9,21 @@
  * - Agent actionable toggle
  */
 
-import { useState, useCallback } from "react";
 import { format } from "date-fns";
 import {
+	Bot,
+	Calendar,
 	CheckCircle2,
 	Circle,
 	Flag,
-	Calendar,
-	Bot,
-	X,
 	Plus,
+	X,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useCallback, useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
+import { Button } from "@/components/ui/button";
 import { Calendar as CalendarPicker } from "@/components/ui/calendar";
+import { Input } from "@/components/ui/input";
 import {
 	Popover,
 	PopoverContent,
@@ -36,7 +36,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import type { Task } from "@/types/task";
 
@@ -63,7 +63,12 @@ const statusOptions = [
 ];
 
 const priorityOptions = [
-	{ value: "high", label: "High", color: "text-red-500", bgColor: "bg-red-500" },
+	{
+		value: "high",
+		label: "High",
+		color: "text-red-500",
+		bgColor: "bg-red-500",
+	},
 	{
 		value: "medium",
 		label: "Medium",
@@ -130,7 +135,9 @@ export function TaskPropertiesPanel({
 	);
 
 	const currentStatus = statusOptions.find((s) => s.value === task.status);
-	const currentPriority = priorityOptions.find((p) => p.value === task.priority);
+	const currentPriority = priorityOptions.find(
+		(p) => p.value === task.priority,
+	);
 
 	return (
 		<div className="w-64 border-l flex-shrink-0 overflow-y-auto bg-muted/30">
@@ -330,7 +337,10 @@ export function TaskPropertiesPanel({
 function PropertyRow({
 	label,
 	children,
-}: { label: string; children: React.ReactNode }) {
+}: {
+	label: string;
+	children: React.ReactNode;
+}) {
 	return (
 		<div>
 			<div className="text-xs text-muted-foreground mb-1.5">{label}</div>

@@ -15,10 +15,10 @@ import { useMemo } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useTasks } from "@/hooks/use-tasks";
-import { useTaskSelection } from "@/hooks/use-task-selection";
-import { cn } from "@/lib/utils";
 import { RichTextContent } from "@/components/ui/rich-text-content";
+import { useTaskSelection } from "@/hooks/use-task-selection";
+import { useTasks } from "@/hooks/use-tasks";
+import { cn } from "@/lib/utils";
 import type { Task, TaskStatus } from "@/types/task";
 import { BulkActionBar } from "./BulkActionBar";
 

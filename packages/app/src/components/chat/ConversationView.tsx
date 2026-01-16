@@ -9,8 +9,8 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import type { Thread } from "@/types/thread";
 import type { MessagePart } from "@/store/zero-schema";
+import type { Thread } from "@/types/thread";
 import { MessageBubble } from "./MessageBubble";
 import { MessageInput } from "./MessageInput";
 
@@ -56,7 +56,9 @@ export function ConversationView({
 					</Button>
 				</Link>
 				<div className="flex-1 min-w-0 flex items-center gap-2">
-					<h1 className="font-medium text-sm truncate">{thread.title || "Untitled Conversation"}</h1>
+					<h1 className="font-medium text-sm truncate">
+						{thread.title || "Untitled Conversation"}
+					</h1>
 					<span className="text-muted-foreground text-xs">-</span>
 					<p className="text-xs text-muted-foreground font-mono">
 						{thread.messageCount} msgs

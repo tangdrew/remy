@@ -5,8 +5,8 @@
  * Includes sync loop prevention to avoid infinite update cycles.
  */
 
-import { readFile, writeFile, access, constants } from "fs/promises";
 import { eq } from "drizzle-orm";
+import { access, constants, readFile, writeFile } from "fs/promises";
 import { getDb } from "@/db/instance";
 import { tasks } from "@/db/schema";
 import { resolveVaultPath } from "./config";
@@ -74,9 +74,7 @@ export class ObsidianWriteBack {
 		newStatus: "done" | "cancelled",
 	): Promise<boolean> {
 		if (!this.config.taskSync?.writeBackEnabled) {
-			console.log(
-				"[obsidian/write-back] Write-back disabled, skipping",
-			);
+			console.log("[obsidian/write-back] Write-back disabled, skipping");
 			return false;
 		}
 
@@ -87,9 +85,7 @@ export class ObsidianWriteBack {
 			try {
 				await access(fullPath, constants.R_OK);
 			} catch {
-				console.warn(
-					`[obsidian/write-back] File not found: ${filePath}`,
-				);
+				console.warn(`[obsidian/write-back] File not found: ${filePath}`);
 				return false;
 			}
 

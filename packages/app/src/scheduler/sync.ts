@@ -17,7 +17,7 @@ import { eq, like } from "drizzle-orm";
 import { getDb } from "@/db/instance";
 import { schedules } from "@/db/schema";
 import { getNextRunTime } from "./cron";
-import { loadScheduleFiles, getDefaultSchedulesDir } from "./loader";
+import { getDefaultSchedulesDir, loadScheduleFiles } from "./loader";
 
 /**
  * Sync options
@@ -169,13 +169,15 @@ export async function syncSchedulesToDatabase(
 					existing.run_at !== scheduleData.run_at ||
 					existing.enabled !== scheduleData.enabled ||
 					existing.prompt !== scheduleData.prompt ||
-					existing.thread_title_template !== scheduleData.thread_title_template ||
+					existing.thread_title_template !==
+						scheduleData.thread_title_template ||
 					existingAllowedTools !== newAllowedTools ||
 					existing.timezone !== scheduleData.timezone ||
 					existing.retry_enabled !== scheduleData.retry_enabled ||
 					existing.max_retries !== scheduleData.max_retries ||
 					existing.retry_delay_ms !== scheduleData.retry_delay_ms ||
-					existing.retry_backoff_multiplier !== scheduleData.retry_backoff_multiplier;
+					existing.retry_backoff_multiplier !==
+						scheduleData.retry_backoff_multiplier;
 
 				if (hasChanges) {
 					// Update existing schedule

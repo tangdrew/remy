@@ -23,9 +23,9 @@ import { useMemo } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { RichTextContent } from "@/components/ui/rich-text-content";
 import { useTasks } from "@/hooks/use-tasks";
 import { cn } from "@/lib/utils";
-import { RichTextContent } from "@/components/ui/rich-text-content";
 import type { Task } from "@/types/task";
 
 interface UpcomingViewProps {

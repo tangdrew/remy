@@ -53,9 +53,7 @@ export function RichTextContent({
 	// For truncated view, show plain text
 	if (truncate) {
 		const plainText = stripHtml(content);
-		return (
-			<span className={cn("line-clamp-1", className)}>{plainText}</span>
-		);
+		return <span className={cn("line-clamp-1", className)}>{plainText}</span>;
 	}
 
 	// For full view, render HTML with prose styling

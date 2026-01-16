@@ -5,11 +5,20 @@
  * - Editable task title
  * - Rich text notes editor
  * - Threads section (AI conversations)
+ * - Plan review UI for planning threads
  */
 
-import { useState, useCallback, useRef, useEffect } from "react";
-import { Plus, MessageSquare, Loader2, Pause, CheckCircle, Clock, XCircle } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
+import {
+	CheckCircle,
+	CircleDashed,
+	Loader2,
+	MessageSquare,
+	Pause,
+	Plus,
+	XCircle,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
 	Collapsible,
@@ -17,13 +26,15 @@ import {
 	CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
-import { NotesEditor } from "./NotesEditor";
 import type { Task } from "@/types/task";
 import type { Thread } from "@/types/thread";
+import { NotesEditor } from "./NotesEditor";
+import { PlanReviewCard } from "./PlanReviewCard";
 
 interface TaskDetailViewProps {
 	task: Task;
 	threads: Thread[];
+	planningThreads: Thread[];
 	activeThreads: Thread[];
 	waitingThreads: Thread[];
 	completedThreads: Thread[];
@@ -31,11 +42,14 @@ interface TaskDetailViewProps {
 	onSelectThread: (id: string | null) => void;
 	onNewThread: () => void;
 	onUpdateTask: (updates: Partial<Task>) => void;
+	onApprovePlan: (threadId: string) => Promise<void>;
+	onRejectPlan: (threadId: string) => Promise<void>;
 }
 
 export function TaskDetailView({
 	task,
 	threads,
+	planningThreads,
 	activeThreads,
 	waitingThreads,
 	completedThreads,
@@ -43,6 +57,8 @@ export function TaskDetailView({
 	onSelectThread,
 	onNewThread,
 	onUpdateTask,
+	onApprovePlan,
+	onRejectPlan,
 }: TaskDetailViewProps) {
 	const [isEditingTitle, setIsEditingTitle] = useState(false);
 	const [titleValue, setTitleValue] = useState(task.title);
@@ -96,10 +112,26 @@ export function TaskDetailView({
 	);
 
 	const hasWaitingThreads = waitingThreads.length > 0;
+	const hasPlanningThreads = planningThreads.length > 0;
 
 	return (
 		<div className="flex-1 overflow-y-auto">
 			<div className="max-w-3xl mx-auto px-8 py-6">
+				{/* Plan Review Section - Show prominently when there are planning threads */}
+				{hasPlanningThreads && (
+					<div className="mb-6 space-y-4">
+						{planningThreads.map((thread) => (
+							<PlanReviewCard
+								key={thread.id}
+								thread={thread}
+								onApprove={() => onApprovePlan(thread.id)}
+								onReject={() => onRejectPlan(thread.id)}
+								onViewThread={() => onSelectThread(thread.id)}
+							/>
+						))}
+					</div>
+				)}
+
 				{/* Task Title - Editable */}
 				<div className="mb-6">
 					{isEditingTitle ? (
@@ -164,6 +196,11 @@ export function TaskDetailView({
 											{waitingThreads.length} waiting
 										</span>
 									)}
+									{hasPlanningThreads && (
+										<span className="text-xs bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 px-1.5 py-0.5 rounded">
+											{planningThreads.length} planning
+										</span>
+									)}
 								</button>
 							</CollapsibleTrigger>
 							<Button
@@ -191,6 +228,20 @@ export function TaskDetailView({
 								<div className="space-y-2">
 									{/* Waiting threads first */}
 									{waitingThreads.map((thread) => (
+										<ThreadRow
+											key={thread.id}
+											thread={thread}
+											isSelected={thread.id === selectedThreadId}
+											onClick={() =>
+												onSelectThread(
+													thread.id === selectedThreadId ? null : thread.id,
+												)
+											}
+										/>
+									))}
+
+									{/* Planning threads */}
+									{planningThreads.map((thread) => (
 										<ThreadRow
 											key={thread.id}
 											thread={thread}
@@ -269,9 +320,9 @@ const statusConfig = {
 		label: "Archived",
 	},
 	planning: {
-		icon: Clock,
-		iconClass: "text-blue-600",
-		label: "Planning",
+		icon: CircleDashed,
+		iconClass: "text-purple-600",
+		label: "Plan Ready",
 	},
 	failed: {
 		icon: XCircle,
@@ -289,31 +340,39 @@ function ThreadRow({ thread, isSelected, onClick }: ThreadRowProps) {
 			type="button"
 			onClick={onClick}
 			className={cn(
-				"w-full flex items-center gap-3 px-3 py-2 rounded-md text-left",
-				"transition-colors hover:bg-muted/50",
-				isSelected && "bg-muted ring-1 ring-primary/20",
-				thread.status === "waiting" && "bg-orange-50/50 dark:bg-orange-950/20",
+				"group w-full flex items-center gap-3 px-3 py-1.5 rounded-md text-left text-sm",
+				"transition-colors hover:bg-muted/60",
+				isSelected ? "bg-muted font-medium text-foreground" : "text-muted-foreground",
 			)}
 		>
-			<Icon className={cn("h-4 w-4 flex-shrink-0", config.iconClass)} />
-			<div className="flex-1 min-w-0">
-				<div className="flex items-center gap-2">
-					<span className="text-sm font-medium truncate">{thread.title}</span>
+			<div className="flex items-center justify-center w-4 h-4">
+				<Icon className={cn("h-3.5 w-3.5", config.iconClass)} />
+			</div>
+
+			<div className="flex-1 min-w-0 flex items-center justify-between gap-4">
+				<div className="flex items-center gap-2 min-w-0">
+					<span
+						className={cn(
+							"truncate",
+							isSelected ? "text-foreground" : "group-hover:text-foreground",
+						)}
+					>
+						{thread.title}
+					</span>
 					{thread.status === "waiting" && (
-						<span className="text-xs bg-orange-100 dark:bg-orange-900/30 text-orange-600 dark:text-orange-400 px-1.5 py-0.5 rounded">
-							Needs input
-						</span>
+						<div className="flex-shrink-0 w-1.5 h-1.5 rounded-full bg-orange-500" />
+					)}
+					{thread.status === "planning" && (
+						<div className="flex-shrink-0 w-1.5 h-1.5 rounded-full bg-purple-500" />
 					)}
 				</div>
-				{thread.status === "waiting" && thread.waitingReason && (
-					<p className="text-xs text-orange-600/80 dark:text-orange-400/80 truncate mt-0.5">
-						{thread.waitingReason}
-					</p>
-				)}
+
+				<span className="flex-shrink-0 text-[10px] opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+					{formatDistanceToNow(thread.updatedAt, { addSuffix: true })}
+				</span>
 			</div>
-			<span className="text-xs text-muted-foreground flex-shrink-0">
-				{formatDistanceToNow(thread.updatedAt, { addSuffix: true })}
-			</span>
 		</button>
 	);
 }
+
+

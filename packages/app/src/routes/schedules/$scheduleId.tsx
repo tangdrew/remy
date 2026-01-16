@@ -19,7 +19,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSchedules } from "@/hooks";
 import { queries, useQuery } from "@/store/zero";
-import type { Schedule, ScheduleRun, ScheduleRunStatus } from "@/types/schedule";
+import type {
+	Schedule,
+	ScheduleRun,
+	ScheduleRunStatus,
+} from "@/types/schedule";
 
 export const Route = createFileRoute("/schedules/$scheduleId")({
 	component: ScheduleDetailPage,
@@ -56,7 +60,9 @@ function ScheduleDetailPage() {
 			threadTitleTemplate: row.thread_title_template || undefined,
 			allowedTools: row.allowed_tools as string[] | undefined,
 			function: row.function || undefined,
-			functionConfig: row.function_config as Record<string, unknown> | undefined,
+			functionConfig: row.function_config as
+				| Record<string, unknown>
+				| undefined,
 			retryEnabled: row.retry_enabled || undefined,
 			maxRetries: row.max_retries || undefined,
 			retryDelayMs: row.retry_delay_ms || undefined,

@@ -85,7 +85,9 @@ export function ScheduleForm({
 				</div>
 
 				<div className="space-y-2">
-					<Label htmlFor={threadTitleId}>Thread Title Template (optional)</Label>
+					<Label htmlFor={threadTitleId}>
+						Thread Title Template (optional)
+					</Label>
 					<Input
 						id={threadTitleId}
 						value={formData.threadTitleTemplate}

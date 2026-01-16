@@ -2,8 +2,8 @@
  * ThreadCard - Clickable card showing thread status
  */
 
-import { Loader2, Pause, CheckCircle, Clock, XCircle } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
+import { CheckCircle, Clock, Loader2, Pause, XCircle } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { Thread } from "@/types/thread";

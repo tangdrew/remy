@@ -3,10 +3,10 @@
  */
 
 import { format } from "date-fns";
-import { Calendar, Flag, Tag, FileText } from "lucide-react";
+import { Calendar, FileText, Flag, Tag } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
 import { RichTextContent } from "@/components/ui/rich-text-content";
+import { cn } from "@/lib/utils";
 import type { Task } from "@/types/task";
 
 interface TaskInfoSidebarProps {

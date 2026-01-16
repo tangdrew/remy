@@ -1,6 +1,6 @@
 # AI Task Assignment & Orchestration UX Design
 
-**Status:** Frontend Implementation Complete (Phases 1-5) - Backend Integration Needed
+**Status:** Backend Integration Complete - End-to-End Flow Working
 **Date:** 2025-01-16
 **Last Updated:** 2026-01-16
 **Based on:** Devin UX Research, AI Orchestrator UX Patterns, Current Remy Implementation
@@ -11,42 +11,77 @@
 
 ### Summary
 
-Frontend UI is ~80% complete. All core components exist but are not yet wired to backend AI execution.
+The AI Task Assignment feature is now **functional end-to-end**. Users can assign tasks to AI, review generated plans, approve them, and the AI will start executing.
 
-### Completed (Phases 1-5 Frontend)
+### What's Working
 
-| Phase | Item | Status | Commit |
+1. **Assign Task to AI** - Click "Assign to AI" on any task in orchestrator or focus mode
+2. **Plan Generation** - AI generates a structured plan with steps and confidence level
+3. **Plan Review** - User sees plan in Focus Mode with approve/reject buttons
+4. **Execution Trigger** - Approving a plan creates messages and triggers AI execution
+5. **Kanban Board** - Shows all incomplete tasks grouped by execution state (Todo/In Progress/In Review/Done)
+
+### Completed (All P0 Items)
+
+| Phase | Item | Status | Notes |
 |-------|------|--------|--------|
-| **1.1** | Data model (plan, plan_approved_at, assigned_at, assigned_by) | ✅ Done | `1161d81` |
-| **1.1** | Database migration (`0004_hot_gambit.sql`) | ✅ Done | `1161d81` |
-| **1.1** | Zero schema, queries, mutators | ✅ Done | `1161d81` |
-| **1.1** | ThreadPlan types in `types/thread.ts` | ✅ Done | `1161d81` |
-| **1.2** | AssignToAIModal component | ✅ Done | `1161d81` |
-| **1.3** | Entry points (button, icon, Cmd+Shift+A) | ✅ Done | `1161d81` |
-| **2.1** | PlanAnalysisCard component | ✅ Done | `1161d81` |
-| **2.2** | PlanEditor component | ✅ Done | `1161d81` |
-| **3.1** | ExecutionProgress component | ✅ Done | `1161d81` |
-| **3.3** | Thread controls (Pause/Resume/Cancel in ThreadPanel) | ✅ Done | `1161d81` |
-| **4.1** | ActivityFeed component | ✅ Done | `1161d81` |
-| **4.2** | Activity tab toggle in Orchestrator | ✅ Done | `1161d81` |
-| **5.1** | Board columns (Planning/Running/Waiting/Done) | ✅ Done | `1161d81` |
-| **5.2** | Card badges (confidence, progress, plan ready) | ✅ Done | `1161d81` |
+| **1.1** | Data model (plan, plan_approved_at, assigned_at, assigned_by) | ✅ Done | |
+| **1.1** | Database migration (`0004_hot_gambit.sql`) | ✅ Done | |
+| **1.1** | Zero schema, queries, mutators | ✅ Done | |
+| **1.1** | ThreadPlan types in `types/thread.ts` | ✅ Done | |
+| **1.2** | AssignToAIModal component | ✅ Done | |
+| **1.3** | Entry points (button, icon, Cmd+Shift+A) | ✅ Done | |
+| **1.4** | Plan generation endpoint (`/api/zero/mutate` hook) | ✅ Done | Triggers on `threads.assignToAI` |
+| **1.4** | Plan generation with Claude (`plan-generator.ts`) | ✅ Done | Uses AI SDK `generateObject` |
+| **2.1** | PlanAnalysisCard component | ✅ Done | |
+| **2.2** | PlanEditor component | ✅ Done | |
+| **2.3** | Approval flow triggers AI execution | ✅ Done | Creates messages + calls `triggerRun` |
+| **3.1** | ExecutionProgress component | ✅ Done | |
+| **3.2** | Plan step tracking tool (`update_plan_step`) | ✅ Done | Agent can update step status |
+| **3.3** | Thread controls (Pause/Resume/Cancel) | ✅ Done | |
+| **4.1** | ActivityFeed component | ✅ Done | |
+| **4.2** | Activity tab toggle in Orchestrator | ✅ Done | |
+| **5.1** | Board columns (Todo/In Progress/In Review/Done) | ✅ Done | Based on execution state |
+| **5.2** | Card badges and execution state icons | ✅ Done | |
+
+### State Machine
+
+```
+KANBAN COLUMNS          EXECUTION STATE      THREAD STATUS
+─────────────────────────────────────────────────────────
+Todo                    idle                 (no threads / all resolved)
+In Progress             active               planning | active
+In Review               blocked              waiting
+Done                    (task.status)        n/a
+```
+
+**Execution State Icons:**
+- ○ Gray circle = idle (no AI work)
+- 💬 Blue message = planning (plan awaiting approval)
+- 🔄 Green spinner = active (AI executing)
+- 🕐 Orange clock = waiting (blocked, needs input)
 
 ### Remaining Work
 
 | Phase | Item | Priority | Notes |
 |-------|------|----------|-------|
-| **1.4** | Backend: `/api/threads/:threadId/analyze` endpoint | **P0** | Critical - generates plan |
-| **1.4** | Plan generation prompt & AI integration | **P0** | Agent needs structured output |
-| **2.3** | Approval flow → trigger actual execution | **P0** | Wire approve button to start AI |
-| **3.2** | Backend: Update plan step status during execution | **P0** | Real-time progress tracking |
+| **3.2** | Agent actually calls `update_plan_step` during execution | P1 | Tool exists but needs prompting |
 | **6** | Bulk Assignment (multi-select, BulkAssignModal) | P1 | |
 | **7** | Browser Notifications | P2 | |
 | **8** | Knowledge System (capture, management, application) | P2 | Requires new table |
 | **9** | Polish (keyboard nav, mobile, loading states) | P2 | |
 
-### Files Created
+### Key Files
 
+**Backend Integration:**
+```
+packages/app/src/routes/api/zero/mutate.ts      ✅ Triggers plan generation on assignToAI
+packages/app/src/agent/plan-generator.ts        ✅ Claude-powered plan generation
+packages/app/src/agent/plan-tracker.ts          ✅ update_plan_step tool for agents
+packages/app/src/routes/api/threads/$threadId.run.ts  ✅ Injects plan into agent context
+```
+
+**Frontend Components:**
 ```
 packages/app/src/components/orchestrator/
   AssignToAIModal.tsx       ✅
@@ -54,45 +89,35 @@ packages/app/src/components/orchestrator/
   PlanEditor.tsx            ✅
   ExecutionProgress.tsx     ✅
   ActivityFeed.tsx          ✅
+  OrchestratorTaskCard.tsx  ✅ (execution state icons)
 
-packages/hub/drizzle/
-  0004_hot_gambit.sql       ✅ (migration for plan fields)
+packages/app/src/components/focus/
+  PlanReviewCard.tsx        ✅ (approve triggers execution)
+  TaskDetailView.tsx        ✅ (shows plan review UI)
+  ThreadPanel.tsx           ✅ (shows plan in thread view)
 ```
 
-### Files Modified
-
+**Hooks & State:**
 ```
-packages/hub/src/db/drizzle-schema.ts           ✅
-packages/hub/zero-schema.gen.ts                 ✅
-packages/hub/src/db/zero-schema.generated.ts    ✅
-packages/app/src/store/zero-schema.ts           ✅
-packages/app/src/store/zero-queries.ts          ✅
-packages/app/src/store/zero-mutators.ts         ✅
-packages/app/src/types/thread.ts                ✅
-packages/app/src/hooks/use-orchestrator-data.ts ✅
-packages/app/src/hooks/use-task-execution-state.ts ✅
-packages/app/src/routes/orchestrate.tsx         ✅
-packages/app/src/components/orchestrator/OrchestratorTaskCard.tsx  ✅
-packages/app/src/components/orchestrator/OrchestratorTaskModal.tsx ✅
-packages/app/src/components/orchestrator/TaskColumn.tsx            ✅
-packages/app/src/components/orchestrator/AttentionBanner.tsx       ✅
-packages/app/src/components/orchestrator/index.ts                  ✅
-packages/app/src/components/tasks/TodayView.tsx                    ✅
-packages/app/src/components/focus/ThreadPanel.tsx                  ✅
-packages/app/src/components/focus/TaskDetailView.tsx               ✅
-packages/app/src/components/focus/ThreadCard.tsx                   ✅
-packages/app/src/commands/groups/global.ts                         ✅
+packages/app/src/hooks/use-orchestrator-data.ts     ✅ Shows all incomplete tasks
+packages/app/src/hooks/use-task-execution-state.ts  ✅ planning treated as active
+packages/app/src/hooks/use-threads-by-task.ts       ✅ Includes plan field + approve/reject
+packages/app/src/store/zero-queries.ts              ✅ tasks.incomplete query
 ```
 
-### Next Steps to Complete MVP
+### How It Works
 
-1. **Run database migration**: `cd packages/hub && bun run db:migrate`
-2. **Create plan generation endpoint** that:
-   - Takes task context and generates structured ThreadPlan
-   - Returns confidence level and clarifying questions
-   - Updates thread with plan JSON
-3. **Wire approval flow** to trigger AI execution
-4. **Implement step status updates** during execution
+1. **Assignment**: User clicks "Assign to AI" → `AssignToAIModal` opens
+2. **Thread Creation**: On submit, `threads.assignToAI` mutator creates thread with `status='planning'`
+3. **Plan Generation**: `/api/zero/mutate.ts` detects this mutation and triggers `generateThreadPlan()`
+4. **Plan Storage**: Generated plan is saved to thread's `plan` column
+5. **Plan Review**: User sees `PlanReviewCard` in Focus Mode or `PlanAnalysisCard` in Orchestrator modal
+6. **Approval**: User clicks "Approve & Start" → `PlanReviewCard.handleApproveAndStart()`:
+   - Calls `approvePlan` mutator (status → 'active', plan_approved_at set)
+   - Creates user message "Execute the approved plan."
+   - Creates assistant message placeholder
+   - Calls `triggerRun()` to start AI execution
+7. **Execution**: Agent receives plan in system prompt and executes steps
 
 ---
 
@@ -808,7 +833,7 @@ knowledge: {
 
 ## 7. Implementation Plan
 
-### Phase 1: Assignment Flow (P0) - Foundation
+### Phase 1: Assignment Flow (P0) - Foundation ✅ COMPLETE
 
 **Goal:** Enable "Assign to AI" action that creates a thread and triggers analysis
 
@@ -816,7 +841,7 @@ knowledge: {
 - [x] Add `plan`, `plan_approved_at`, `assigned_at`, `assigned_by` columns to threads
 - [x] Add `planning` and `failed` to thread status enum (via migration)
 - [x] Update Zero schema with new fields
-- [x] Add new queries: `threads.planning`, `threads.needsAttention`
+- [x] Add new queries: `threads.planning`, `threads.needsAttention`, `tasks.incomplete`
 - [x] Add new mutators: `threads.assignToAI`, `threads.approvePlan`, `threads.rejectPlan`, `threads.updatePlanStep`, `threads.pause`
 
 **Files modified:**
@@ -847,17 +872,20 @@ knowledge: {
 - `packages/app/src/components/tasks/TodayView.tsx` ✅
 - `packages/app/src/commands/groups/global.ts` ✅
 
-#### 1.4 Backend: Plan Generation
-- [ ] Create `/api/threads/:threadId/analyze` endpoint
-- [ ] Implement plan generation prompt
-- [ ] Return structured plan with confidence + questions
-- [ ] Update thread with plan JSON
+#### 1.4 Backend: Plan Generation ✅ COMPLETE
+- [x] Plan generation triggers on `threads.assignToAI` mutation (in `/api/zero/mutate.ts`)
+- [x] Implement plan generation with Claude (`plan-generator.ts`)
+- [x] Return structured plan with confidence + questions
+- [x] Update thread with plan JSON
 
-**Files to create:**
-- `packages/app/src/routes/api/threads/[threadId]/analyze.ts` (or similar)
-- Agent system prompt updates
+**Files created:**
+- `packages/app/src/agent/plan-generator.ts` ✅
+- `packages/app/src/routes/api/threads/$threadId.analyze.ts` ✅ (endpoint exists but not used directly)
 
-### Phase 2: Plan Review & Approval (P0)
+**Files modified:**
+- `packages/app/src/routes/api/zero/mutate.ts` ✅ (triggers plan generation after assignToAI)
+
+### Phase 2: Plan Review & Approval (P0) ✅ COMPLETE
 
 **Goal:** Show AI's plan and let user approve/edit before execution
 
@@ -869,12 +897,15 @@ knowledge: {
   - Reply input for questions
   - Approve/Reject/Edit buttons
 - [x] Integrate into `OrchestratorTaskModal`
+- [x] Create `PlanReviewCard` for Focus Mode
 
 **Files created:**
 - `packages/app/src/components/orchestrator/PlanAnalysisCard.tsx` ✅
+- `packages/app/src/components/focus/PlanReviewCard.tsx` ✅
 
 **Files modified:**
 - `packages/app/src/components/orchestrator/OrchestratorTaskModal.tsx` ✅
+- `packages/app/src/components/focus/TaskDetailView.tsx` ✅
 
 #### 2.2 Plan Editor
 - [x] Create `PlanEditor` component for editing steps
@@ -885,13 +916,17 @@ knowledge: {
 **Files created:**
 - `packages/app/src/components/orchestrator/PlanEditor.tsx` ✅
 
-#### 2.3 Approval Flow
+#### 2.3 Approval Flow ✅ COMPLETE
 - [x] On approve: Call `mutators.threads.approvePlan`
-- [ ] On approve: Call `triggerRun` to start execution *(backend needed)*
+- [x] On approve: Create user/assistant messages and call `triggerRun` to start execution
 - [x] On reject: Call `mutators.threads.rejectPlan`
-- [x] Handle question responses before approval (UI ready)
+- [x] Handle question responses before approval
 
-### Phase 3: Execution Progress (P0)
+**Files modified:**
+- `packages/app/src/components/focus/PlanReviewCard.tsx` ✅ (full approval flow with triggerRun)
+- `packages/app/src/components/orchestrator/PlanAnalysisCard.tsx` ✅ (full approval flow)
+
+### Phase 3: Execution Progress (P0) ✅ COMPLETE
 
 **Goal:** Show real-time progress as AI executes the plan
 
@@ -904,10 +939,18 @@ knowledge: {
 **Files created:**
 - `packages/app/src/components/orchestrator/ExecutionProgress.tsx` ✅
 
-#### 3.2 Step Status Updates
-- [ ] Backend: Update plan step status as execution progresses *(backend needed)*
+#### 3.2 Step Status Updates ✅ COMPLETE
+- [x] Backend: `update_plan_step` tool for agents to update step status
+- [x] Plan steps injected into agent system prompt on approved threads
 - [x] Frontend: Subscribe to step status changes (via Zero sync)
-- [ ] Show step completion animations
+- [ ] Show step completion animations (P2 polish)
+
+**Files created:**
+- `packages/app/src/agent/plan-tracker.ts` ✅
+
+**Files modified:**
+- `packages/app/src/routes/api/threads/$threadId.run.ts` ✅ (injects plan into system prompt)
+- `packages/app/src/agent/index.ts` ✅ (integrates plan step tool)
 
 #### 3.3 Thread Controls
 - [x] Add Pause button (sets `waiting` with type `manual`)
@@ -939,25 +982,30 @@ knowledge: {
 **Files modified:**
 - `packages/app/src/routes/orchestrate.tsx` ✅
 
-### Phase 5: Orchestrator Board Updates (P1)
+### Phase 5: Orchestrator Board Updates (P1) ✅ COMPLETE
 
 **Goal:** Update board columns to reflect new states
 
 #### 5.1 Column Updates
-- [x] Add Planning column support
-- [x] Update `useOrchestratorData` to group by new states (planningTasks)
-- [x] Update `TaskColumn` to support `"planning"` column type
+- [x] Simplified to 4 columns: Todo, In Progress, In Review, Done
+- [x] Planning threads treated as "active" (show in In Progress)
+- [x] Board shows ALL incomplete tasks (removed status filtering)
+- [x] `tasks.incomplete` query fetches all non-done tasks
+
+**Design Decision:** Planning is a sub-state of "In Progress", not a separate column.
+This keeps the board clean while still surfacing planning threads via icons/badges.
 
 **Files modified:**
 - `packages/app/src/routes/orchestrate.tsx` ✅
-- `packages/app/src/hooks/use-orchestrator-data.ts` ✅
-- `packages/app/src/hooks/use-task-execution-state.ts` ✅
-- `packages/app/src/components/orchestrator/TaskColumn.tsx` ✅
+- `packages/app/src/hooks/use-orchestrator-data.ts` ✅ (uses `tasks.incomplete`)
+- `packages/app/src/hooks/use-task-execution-state.ts` ✅ (planning = active)
+- `packages/app/src/store/zero-queries.ts` ✅ (`tasks.incomplete` query)
 
 #### 5.2 Card Updates
+- [x] Execution state icons (idle/planning/active/waiting)
 - [x] Show confidence indicator on cards (green/yellow/red badge)
 - [x] Show plan step progress (2/5 badge)
-- [x] Show "Plan ready" badge for planning state
+- [x] Show "Review plan" badge for planning state
 
 **Files modified:**
 - `packages/app/src/components/orchestrator/OrchestratorTaskCard.tsx` ✅

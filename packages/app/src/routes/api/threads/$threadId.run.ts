@@ -16,13 +16,17 @@
  */
 
 import { createFileRoute } from "@tanstack/react-router";
+import { eq } from "drizzle-orm";
 import { createAgent, runAgentWithStreaming } from "@/agent";
 import { generateThreadTitle } from "@/agent/title-generator";
 import { createWorkerTools } from "@/agent/worker-tools";
+import { getDb } from "@/db/instance";
 import { getMessage } from "@/db/queries/messages";
 import { getThread, updateThread } from "@/db/queries/threads";
+import { threads } from "@/db/schema";
 import type { TriggerRunData } from "@/lib/hub-client";
 import { streamingManager } from "@/streaming/manager";
+import type { ThreadPlan } from "@/types/thread";
 
 /**
  * Wait for a message to exist in the database (created by Zero sync)
@@ -51,7 +55,13 @@ export const Route = createFileRoute("/api/threads/$threadId/run")({
 	ssr: false,
 	server: {
 		handlers: {
-			POST: async ({ request, params }: { request: Request; params: { threadId: string } }) => {
+			POST: async ({
+				request,
+				params,
+			}: {
+				request: Request;
+				params: { threadId: string };
+			}) => {
 				try {
 					const { threadId } = params;
 					const body = await request.json();
@@ -60,7 +70,10 @@ export const Route = createFileRoute("/api/threads/$threadId/run")({
 
 					if (!assistantMessageId || !userMessageId || !userContent) {
 						return Response.json(
-							{ error: "assistantMessageId, userMessageId, and userContent are required" },
+							{
+								error:
+									"assistantMessageId, userMessageId, and userContent are required",
+							},
 							{ status: 400 },
 						);
 					}
@@ -72,10 +85,9 @@ export const Route = createFileRoute("/api/threads/$threadId/run")({
 					// Wait for messages to be synced from Zero
 					// Zero mutations create the messages on the client, which sync to the server
 					// We need to wait for that sync to complete before proceeding
-					const [userMessageExists, assistantMessageExists] = await Promise.all([
-						waitForMessage(userMessageId),
-						waitForMessage(assistantMessageId),
-					]);
+					const [userMessageExists, assistantMessageExists] = await Promise.all(
+						[waitForMessage(userMessageId), waitForMessage(assistantMessageId)],
+					);
 
 					if (!userMessageExists) {
 						console.error(
@@ -92,12 +104,17 @@ export const Route = createFileRoute("/api/threads/$threadId/run")({
 							`[thread.run] Assistant message ${assistantMessageId} not found after waiting`,
 						);
 						return Response.json(
-							{ error: "Assistant message not found - Zero sync may have failed" },
+							{
+								error:
+									"Assistant message not found - Zero sync may have failed",
+							},
 							{ status: 404 },
 						);
 					}
 
-					console.log(`[thread.run] Messages synced, proceeding with agent run`);
+					console.log(
+						`[thread.run] Messages synced, proceeding with agent run`,
+					);
 
 					// Initialize streaming state for the assistant message
 					streamingManager.startStream(assistantMessageId);
@@ -105,8 +122,60 @@ export const Route = createFileRoute("/api/threads/$threadId/run")({
 					// Get worker tools from online workers
 					const workerTools = await createWorkerTools();
 
-					// Create agent configuration
-					const agentConfig = createAgent();
+					// Check if thread has an approved plan by querying the database directly
+					const db = getDb();
+					const [threadRow] = await db
+						.select()
+						.from(threads)
+						.where(eq(threads.id, threadId))
+						.limit(1);
+
+					let agentConfig = createAgent();
+
+					// Check if thread has an approved plan (plan field exists and plan_approved_at is set)
+					if (threadRow?.plan && threadRow.plan_approved_at) {
+						console.log(
+							`[thread.run] Thread has approved plan, injecting into system prompt`,
+						);
+
+						const plan = threadRow.plan as ThreadPlan;
+
+						// Build a system prompt that includes the plan with step IDs
+						const planSteps = plan.steps
+							.map(
+								(
+									step: {
+										id: string;
+										title: string;
+										description?: string;
+										status: string;
+									},
+									idx: number,
+								) =>
+									`${idx + 1}. [${step.id}] ${step.title}${step.description ? `: ${step.description}` : ""} (status: ${step.status})`,
+							)
+							.join("\n");
+
+						const planPrompt = `
+You are executing an approved plan for this task. The plan consists of the following steps:
+
+${planSteps}
+
+IMPORTANT: Track your progress through the plan using the update_plan_step tool:
+- Call update_plan_step with stepId and status="running" when you START a step
+- Call update_plan_step with stepId and status="completed" when you FINISH a step successfully
+- Call update_plan_step with stepId and status="failed" if you cannot complete a step
+
+Execute the steps in order. After completing each step, mark it as completed before moving to the next step. If you encounter issues or need clarification, ask the user.
+
+Confidence level: ${plan.confidence}
+${plan.questions ? `\nQuestions that were asked: ${plan.questions.join("; ")}` : ""}
+`;
+
+						agentConfig = createAgent({
+							systemPrompt: planPrompt,
+						});
+					}
 
 					// Run agent in background (non-blocking)
 					// The agent will stream results via streamingManager

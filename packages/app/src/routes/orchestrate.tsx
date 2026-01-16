@@ -9,30 +9,33 @@
  * - Focus Mode navigation from cards
  */
 
-import { useState, useMemo } from "react";
 import {
-	DndContext,
-	DragOverlay,
-	type DragEndEvent,
-	type DragStartEvent,
 	closestCorners,
+	DndContext,
+	type DragEndEvent,
+	DragOverlay,
+	type DragStartEvent,
 	KeyboardSensor,
 	PointerSensor,
 	useSensor,
 	useSensors,
 } from "@dnd-kit/core";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useOrchestratorData, type TaskWithExecution } from "@/hooks/use-orchestrator-data";
+import { useMemo, useState } from "react";
 import {
-	OrchestratorLayout,
-	AttentionBanner,
-	TaskColumn,
-	OrchestratorTaskModal,
-	TriageQueue,
 	ActivityFeed,
+	AttentionBanner,
+	OrchestratorLayout,
+	OrchestratorTaskModal,
+	TaskColumn,
+	TriageQueue,
 } from "@/components/orchestrator";
 import { OrchestratorTaskCard } from "@/components/orchestrator/OrchestratorTaskCard";
 import type { ColumnId } from "@/components/orchestrator/TaskColumn";
+import {
+	type TaskWithExecution,
+	useOrchestratorData,
+} from "@/hooks/use-orchestrator-data";
 import { queries, useZero } from "@/store/zero";
 import { mutators } from "@/store/zero-mutators";
 
@@ -41,13 +44,15 @@ export const Route = createFileRoute("/orchestrate")({
 	ssr: false,
 	validateSearch: (search: Record<string, unknown>) => ({
 		triage: search.triage === true || search.triage === "true",
-		view: typeof search.view === "string" && (search.view === "board" || search.view === "activity") 
-			? search.view 
-			: "board",
+		view:
+			typeof search.view === "string" &&
+			(search.view === "board" || search.view === "activity")
+				? search.view
+				: "board",
 	}),
 	loader: async ({ context }) => {
-		// Preload today's tasks and active threads
-		context.zero?.run(queries.tasks.today());
+		// Preload all incomplete tasks and active threads
+		context.zero?.run(queries.tasks.incomplete());
 		context.zero?.run(queries.threads.withActiveWork());
 	},
 });
@@ -66,7 +71,9 @@ function OrchestratorMode() {
 	} = useOrchestratorData();
 
 	// Modal state for task details
-	const [selectedTask, setSelectedTask] = useState<TaskWithExecution | null>(null);
+	const [selectedTask, setSelectedTask] = useState<TaskWithExecution | null>(
+		null,
+	);
 	const [modalOpen, setModalOpen] = useState(false);
 
 	// Drag state
@@ -75,7 +82,12 @@ function OrchestratorMode() {
 	// Create a map of all tasks for quick lookup
 	const allTasksMap = useMemo(() => {
 		const map = new Map<string, TaskWithExecution>();
-		for (const task of [...todoTasks, ...inProgressTasks, ...inReviewTasks, ...doneTasks]) {
+		for (const task of [
+			...todoTasks,
+			...inProgressTasks,
+			...inReviewTasks,
+			...doneTasks,
+		]) {
 			map.set(task.id, task);
 		}
 		return map;
@@ -196,23 +208,33 @@ function OrchestratorMode() {
 						<div className="flex items-center gap-4">
 							<h1 className="text-sm font-semibold">My Tasks</h1>
 							<div className="flex items-center gap-1">
-								<button 
+								<button
 									type="button"
-									onClick={() => navigate({ to: "/orchestrate", search: { triage, view: "board" } })}
+									onClick={() =>
+										navigate({
+											to: "/orchestrate",
+											search: { triage, view: "board" },
+										})
+									}
 									className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
-										view === "board" 
-											? "bg-accent text-accent-foreground" 
+										view === "board"
+											? "bg-accent text-accent-foreground"
 											: "text-muted-foreground hover:text-foreground hover:bg-accent/50"
 									}`}
 								>
 									Board
 								</button>
-								<button 
+								<button
 									type="button"
-									onClick={() => navigate({ to: "/orchestrate", search: { triage, view: "activity" } })}
+									onClick={() =>
+										navigate({
+											to: "/orchestrate",
+											search: { triage, view: "activity" },
+										})
+									}
 									className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
-										view === "activity" 
-											? "bg-accent text-accent-foreground" 
+										view === "activity"
+											? "bg-accent text-accent-foreground"
 											: "text-muted-foreground hover:text-foreground hover:bg-accent/50"
 									}`}
 								>
@@ -229,7 +251,9 @@ function OrchestratorMode() {
 					</div>
 				}
 				banner={
-					waitingThreadCount > 0 && <AttentionBanner count={waitingThreadCount} />
+					waitingThreadCount > 0 && (
+						<AttentionBanner count={waitingThreadCount} />
+					)
 				}
 				content={
 					view === "activity" ? (
@@ -279,10 +303,7 @@ function OrchestratorMode() {
 							{/* Drag overlay for visual feedback */}
 							<DragOverlay>
 								{activeTask && (
-									<OrchestratorTaskCard
-										task={activeTask}
-										isDragOverlay
-									/>
+									<OrchestratorTaskCard task={activeTask} isDragOverlay />
 								)}
 							</DragOverlay>
 						</DndContext>
