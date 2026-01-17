@@ -3,8 +3,17 @@
  * Integrates with existing ConversationView components
  */
 
-import { ChevronDown, Pause, Play, Sparkles, X } from "lucide-react";
+import {
+	ChevronDown,
+	HelpCircle,
+	MessageSquare,
+	Pause,
+	Play,
+	Sparkles,
+	X,
+} from "lucide-react";
 import { useCallback, useMemo } from "react";
+import { InputRequestCard } from "@/components/chat/InputRequestCard";
 import { MessageBubble } from "@/components/chat/MessageBubble";
 import { MessageInput } from "@/components/chat/MessageInput";
 import { Badge } from "@/components/ui/badge";
@@ -128,6 +137,48 @@ export function ThreadPanel({
 		onClose();
 	}, [thread.id, zero, onClose]);
 
+	// Custom renderer for request_user_input tool results
+	// Detects the tool by either:
+	// 1. tool_name === "request_user_input"
+	// 2. result contains waitingType: "question" (for cases where tool_name is NULL)
+	const toolResultRenderer = useCallback(
+		(toolName: string, result: unknown, _error: unknown) => {
+			// Type guard for the result shape
+			const resultObj = result as {
+				reason?: string;
+				questions?: string[];
+				waitingType?: string;
+				success?: boolean;
+			} | null;
+
+			// Detect request_user_input by tool name OR by result shape
+			const isRequestUserInput =
+				toolName === "request_user_input" ||
+				(resultObj?.waitingType === "question" && resultObj?.success === true);
+
+			if (!isRequestUserInput) {
+				return null;
+			}
+
+			// Extract reason and questions from the result
+			const reason = resultObj?.reason || "Please provide more information";
+			const questions = resultObj?.questions;
+
+			// Check if this is the active request (thread is currently waiting)
+			const isActive = thread.status === "waiting";
+
+			return (
+				<InputRequestCard
+					reason={reason}
+					questions={questions}
+					isActive={isActive}
+					onSubmit={handleSendMessage}
+				/>
+			);
+		},
+		[thread.status, handleSendMessage],
+	);
+
 	return (
 		<div className="h-full flex flex-col">
 			{/* Panel header */}
@@ -175,14 +226,15 @@ export function ThreadPanel({
 				</div>
 			</div>
 
-			{/* Waiting reason banner */}
-			{thread.status === "waiting" && thread.waitingReason && (
-				<div className="px-4 py-2 bg-orange-50 dark:bg-orange-950/30 border-b border-orange-200 dark:border-orange-900">
-					<p className="text-sm text-orange-700 dark:text-orange-300">
-						<strong>Waiting for:</strong> {thread.waitingReason}
-					</p>
-				</div>
-			)}
+			{/* Waiting reason banner - only for non-question types (questions are shown inline via InputRequestCard) */}
+			{thread.status === "waiting" &&
+				thread.waitingReason &&
+				thread.waitingType !== "question" && (
+					<WaitingBanner
+						reason={thread.waitingReason}
+						waitingType={thread.waitingType}
+					/>
+				)}
 
 			{/* Scrollable Content Area: Messages + Plan */}
 			<ScrollArea className="flex-1 p-0 w-full">
@@ -245,6 +297,7 @@ export function ThreadPanel({
 									key={message.id}
 									message={message}
 									parts={partsByMessageId.get(message.id)}
+									toolResultRenderer={toolResultRenderer}
 								/>
 							))}
 						</div>
@@ -255,9 +308,117 @@ export function ThreadPanel({
 			{/* Input */}
 			<div className="p-4 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-t border-border/40 flex-shrink-0">
 				<div className="max-w-3xl mx-auto">
-					<MessageInput onSend={handleSendMessage} disabled={isStreaming} />
+					{/* Contextual hint when waiting for user input */}
+					{thread.status === "waiting" && thread.waitingType === "question" && (
+						<div className="mb-2 flex items-center gap-2 text-sm text-muted-foreground">
+							<MessageSquare className="h-4 w-4" />
+							<span>Reply to continue the conversation</span>
+						</div>
+					)}
+					<MessageInput
+						onSend={handleSendMessage}
+						disabled={isStreaming}
+						placeholder={
+							thread.status === "waiting" && thread.waitingType === "question"
+								? "Type your response..."
+								: "Message Remy..."
+						}
+					/>
 				</div>
 			</div>
 		</div>
 	);
+}
+
+/**
+ * Enhanced waiting banner that parses and displays questions nicely
+ */
+function WaitingBanner({
+	reason,
+	waitingType,
+}: {
+	reason: string;
+	waitingType?: string;
+}) {
+	// Parse the reason to extract questions if present
+	// Format: "Main reason\n\nQuestions:\n1. Question one\n2. Question two"
+	const { mainReason, questions } = parseWaitingReason(reason);
+
+	const isQuestionType = waitingType === "question";
+
+	return (
+		<div className="px-4 py-3 bg-orange-50 dark:bg-orange-950/30 border-b border-orange-200 dark:border-orange-900">
+			<div className="flex items-start gap-3">
+				<div className="flex-shrink-0 mt-0.5">
+					<HelpCircle className="h-5 w-5 text-orange-600 dark:text-orange-400" />
+				</div>
+				<div className="flex-1 min-w-0">
+					<p className="text-sm font-medium text-orange-800 dark:text-orange-200 mb-1">
+						{isQuestionType ? "Remy needs your input" : "Waiting"}
+					</p>
+					<p className="text-sm text-orange-700 dark:text-orange-300">
+						{mainReason}
+					</p>
+
+					{questions.length > 0 && (
+						<ol className="mt-3 space-y-2 list-none">
+							{questions.map((question, idx) => (
+								<li
+									key={question.slice(0, 50)}
+									className="flex items-start gap-2 text-sm text-orange-700 dark:text-orange-300"
+								>
+									<span className="flex-shrink-0 w-5 h-5 rounded-full bg-orange-200 dark:bg-orange-800 flex items-center justify-center text-xs font-medium text-orange-800 dark:text-orange-200">
+										{idx + 1}
+									</span>
+									<span>{question}</span>
+								</li>
+							))}
+						</ol>
+					)}
+				</div>
+			</div>
+		</div>
+	);
+}
+
+/**
+ * Parse waiting reason to extract main reason and questions
+ */
+function parseWaitingReason(reason: string): {
+	mainReason: string;
+	questions: string[];
+} {
+	// Check if reason contains "Questions:" section
+	const questionsMarker = "\n\nQuestions:\n";
+	const markerIndex = reason.indexOf(questionsMarker);
+
+	if (markerIndex === -1) {
+		// No questions section, check for numbered list pattern directly
+		const lines = reason.split("\n").filter((l) => l.trim());
+		const numberedPattern = /^\d+\.\s+/;
+
+		// If all lines (or most) are numbered, treat as questions
+		const numberedLines = lines.filter((l) => numberedPattern.test(l.trim()));
+		if (numberedLines.length >= 2 && numberedLines.length === lines.length) {
+			return {
+				mainReason: "Please answer the following questions:",
+				questions: numberedLines.map((l) => l.replace(numberedPattern, "").trim()),
+			};
+		}
+
+		return { mainReason: reason, questions: [] };
+	}
+
+	// Split into main reason and questions
+	const mainReason = reason.substring(0, markerIndex).trim();
+	const questionsSection = reason.substring(markerIndex + questionsMarker.length);
+
+	// Parse numbered questions (e.g., "1. Question one")
+	const questions = questionsSection
+		.split("\n")
+		.map((line) => line.trim())
+		.filter((line) => /^\d+\.\s+/.test(line))
+		.map((line) => line.replace(/^\d+\.\s+/, "").trim());
+
+	return { mainReason, questions };
 }

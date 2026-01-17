@@ -37,6 +37,12 @@ interface MessagePartData {
 
 interface MessagePartProps {
 	part: MessagePartData;
+	/** Custom renderer for specific tool results */
+	toolResultRenderer?: (
+		toolName: string,
+		result: unknown,
+		error: unknown,
+	) => React.ReactNode | null;
 }
 
 /**
@@ -234,6 +240,7 @@ const ToolResultPart = memo(function ToolResultPart({
  */
 export const MessagePart = memo(function MessagePart({
 	part,
+	toolResultRenderer,
 }: MessagePartProps) {
 	// Text content
 	if (part.type === "text" && part.content) {
@@ -256,8 +263,21 @@ export const MessagePart = memo(function MessagePart({
 		);
 	}
 
-	// Tool result
+	// Tool result - check for custom renderer first
 	if (part.type === "tool_result") {
+		// Try custom renderer if provided
+		if (toolResultRenderer && part.tool_name) {
+			const customRender = toolResultRenderer(
+				part.tool_name,
+				part.tool_result,
+				part.tool_error,
+			);
+			if (customRender !== null) {
+				return <>{customRender}</>;
+			}
+		}
+
+		// Default tool result display
 		return <ToolResultPart result={part.tool_result} error={part.tool_error} />;
 	}
 

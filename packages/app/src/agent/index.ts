@@ -25,6 +25,7 @@ import {
 import { streamingManager } from "@/streaming/manager";
 import { createModel, getDefaultModelConfig } from "./model-factory";
 import { createPlanStepTool } from "./plan-tracker";
+import { createThreadControlTools } from "./thread-control";
 
 /**
  * Agent configuration
@@ -40,7 +41,17 @@ export interface AgentConfig {
  */
 const DEFAULT_SYSTEM_PROMPT = `You are a helpful AI assistant with access to tools.
 When using tools, explain what you're doing and why.
-Be concise but thorough in your responses.`;
+Be concise but thorough in your responses.
+
+## Requesting User Input
+
+When you need information from the user to proceed, use the request_user_input tool:
+- Call request_user_input when you're missing required details (dates, names, preferences)
+- Call request_user_input when you need a decision or choice from the user
+- Call request_user_input when instructions are ambiguous and you need clarification
+
+IMPORTANT: After calling request_user_input, STOP and wait. Do not continue with other actions.
+The thread will be paused until the user responds. Your message should clearly explain what you need.`;
 
 /**
  * Create an agent configuration
@@ -85,9 +96,10 @@ export async function runAgentWithStreaming(
 	// Note: The caller (thread.run endpoint) ensures user and assistant messages
 	// exist in the database before calling this function.
 
-	// Add plan step tracking tool
+	// Add plan step tracking tool and thread control tools
 	const planStepTool = createPlanStepTool(threadId);
-	const allTools = { ...workerTools, ...planStepTool };
+	const threadControlTools = createThreadControlTools(threadId);
+	const allTools = { ...workerTools, ...planStepTool, ...threadControlTools };
 
 	// Get conversation history with parts
 	const messages = await getThreadMessagesWithParts(threadId);
@@ -130,30 +142,65 @@ export async function runAgentWithStreaming(
 			tools: allTools,
 			stopWhen: stepCountIs(agentConfig.maxSteps),
 			onStepFinish: async ({ toolCalls, toolResults }) => {
-				// Note: tool_call parts are created by executeOnWorker in the executor
-				// We just log here for debugging
+				const execContext = getToolExecutionContext();
+
+				// Create tool_call parts for built-in tools (non-worker tools)
+				// Worker tools create their own parts via executeOnWorker
 				if (toolCalls && toolCalls.length > 0) {
 					for (const tc of toolCalls) {
-						console.log(
-							`[agent] Tool call completed: ${tc.toolName} (${tc.toolCallId})`,
-						);
+						// Check if this is a worker tool (has remy: prefix or was already created)
+						// Worker tool names follow pattern: remy__workerId__toolName
+						const isWorkerTool = tc.toolName.startsWith("remy__");
+
+						if (!isWorkerTool && execContext) {
+							// This is a built-in tool - create tool_call part
+							const partIndex = execContext.nextPartIndex++;
+
+							await createPart({
+								messageId: assistantMessageId,
+								partIndex,
+								type: "tool_call",
+								status: "completed",
+								toolCallId: tc.toolCallId,
+								toolName: tc.toolName,
+								toolArguments: "input" in tc ? tc.input : undefined,
+							});
+
+							// Notify streaming manager
+							streamingManager.addPart(assistantMessageId, partIndex, {
+								type: "tool_call",
+								status: "completed",
+								tool_call_id: tc.toolCallId,
+								tool_name: tc.toolName,
+							});
+							streamingManager.completePart(assistantMessageId, partIndex);
+
+							console.log(
+								`[agent] Created tool_call part ${partIndex}: ${tc.toolName} (${tc.toolCallId})`,
+							);
+						} else {
+							console.log(
+								`[agent] Tool call completed: ${tc.toolName} (${tc.toolCallId})`,
+							);
+						}
 					}
 				}
 
-				// Handle tool results - create tool_result parts
+				// Handle tool results - create tool_result parts with toolName
 				if (toolResults && toolResults.length > 0) {
-					const execContext = getToolExecutionContext();
 					for (const tr of toolResults) {
 						// Get next part index from context
 						const partIndex = execContext ? execContext.nextPartIndex++ : 0;
 
-						// Create tool_result part in database
+						// Create tool_result part in database with toolName
+						// AI SDK uses 'output' for the result value
 						await createPart({
 							messageId: assistantMessageId,
 							partIndex,
 							type: "tool_result",
 							status: "completed",
 							toolCallId: tr.toolCallId,
+							toolName: tr.toolName,
 							toolResult: "output" in tr ? tr.output : undefined,
 							toolError: "error" in tr && tr.error ? tr.error : undefined,
 						});
@@ -163,11 +210,12 @@ export async function runAgentWithStreaming(
 							type: "tool_result",
 							status: "completed",
 							tool_call_id: tr.toolCallId,
+							tool_name: tr.toolName,
 						});
 						streamingManager.completePart(assistantMessageId, partIndex);
 
 						console.log(
-							`[agent] Tool result part ${partIndex}: ${tr.toolCallId}`,
+							`[agent] Tool result part ${partIndex}: ${tr.toolName} (${tr.toolCallId})`,
 						);
 					}
 				}
@@ -229,83 +277,149 @@ export async function runAgentWithStreaming(
 /**
  * Convert MessageWithParts to ModelMessage for AI SDK
  *
+ * Handles the Anthropic constraint that tool_use (tool calls) in an assistant message
+ * must be followed by tool_result blocks in a separate "tool" role message.
+ *
+ * If an assistant message contains both tool_calls and tool_results (which happens
+ * when we store everything in one DB message), we split it into:
+ * 1. Assistant message with text + tool_calls
+ * 2. Tool message (role="tool") with tool_results
+ *
  * Filters out:
  * - Error messages (incomplete/failed streaming)
  * - Messages that result in empty content arrays
  */
 function convertToModelMessages(messages: MessageWithParts[]): ModelMessage[] {
-	return messages
-		.filter((msg) => msg.status !== "error")
-		.map((msg): ModelMessage | null => {
-			// For messages with parts, reconstruct the content from parts
-			if (msg.parts && msg.parts.length > 0) {
-				// Build content from parts
-				const content: Array<{
-					type: string;
-					text?: string;
-					[key: string]: unknown;
-				}> = [];
+	console.log(
+		`[agent] Converting ${messages.length} messages to model format`,
+	);
 
-				for (const part of msg.parts) {
-					if (part.type === "text" && part.content) {
-						content.push({ type: "text", text: part.content });
-					} else if (part.type === "tool_call") {
-						// Skip tool_call parts with missing required fields
-						if (!part.tool_call_id || !part.tool_name) {
-							console.warn(
-								`[agent] Skipping tool_call part with missing fields: ${part.id}`,
-							);
-							continue;
-						}
-						// Ensure args is always an object (API requires non-null input)
-						const args =
-							part.tool_arguments && typeof part.tool_arguments === "object"
-								? part.tool_arguments
-								: {};
-						content.push({
-							type: "tool-call",
-							toolCallId: part.tool_call_id,
-							toolName: part.tool_name,
-							args,
-						});
-					} else if (part.type === "tool_result") {
-						// Skip tool_result parts with missing required fields
-						if (!part.tool_call_id || !part.tool_name) {
-							console.warn(
-								`[agent] Skipping tool_result part with missing fields: ${part.id}`,
-							);
-							continue;
-						}
-						content.push({
-							type: "tool-result",
-							toolCallId: part.tool_call_id,
-							toolName: part.tool_name,
-							result: part.tool_result,
-							isError: !!part.tool_error,
-						});
+	const result: ModelMessage[] = [];
+
+	for (const msg of messages) {
+		// Skip error messages
+		if (msg.status === "error") {
+			continue;
+		}
+
+		// For messages with parts, reconstruct the content from parts
+		if (msg.parts && msg.parts.length > 0) {
+			// Separate parts into different categories
+			const textParts: Array<{ type: "text"; text: string }> = [];
+			const toolCallParts: Array<{
+				type: "tool-call";
+				toolCallId: string;
+				toolName: string;
+				input: unknown;
+			}> = [];
+			const toolResultParts: Array<{
+				type: "tool-result";
+				toolCallId: string;
+				toolName: string;
+				output: { type: "json"; value: unknown };
+			}> = [];
+
+			for (const part of msg.parts) {
+				if (part.type === "text" && part.content) {
+					textParts.push({ type: "text", text: part.content });
+				} else if (part.type === "tool_call") {
+					// Skip tool_call parts with missing required fields
+					if (!part.tool_call_id || !part.tool_name) {
+						console.warn(
+							`[agent] Skipping tool_call part with missing fields: ${part.id}`,
+						);
+						continue;
 					}
+					// AI SDK uses 'input' not 'args' for tool call arguments
+					const input =
+						part.tool_arguments && typeof part.tool_arguments === "object"
+							? part.tool_arguments
+							: {};
+					toolCallParts.push({
+						type: "tool-call",
+						toolCallId: part.tool_call_id,
+						toolName: part.tool_name,
+						input,
+					});
+				} else if (part.type === "tool_result") {
+					// Skip tool_result parts with missing required fields
+					if (!part.tool_call_id || !part.tool_name) {
+						console.warn(
+							`[agent] Skipping tool_result part with missing fields: ${part.id}`,
+						);
+						continue;
+					}
+					// AI SDK expects ToolResultOutput which is a discriminated union:
+					// { type: 'text', value: string } | { type: 'json', value: JSONValue }
+					toolResultParts.push({
+						type: "tool-result",
+						toolCallId: part.tool_call_id,
+						toolName: part.tool_name,
+						output: {
+							type: "json" as const,
+							value: part.tool_result ?? {},
+						},
+					});
 				}
-
-				// Skip messages with empty content arrays (e.g., streaming messages with no content yet)
-				if (content.length === 0) {
-					return null;
-				}
-
-				return {
-					role: msg.role,
-					content,
-				} as ModelMessage;
 			}
 
-			// For messages without parts (legacy), skip if content is empty
-			if (!msg.content) {
-				return null;
+			// For assistant messages with tool calls, we need to handle specially
+			if (msg.role === "assistant") {
+				// Build assistant message content (text + tool calls, NO tool results)
+				const assistantContent = [...textParts, ...toolCallParts];
+
+				if (assistantContent.length > 0) {
+					console.log(
+						`[agent] Assistant message ${msg.id}: ${assistantContent.length} parts`,
+						assistantContent.map((c) => c.type),
+					);
+					result.push({
+						role: "assistant",
+						content: assistantContent,
+					} as ModelMessage);
+				}
+
+				// If there are tool results, add them as a separate "tool" role message
+				// This is required by Anthropic's API
+				if (toolResultParts.length > 0) {
+					console.log(
+						`[agent] Tool results for message ${msg.id}: ${toolResultParts.length} results`,
+					);
+					result.push({
+						role: "tool",
+						content: toolResultParts,
+					} as ModelMessage);
+				}
+			} else {
+				// For user messages, just include all content (typically just text)
+				const content = [...textParts];
+
+				if (content.length > 0) {
+					console.log(
+						`[agent] User message ${msg.id}: ${content.length} parts`,
+						content.map((c) => c.type),
+					);
+					result.push({
+						role: msg.role,
+						content,
+					} as ModelMessage);
+				}
 			}
 
-			return {
-				role: msg.role,
-				content: msg.content,
-			} as ModelMessage;
-		})
-		.filter((msg): msg is ModelMessage => msg !== null);
+			continue;
+		}
+
+		// For messages without parts (legacy), skip if content is empty
+		if (!msg.content) {
+			continue;
+		}
+
+		result.push({
+			role: msg.role,
+			content: msg.content,
+		} as ModelMessage);
+	}
+
+	console.log(`[agent] Converted to ${result.length} model messages`);
+	return result;
 }
