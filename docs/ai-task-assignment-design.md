@@ -1,8 +1,8 @@
 # AI Task Assignment & Orchestration UX Design
 
-**Status:** Backend Integration Complete - End-to-End Flow Working
+**Status:** Human-in-the-Loop Complete - Full Execution Flow Working
 **Date:** 2025-01-16
-**Last Updated:** 2026-01-16
+**Last Updated:** 2026-01-17
 **Based on:** Devin UX Research, AI Orchestrator UX Patterns, Current Remy Implementation
 
 ---
@@ -11,7 +11,7 @@
 
 ### Summary
 
-The AI Task Assignment feature is now **functional end-to-end**. Users can assign tasks to AI, review generated plans, approve them, and the AI will start executing.
+The AI Task Assignment feature is now **functional end-to-end with human-in-the-loop support**. Users can assign tasks to AI, review generated plans, approve them, and the AI will execute - pausing to request user input when needed via an inline generative UI widget.
 
 ### What's Working
 
@@ -20,6 +20,8 @@ The AI Task Assignment feature is now **functional end-to-end**. Users can assig
 3. **Plan Review** - User sees plan in Focus Mode with approve/reject buttons
 4. **Execution Trigger** - Approving a plan creates messages and triggers AI execution
 5. **Kanban Board** - Shows all incomplete tasks grouped by execution state (Todo/In Progress/In Review/Done)
+6. **Human-in-the-Loop** - AI can pause and request user input via `request_user_input` tool
+7. **InputRequestCard** - Generative UI widget displays questions inline in message stream with response form
 
 ### Completed (All P0 Items)
 
@@ -65,7 +67,9 @@ Done                    (task.status)        n/a
 
 | Phase | Item | Priority | Notes |
 |-------|------|----------|-------|
-| **3.2** | Agent actually calls `update_plan_step` during execution | P1 | Tool exists but needs prompting |
+| **3.2** | Agent actually calls `update_plan_step` during execution | ✅ Done | Enhanced system prompt with mandatory instructions |
+| **3.4** | `request_user_input` tool for HIL patterns | ✅ Done | Agent can pause and request info |
+| **3.5** | InputRequestCard generative UI widget | ✅ Done | Inline form in message stream |
 | **6** | Bulk Assignment (multi-select, BulkAssignModal) | P1 | |
 | **7** | Browser Notifications | P2 | |
 | **8** | Knowledge System (capture, management, application) | P2 | Requires new table |
@@ -78,6 +82,7 @@ Done                    (task.status)        n/a
 packages/app/src/routes/api/zero/mutate.ts      ✅ Triggers plan generation on assignToAI
 packages/app/src/agent/plan-generator.ts        ✅ Claude-powered plan generation
 packages/app/src/agent/plan-tracker.ts          ✅ update_plan_step tool for agents
+packages/app/src/agent/thread-control.ts        ✅ request_user_input tool for HIL
 packages/app/src/routes/api/threads/$threadId.run.ts  ✅ Injects plan into agent context
 ```
 
@@ -94,7 +99,12 @@ packages/app/src/components/orchestrator/
 packages/app/src/components/focus/
   PlanReviewCard.tsx        ✅ (approve triggers execution)
   TaskDetailView.tsx        ✅ (shows plan review UI)
-  ThreadPanel.tsx           ✅ (shows plan in thread view)
+  ThreadPanel.tsx           ✅ (shows plan in thread view, toolResultRenderer for HIL)
+
+packages/app/src/components/chat/
+  InputRequestCard.tsx      ✅ (generative UI for request_user_input)
+  MessagePart.tsx           ✅ (toolResultRenderer support)
+  MessageBubble.tsx         ✅ (passes toolResultRenderer)
 ```
 
 **Hooks & State:**
@@ -960,6 +970,56 @@ knowledge: {
 **Files modified:**
 - `packages/app/src/components/focus/ThreadPanel.tsx` ✅
 - `packages/app/src/components/orchestrator/OrchestratorTaskCard.tsx` ✅
+
+#### 3.4 Human-in-the-Loop Tool ✅ COMPLETE
+- [x] Backend: `request_user_input` tool for agents to pause and request info
+- [x] Tool sets thread to `waiting` state with `waiting_type: 'question'`
+- [x] System prompt instructs AI when to use the tool
+- [x] Thread auto-resumes when user responds (existing flow)
+
+**How it works:**
+1. AI realizes it needs user input (missing details, decisions, clarification)
+2. AI calls `request_user_input({ reason: "Need ceremony details", questions: [...] })`
+3. Tool updates thread: `status: 'waiting'`, `waiting_type: 'question'`, `waiting_reason: ...`
+4. Agent run completes (doesn't continue looping)
+5. User sees thread in orchestrator with orange "Waiting" badge
+6. User responds in ThreadPanel
+7. ThreadPanel auto-resumes thread (existing implementation)
+8. AI continues execution with the new context
+
+**Files created:**
+- `packages/tools/src/thread/index.ts` ✅ (reusable plugin for @remy/tools)
+- `packages/app/src/agent/thread-control.ts` ✅ (AI SDK compatible tool)
+
+**Files modified:**
+- `packages/tools/src/index.ts` ✅ (exports ThreadPlugin)
+- `packages/app/src/agent/index.ts` ✅ (integrates thread control tools)
+- `packages/app/src/routes/api/threads/$threadId.run.ts` ✅ (updated system prompt)
+
+#### 3.5 InputRequestCard Generative UI Widget ✅ COMPLETE
+- [x] Create `InputRequestCard` component for inline question display
+- [x] Shows questions as numbered list with textarea for response
+- [x] Interactive when thread is waiting, compact "Answered" state after
+- [x] Integrated via `toolResultRenderer` pattern in MessagePart
+- [x] Removed duplicate WaitingBanner for question types
+
+**How it works:**
+1. AI calls `request_user_input` tool with reason and questions
+2. Tool result is stored in message_parts with `tool_name` and `tool_result`
+3. `MessagePart` component receives `toolResultRenderer` from `ThreadPanel`
+4. Renderer detects `request_user_input` results and renders `InputRequestCard`
+5. Card shows interactive form when `thread.status === 'waiting'`
+6. User submits response → `handleSendMessage` resumes thread
+7. Card collapses to "Answered" state after thread resumes
+
+**Files created:**
+- `packages/app/src/components/chat/InputRequestCard.tsx` ✅
+
+**Files modified:**
+- `packages/app/src/components/chat/MessagePart.tsx` ✅ (added toolResultRenderer prop)
+- `packages/app/src/components/chat/MessageBubble.tsx` ✅ (passes toolResultRenderer)
+- `packages/app/src/components/task-details/ThreadPanel.tsx` ✅ (creates toolResultRenderer, hides banner for questions)
+- `packages/app/src/agent/index.ts` ✅ (saves tool_call parts for built-in tools, saves tool_name on tool_result, fixed AI SDK message format for Anthropic)
 
 ### Phase 4: Activity Feed (P1)
 
