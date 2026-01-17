@@ -36,11 +36,18 @@ interface MessageBubbleProps {
 	message: ZeroMessage;
 	/** Pre-fetched parts from parent (avoids N+1 queries) */
 	parts?: ZeroMessagePart[];
+	/** Custom renderer for specific tool results (e.g., InputRequestCard) */
+	toolResultRenderer?: (
+		toolName: string,
+		result: unknown,
+		error: unknown,
+	) => React.ReactNode | null;
 }
 
 export const MessageBubble = memo(function MessageBubble({
 	message,
 	parts: preFetchedParts,
+	toolResultRenderer,
 }: MessageBubbleProps) {
 	const isUser = message.role === "user";
 	const messageStatus = message.status || "completed";
@@ -123,7 +130,11 @@ export const MessageBubble = memo(function MessageBubble({
 					{shouldRenderParts && parts.length > 0 && (
 						<div className="space-y-2">
 							{parts.map((part) => (
-								<MessagePart key={part.part_index} part={part} />
+								<MessagePart
+									key={part.part_index}
+									part={part}
+									toolResultRenderer={toolResultRenderer}
+								/>
 							))}
 						</div>
 					)}
