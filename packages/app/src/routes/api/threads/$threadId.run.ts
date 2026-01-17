@@ -161,15 +161,41 @@ You are executing an approved plan for this task. The plan consists of the follo
 
 ${planSteps}
 
-IMPORTANT: Track your progress through the plan using the update_plan_step tool:
-- Call update_plan_step with stepId and status="running" when you START a step
-- Call update_plan_step with stepId and status="completed" when you FINISH a step successfully
-- Call update_plan_step with stepId and status="failed" if you cannot complete a step
+## ⚠️ MANDATORY: Progress Tracking with update_plan_step
 
-Execute the steps in order. After completing each step, mark it as completed before moving to the next step. If you encounter issues or need clarification, ask the user.
+You MUST call the update_plan_step tool to track your progress. This is NOT optional:
+
+1. **Before starting each step**: Call update_plan_step(stepId="step-X", status="running")
+   Example: update_plan_step(stepId="step-1", status="running")
+
+2. **After completing each step**: Call update_plan_step(stepId="step-X", status="completed")
+   Example: update_plan_step(stepId="step-1", status="completed")
+
+3. **If a step fails**: Call update_plan_step(stepId="step-X", status="failed")
+   Example: update_plan_step(stepId="step-1", status="failed")
+
+The user is watching real-time progress updates in the UI. Without these calls, they won't see which step you're working on.
+
+## Requesting User Input
+
+When you need information from the user to proceed, use the request_user_input tool:
+- Call request_user_input when you're missing required details (dates, names, preferences)
+- Call request_user_input when you need a decision or choice from the user
+- Call request_user_input when instructions are ambiguous and you need clarification
+
+IMPORTANT: After calling request_user_input, STOP and wait. Do not continue with other actions.
+The thread will be paused until the user responds. Your message should clearly explain what you need.
+
+## Execution Guidelines
+
+1. Execute steps in order
+2. **ALWAYS** call update_plan_step before and after each step
+3. Mark each step as completed before moving to the next
+4. If you need information to complete a step, use request_user_input and wait
+5. Do not guess or assume - ask the user when uncertain
 
 Confidence level: ${plan.confidence}
-${plan.questions ? `\nQuestions that were asked: ${plan.questions.join("; ")}` : ""}
+${plan.questions ? `\nQuestions that were asked during planning: ${plan.questions.join("; ")}` : ""}
 `;
 
 						agentConfig = createAgent({
