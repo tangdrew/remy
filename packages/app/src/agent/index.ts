@@ -17,6 +17,9 @@ import {
 	type MessageWithParts,
 	updateMessage,
 } from "@/db/queries/messages";
+import { eq } from "drizzle-orm";
+import { getDb } from "@/db/instance";
+import { threads } from "@/db/schema";
 import {
 	clearToolExecutionContext,
 	getToolExecutionContext,
@@ -26,6 +29,14 @@ import { streamingManager } from "@/streaming/manager";
 import { createModel, getDefaultModelConfig } from "./model-factory";
 import { createPlanStepTool } from "./plan-tracker";
 import { createThreadControlTools } from "./thread-control";
+import {
+	createHarness,
+	type HarnessType,
+	type HarnessToolDefinition,
+	type AgentEvent,
+	type ConversationMessage,
+	type MessageContent,
+} from "./harness";
 
 /**
  * Agent configuration
@@ -272,6 +283,349 @@ export async function runAgentWithStreaming(
 		// Always clear the tool execution context
 		clearToolExecutionContext();
 	}
+}
+
+/**
+ * Run agent with harness abstraction
+ *
+ * This function uses the harness abstraction layer to run agents across different SDKs
+ * (Vercel AI SDK, Claude Code, etc.) while maintaining Zero as the source of truth.
+ *
+ * @param threadId - Thread ID for conversation context
+ * @param assistantMessageId - Pre-created assistant message ID
+ * @param workerTools - Worker tools from createWorkerTools
+ * @param harnessType - Harness type to use (defaults to 'vercel')
+ * @param systemPrompt - Optional system prompt override
+ */
+export async function runAgentWithHarness(
+	threadId: string,
+	assistantMessageId: string,
+	workerTools: Record<string, Tool>,
+	harnessType: HarnessType = "vercel",
+	systemPrompt?: string,
+): Promise<void> {
+	console.log(
+		`[agent] Starting harness (${harnessType}) for message ${assistantMessageId} in thread ${threadId}`,
+	);
+
+	// Create harness instance
+	const harness = createHarness({ type: harnessType });
+
+	// Add plan step tracking tool and thread control tools (same as runAgentWithStreaming)
+	const planStepTool = createPlanStepTool(threadId);
+	const threadControlTools = createThreadControlTools(threadId);
+	const allTools = { ...workerTools, ...planStepTool, ...threadControlTools };
+
+	// Convert all tools to harness format
+	const harnessTools: Record<string, HarnessToolDefinition> = {};
+	for (const [name, tool] of Object.entries(allTools)) {
+		harnessTools[name] = {
+			name,
+			description: tool.description || "",
+			parameters: tool.inputSchema || { type: "object", properties: {} },
+			execute: tool.execute as (args: Record<string, unknown>) => Promise<unknown>,
+		};
+	}
+
+	// Get conversation history
+	const messages = await getThreadMessagesWithParts(threadId);
+	const conversationMessages = convertToConversationMessages(messages);
+
+	// Get the last user message as prompt
+	const lastUserMessage = messages
+		.filter((m) => m.role === "user")
+		.pop();
+	
+	// Extract user prompt - check both direct content and message parts
+	let userPrompt = lastUserMessage?.content || "";
+	if (!userPrompt && lastUserMessage?.parts) {
+		// Try to get content from text parts
+		const textPart = lastUserMessage.parts.find((p) => p.type === "text");
+		userPrompt = textPart?.content || "";
+	}
+	
+	if (!userPrompt) {
+		console.error(`[agent] No user prompt found for thread ${threadId}`);
+		throw new Error("No user prompt found");
+	}
+	
+	console.log(`[agent] User prompt: ${userPrompt.substring(0, 100)}...`);
+
+	// Set up tool execution context
+	setToolExecutionContext({
+		messageId: assistantMessageId,
+		threadId,
+		nextPartIndex: 1, // Text part is always 0
+	});
+
+	let textContent = "";
+	let textPartId: string | null = null;
+
+	try {
+		// Create initial text part (always part 0)
+		const textPart = await createPart({
+			messageId: assistantMessageId,
+			partIndex: 0,
+			type: "text",
+			status: "streaming",
+			content: "",
+		});
+		textPartId = textPart.id;
+
+		// Add the initial text part to the stream
+		streamingManager.addPart(assistantMessageId, 0, {
+			type: "text",
+			status: "streaming",
+		});
+
+		// Run harness and process events
+		for await (const event of harness.run({
+			prompt: userPrompt,
+			systemPrompt: systemPrompt || DEFAULT_SYSTEM_PROMPT,
+			tools: harnessTools,
+			messages: conversationMessages,
+			maxSteps: 20,
+		})) {
+			await handleAgentEvent(event, assistantMessageId, (delta) => {
+				textContent += delta;
+			});
+		}
+
+		// Update text part with final content
+		if (textPartId) {
+			await updatePart(textPartId, {
+				content: textContent,
+				status: "completed",
+			});
+		}
+		streamingManager.completePart(assistantMessageId, 0);
+
+		// Update message status to completed
+		await updateMessage(assistantMessageId, { status: "completed" });
+		streamingManager.completeStream(assistantMessageId);
+
+		console.log(
+			`[agent] Harness execution completed for message ${assistantMessageId}`,
+		);
+
+		// Schedule cleanup
+		streamingManager.cleanup(assistantMessageId);
+	} catch (error) {
+		const errorMessage =
+			error instanceof Error ? error.message : "Unknown error";
+		console.error(
+			`[agent] Harness error for message ${assistantMessageId}:`,
+			errorMessage,
+		);
+
+		// Update message to error status
+		await updateMessage(assistantMessageId, {
+			status: "error",
+			error: errorMessage,
+		});
+
+		// Notify streaming manager of error
+		streamingManager.errorStream(assistantMessageId, errorMessage);
+
+		throw error;
+	} finally {
+		// Always clear the tool execution context
+		clearToolExecutionContext();
+	}
+}
+
+/**
+ * Handle agent events from harness
+ *
+ * Persists events to Zero and broadcasts via streamingManager
+ */
+async function handleAgentEvent(
+	event: AgentEvent,
+	assistantMessageId: string,
+	onTextDelta: (delta: string) => void,
+): Promise<void> {
+	const execContext = getToolExecutionContext();
+
+	switch (event.type) {
+		case "text":
+			// Accumulate text and push delta
+			onTextDelta(event.content);
+			streamingManager.pushDelta(assistantMessageId, 0, event.content);
+			break;
+
+		case "tool_call": {
+			if (!execContext) break;
+
+			const partIndex = execContext.nextPartIndex++;
+
+			// Create tool_call part
+			await createPart({
+				messageId: assistantMessageId,
+				partIndex,
+				type: "tool_call",
+				status: "completed",
+				toolCallId: event.toolCallId,
+				toolName: event.toolName,
+				toolArguments: event.arguments,
+			});
+
+			// Notify streaming manager
+			streamingManager.addPart(assistantMessageId, partIndex, {
+				type: "tool_call",
+				status: "completed",
+				tool_call_id: event.toolCallId,
+				tool_name: event.toolName,
+			});
+			streamingManager.completePart(assistantMessageId, partIndex);
+
+			console.log(
+				`[agent] Created tool_call part ${partIndex}: ${event.toolName} (${event.toolCallId})`,
+			);
+
+			// If this is an AskUserQuestion tool call, set the thread to waiting state
+			if (event.toolName === "AskUserQuestion") {
+				const db = getDb();
+				const args = event.arguments as { questions?: Array<{ header: string }> };
+				const questionSummary = args.questions 
+					? `Answer ${args.questions.length} question${args.questions.length > 1 ? 's' : ''}: ${args.questions.map(q => q.header).join(', ')}`
+					: 'Please answer the questions';
+				
+				await db
+					.update(threads)
+					.set({
+						status: "waiting",
+						waiting_reason: questionSummary,
+						waiting_type: "question",
+						waiting_since: new Date().toISOString(),
+						updated_at: new Date().toISOString(),
+					})
+					.where(eq(threads.id, execContext.threadId));
+				
+				console.log(`[agent] Set thread ${execContext.threadId} to waiting state for AskUserQuestion`);
+			}
+			break;
+		}
+
+		case "tool_result": {
+			if (!execContext) break;
+
+			const partIndex = execContext.nextPartIndex++;
+
+			// Create tool_result part
+			await createPart({
+				messageId: assistantMessageId,
+				partIndex,
+				type: "tool_result",
+				status: "completed",
+				toolCallId: event.toolCallId,
+				toolName: event.toolName,
+				toolResult: event.result,
+				toolError: event.error,
+			});
+
+			// Notify streaming manager
+			streamingManager.addPart(assistantMessageId, partIndex, {
+				type: "tool_result",
+				status: "completed",
+				tool_call_id: event.toolCallId,
+				tool_name: event.toolName,
+			});
+			streamingManager.completePart(assistantMessageId, partIndex);
+
+			console.log(
+				`[agent] Tool result part ${partIndex}: ${event.toolName} (${event.toolCallId})`,
+			);
+			break;
+		}
+
+		case "error":
+			console.error(`[agent] Harness error event:`, event.error);
+			break;
+
+		case "done":
+			console.log(`[agent] Harness done: ${event.reason}`);
+			break;
+
+		case "session_init":
+			console.log(`[agent] Session initialized: ${event.sessionId}`);
+			break;
+
+		default:
+			console.warn(`[agent] Unknown event type:`, event);
+			break;
+	}
+}
+
+/**
+ * Convert MessageWithParts to ConversationMessage for harness
+ *
+ * Similar to convertToModelMessages but produces the harness-specific format
+ */
+function convertToConversationMessages(
+	messages: MessageWithParts[],
+): ConversationMessage[] {
+	const result: ConversationMessage[] = [];
+
+	for (const msg of messages) {
+		// Skip error messages
+		if (msg.status === "error") {
+			continue;
+		}
+
+		// For messages with parts, reconstruct the content from parts
+		if (msg.parts && msg.parts.length > 0) {
+			const content: MessageContent[] = [];
+
+			for (const part of msg.parts) {
+				if (part.type === "text" && part.content) {
+					content.push({ type: "text", text: part.content });
+				} else if (part.type === "tool_call") {
+					if (!part.tool_call_id || !part.tool_name) continue;
+
+					content.push({
+						type: "tool-call",
+						toolCallId: part.tool_call_id,
+						toolName: part.tool_name,
+						input:
+							part.tool_arguments && typeof part.tool_arguments === "object"
+								? (part.tool_arguments as Record<string, unknown>)
+								: {},
+					});
+				} else if (part.type === "tool_result") {
+					if (!part.tool_call_id || !part.tool_name) continue;
+
+					content.push({
+						type: "tool-result",
+						toolCallId: part.tool_call_id,
+						toolName: part.tool_name,
+						output: part.tool_result ?? {},
+						error: part.tool_error ? String(part.tool_error) : undefined,
+					});
+				}
+			}
+
+			if (content.length > 0) {
+				result.push({
+					role: msg.role as "user" | "assistant" | "tool",
+					content,
+					timestamp: msg.created_at,
+				});
+			}
+
+			continue;
+		}
+
+		// For messages without parts (legacy), use content directly
+		if (msg.content) {
+			result.push({
+				role: msg.role as "user" | "assistant" | "tool",
+				content: msg.content,
+				timestamp: msg.created_at,
+			});
+		}
+	}
+
+	return result;
 }
 
 /**
