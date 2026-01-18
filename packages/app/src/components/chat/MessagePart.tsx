@@ -37,7 +37,13 @@ interface MessagePartData {
 
 interface MessagePartProps {
 	part: MessagePartData;
-	/** Custom renderer for specific tool results */
+	/** Custom renderer for specific tool calls (e.g., AskUserQuestion) */
+	toolCallRenderer?: (
+		toolName: string,
+		args: unknown,
+		status: string | null | undefined,
+	) => React.ReactNode | null;
+	/** Custom renderer for specific tool results (e.g., InputRequestCard) */
 	toolResultRenderer?: (
 		toolName: string,
 		result: unknown,
@@ -240,6 +246,7 @@ const ToolResultPart = memo(function ToolResultPart({
  */
 export const MessagePart = memo(function MessagePart({
 	part,
+	toolCallRenderer,
 	toolResultRenderer,
 }: MessagePartProps) {
 	// Text content
@@ -252,8 +259,21 @@ export const MessagePart = memo(function MessagePart({
 		return <ReasoningPart content={part.content} />;
 	}
 
-	// Tool call
+	// Tool call - check for custom renderer first
 	if (part.type === "tool_call" && part.tool_name) {
+		// Try custom renderer if provided
+		if (toolCallRenderer) {
+			const customRender = toolCallRenderer(
+				part.tool_name,
+				part.tool_arguments,
+				part.status,
+			);
+			if (customRender !== null) {
+				return <>{customRender}</>;
+			}
+		}
+
+		// Default tool call display
 		return (
 			<ToolCallPart
 				toolName={part.tool_name}
