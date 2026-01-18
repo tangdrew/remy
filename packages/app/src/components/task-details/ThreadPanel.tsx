@@ -13,6 +13,7 @@ import {
 	X,
 } from "lucide-react";
 import { useCallback, useMemo } from "react";
+import { AskUserQuestionCard } from "@/components/chat/AskUserQuestionCard";
 import { InputRequestCard } from "@/components/chat/InputRequestCard";
 import { MessageBubble } from "@/components/chat/MessageBubble";
 import { MessageInput } from "@/components/chat/MessageInput";
@@ -136,6 +137,43 @@ export function ThreadPanel({
 		);
 		onClose();
 	}, [thread.id, zero, onClose]);
+
+	// Custom renderer for AskUserQuestion tool calls (from Claude Code SDK)
+	// Renders structured multiple-choice questions
+	const toolCallRenderer = useCallback(
+		(toolName: string, args: unknown, _status: string | null | undefined) => {
+			// Only handle AskUserQuestion tool
+			if (toolName !== "AskUserQuestion") {
+				return null;
+			}
+
+			// Type guard for AskUserQuestion arguments
+			const argsObj = args as {
+				questions?: Array<{
+					question: string;
+					header: string;
+					options: Array<{ label: string; description: string }>;
+					multiSelect?: boolean;
+				}>;
+			} | null;
+
+			if (!argsObj?.questions || argsObj.questions.length === 0) {
+				return null;
+			}
+
+			// Check if this is the active request (thread is currently waiting)
+			const isActive = thread.status === "waiting";
+
+			return (
+				<AskUserQuestionCard
+					questions={argsObj.questions}
+					isActive={isActive}
+					onSubmit={handleSendMessage}
+				/>
+			);
+		},
+		[thread.status, handleSendMessage],
+	);
 
 	// Custom renderer for request_user_input tool results
 	// Detects the tool by either:
@@ -297,6 +335,7 @@ export function ThreadPanel({
 									key={message.id}
 									message={message}
 									parts={partsByMessageId.get(message.id)}
+									toolCallRenderer={toolCallRenderer}
 									toolResultRenderer={toolResultRenderer}
 								/>
 							))}

@@ -17,7 +17,8 @@
 
 import { createFileRoute } from "@tanstack/react-router";
 import { eq } from "drizzle-orm";
-import { createAgent, runAgentWithStreaming } from "@/agent";
+import { createAgent, runAgentWithHarness } from "@/agent";
+import type { HarnessType } from "@/agent/harness";
 import { generateThreadTitle } from "@/agent/title-generator";
 import { createWorkerTools } from "@/agent/worker-tools";
 import { getDb } from "@/db/instance";
@@ -205,17 +206,20 @@ ${plan.questions ? `\nQuestions that were asked during planning: ${plan.question
 
 					// Run agent in background (non-blocking)
 					// The agent will stream results via streamingManager
-					runAgentWithStreaming(
+					// Default to claude-code harness, can override with AGENT_HARNESS env var
+					const harnessType = (process.env.AGENT_HARNESS || "claude-code") as HarnessType;
+					runAgentWithHarness(
 						threadId,
 						assistantMessageId,
-						agentConfig,
 						workerTools,
+						harnessType,
+						agentConfig.systemPrompt,
 					).catch((err: unknown) => {
 						console.error(
 							`[thread.run] Agent run failed for message ${assistantMessageId}:`,
 							err,
 						);
-						// Error handling is done inside runAgentWithStreaming
+						// Error handling is done inside runAgentWithHarness
 					});
 
 					// Trigger async title generation for threads without titles

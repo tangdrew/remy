@@ -10,7 +10,8 @@
  */
 
 import { eq } from "drizzle-orm";
-import { createAgent, runAgentWithStreaming } from "@/agent";
+import { createAgent, runAgentWithHarness } from "@/agent";
+import type { HarnessType } from "@/agent/harness";
 import { createWorkerTools } from "@/agent/worker-tools";
 import { getDb } from "@/db/instance";
 import { createPart } from "@/db/queries/message-parts";
@@ -215,11 +216,14 @@ async function executeAgentSchedule(
 		`[scheduler] Running agent for schedule ${schedule.name} in thread ${thread.id}`,
 	);
 
-	await runAgentWithStreaming(
+	// Default to claude-code harness, can override with AGENT_HARNESS env var
+	const harnessType = (process.env.AGENT_HARNESS || "claude-code") as HarnessType;
+	await runAgentWithHarness(
 		thread.id,
 		assistantMessageId,
-		agentConfig,
 		workerTools,
+		harnessType,
+		agentConfig.systemPrompt,
 	);
 
 	// Mark run as completed
