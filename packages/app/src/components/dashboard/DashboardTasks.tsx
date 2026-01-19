@@ -52,10 +52,10 @@ function CompactTaskRow({ task, onToggleComplete }: CompactTaskRowProps) {
 					priorityColors[task.priority],
 				)}
 			/>
-		<Link
-			to="/tasks/today"
-			className="flex-1 min-w-0 text-sm hover:underline cursor-pointer"
-		>
+			<Link
+				to="/tasks/today"
+				className="flex-1 min-w-0 text-sm hover:underline cursor-pointer"
+			>
 				<span className={cn(task.completed && "line-through")}>
 					{task.title}
 				</span>

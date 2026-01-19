@@ -11,14 +11,14 @@
 
 import type { LanguageModel, ModelMessage, Tool } from "ai";
 import { stepCountIs, streamText } from "ai";
+import { eq } from "drizzle-orm";
+import { getDb } from "@/db/instance";
 import { createPart, updatePart } from "@/db/queries/message-parts";
 import {
 	getThreadMessagesWithParts,
 	type MessageWithParts,
 	updateMessage,
 } from "@/db/queries/messages";
-import { eq } from "drizzle-orm";
-import { getDb } from "@/db/instance";
 import { threads } from "@/db/schema";
 import {
 	clearToolExecutionContext,
@@ -26,17 +26,17 @@ import {
 	setToolExecutionContext,
 } from "@/mcp/executor";
 import { streamingManager } from "@/streaming/manager";
+import {
+	type AgentEvent,
+	type ConversationMessage,
+	createHarness,
+	type HarnessToolDefinition,
+	type HarnessType,
+	type MessageContent,
+} from "./harness";
 import { createModel, getDefaultModelConfig } from "./model-factory";
 import { createPlanStepTool } from "./plan-tracker";
 import { createThreadControlTools } from "./thread-control";
-import {
-	createHarness,
-	type HarnessType,
-	type HarnessToolDefinition,
-	type AgentEvent,
-	type ConversationMessage,
-	type MessageContent,
-} from "./harness";
 
 /**
  * Agent configuration
@@ -155,10 +155,17 @@ export async function runAgentWithStreaming(
 			onStepFinish: async ({ toolCalls, toolResults }) => {
 				const execContext = getToolExecutionContext();
 
+				// Track tool call arguments by toolCallId for use in result parts
+				const toolCallArgsMap = new Map<string, unknown>();
+
 				// Create tool_call parts for built-in tools (non-worker tools)
 				// Worker tools create their own parts via executeOnWorker
 				if (toolCalls && toolCalls.length > 0) {
 					for (const tc of toolCalls) {
+						// Store arguments for later use in tool_result
+						const args = "input" in tc ? tc.input : undefined;
+						toolCallArgsMap.set(tc.toolCallId, args);
+
 						// Check if this is a worker tool (has remy: prefix or was already created)
 						// Worker tool names follow pattern: remy__workerId__toolName
 						const isWorkerTool = tc.toolName.startsWith("remy__");
@@ -174,7 +181,7 @@ export async function runAgentWithStreaming(
 								status: "completed",
 								toolCallId: tc.toolCallId,
 								toolName: tc.toolName,
-								toolArguments: "input" in tc ? tc.input : undefined,
+								toolArguments: args,
 							});
 
 							// Notify streaming manager
@@ -203,6 +210,9 @@ export async function runAgentWithStreaming(
 						// Get next part index from context
 						const partIndex = execContext ? execContext.nextPartIndex++ : 0;
 
+						// Get the original tool call arguments
+						const toolArgs = toolCallArgsMap.get(tr.toolCallId);
+
 						// Create tool_result part in database with toolName
 						// AI SDK uses 'output' for the result value
 						await createPart({
@@ -212,6 +222,7 @@ export async function runAgentWithStreaming(
 							status: "completed",
 							toolCallId: tr.toolCallId,
 							toolName: tr.toolName,
+							toolArguments: toolArgs,
 							toolResult: "output" in tr ? tr.output : undefined,
 							toolError: "error" in tr && tr.error ? tr.error : undefined,
 						});
@@ -323,7 +334,9 @@ export async function runAgentWithHarness(
 			name,
 			description: tool.description || "",
 			parameters: tool.inputSchema || { type: "object", properties: {} },
-			execute: tool.execute as (args: Record<string, unknown>) => Promise<unknown>,
+			execute: tool.execute as (
+				args: Record<string, unknown>,
+			) => Promise<unknown>,
 		};
 	}
 
@@ -332,10 +345,8 @@ export async function runAgentWithHarness(
 	const conversationMessages = convertToConversationMessages(messages);
 
 	// Get the last user message as prompt
-	const lastUserMessage = messages
-		.filter((m) => m.role === "user")
-		.pop();
-	
+	const lastUserMessage = messages.filter((m) => m.role === "user").pop();
+
 	// Extract user prompt - check both direct content and message parts
 	let userPrompt = lastUserMessage?.content || "";
 	if (!userPrompt && lastUserMessage?.parts) {
@@ -343,12 +354,12 @@ export async function runAgentWithHarness(
 		const textPart = lastUserMessage.parts.find((p) => p.type === "text");
 		userPrompt = textPart?.content || "";
 	}
-	
+
 	if (!userPrompt) {
 		console.error(`[agent] No user prompt found for thread ${threadId}`);
 		throw new Error("No user prompt found");
 	}
-	
+
 	console.log(`[agent] User prompt: ${userPrompt.substring(0, 100)}...`);
 
 	// Set up tool execution context
@@ -485,11 +496,13 @@ async function handleAgentEvent(
 			// If this is an AskUserQuestion tool call, set the thread to waiting state
 			if (event.toolName === "AskUserQuestion") {
 				const db = getDb();
-				const args = event.arguments as { questions?: Array<{ header: string }> };
-				const questionSummary = args.questions 
-					? `Answer ${args.questions.length} question${args.questions.length > 1 ? 's' : ''}: ${args.questions.map(q => q.header).join(', ')}`
-					: 'Please answer the questions';
-				
+				const args = event.arguments as {
+					questions?: Array<{ header: string }>;
+				};
+				const questionSummary = args.questions
+					? `Answer ${args.questions.length} question${args.questions.length > 1 ? "s" : ""}: ${args.questions.map((q) => q.header).join(", ")}`
+					: "Please answer the questions";
+
 				await db
 					.update(threads)
 					.set({
@@ -500,8 +513,10 @@ async function handleAgentEvent(
 						updated_at: new Date().toISOString(),
 					})
 					.where(eq(threads.id, execContext.threadId));
-				
-				console.log(`[agent] Set thread ${execContext.threadId} to waiting state for AskUserQuestion`);
+
+				console.log(
+					`[agent] Set thread ${execContext.threadId} to waiting state for AskUserQuestion`,
+				);
 			}
 			break;
 		}
@@ -644,9 +659,7 @@ function convertToConversationMessages(
  * - Messages that result in empty content arrays
  */
 function convertToModelMessages(messages: MessageWithParts[]): ModelMessage[] {
-	console.log(
-		`[agent] Converting ${messages.length} messages to model format`,
-	);
+	console.log(`[agent] Converting ${messages.length} messages to model format`);
 
 	const result: ModelMessage[] = [];
 

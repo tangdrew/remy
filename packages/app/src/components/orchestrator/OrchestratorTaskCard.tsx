@@ -242,7 +242,7 @@ export function OrchestratorTaskCard({
 						</span>
 					)}
 
-				{/* Tags */}
+					{/* Tags */}
 					{task.tags.slice(0, 2).map((tag) => (
 						<span
 							key={tag}

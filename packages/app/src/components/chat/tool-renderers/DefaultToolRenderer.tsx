@@ -10,11 +10,13 @@ import {
 	ChevronDown,
 	Clock,
 	Loader2,
+	PanelRightOpen,
 	Terminal,
 	XCircle,
 } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { useResultsPanelSafe } from "../ResultsPanelContext";
 import type { ToolCallRendererProps, ToolResultRendererProps } from "./types";
 
 /**
@@ -176,6 +178,8 @@ export const DefaultToolCallRenderer = memo(function DefaultToolCallRenderer({
  */
 export const DefaultToolResultRenderer = memo(
 	function DefaultToolResultRenderer({
+		toolName,
+		args,
 		result,
 		error,
 	}: ToolResultRendererProps) {
@@ -184,9 +188,15 @@ export const DefaultToolResultRenderer = memo(
 		// Track if user has manually interacted - disables auto-collapse permanently
 		const userInteractedRef = useRef(false);
 		const collapseTimeoutRef = useRef<number | null>(null);
+		const resultsPanel = useResultsPanelSafe();
 
 		const hasError = error !== undefined && error !== null;
 		const displayValue = hasError ? error : result;
+
+		const openInPanel = (e: React.MouseEvent) => {
+			e.stopPropagation();
+			resultsPanel?.selectResult({ toolName, args, result, error });
+		};
 
 		// Auto-collapse on success after 500ms (only if user hasn't manually interacted)
 		useEffect(() => {
@@ -250,14 +260,26 @@ export const DefaultToolResultRenderer = memo(
 							</>
 						)}
 					</div>
-					<div className="flex items-center gap-1">
-						<ChevronDown
-							className={cn(
-								"size-3 text-muted-foreground transition-transform duration-200",
-								!isExpanded && "rotate-chevron-collapsed",
-							)}
-						/>
-						<span className="text-[10px] text-muted-foreground">Details</span>
+					<div className="flex items-center gap-2">
+						{resultsPanel && (
+							<button
+								type="button"
+								onClick={openInPanel}
+								className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+								title="Open in panel"
+							>
+								<PanelRightOpen className="size-3 text-muted-foreground" />
+							</button>
+						)}
+						<div className="flex items-center gap-1">
+							<ChevronDown
+								className={cn(
+									"size-3 text-muted-foreground transition-transform duration-200",
+									!isExpanded && "rotate-chevron-collapsed",
+								)}
+							/>
+							<span className="text-[10px] text-muted-foreground">Details</span>
+						</div>
 					</div>
 				</button>
 

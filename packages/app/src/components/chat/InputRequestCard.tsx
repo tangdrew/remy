@@ -32,7 +32,10 @@ interface InputRequestCardProps {
  * Parse the reason string to extract questions if embedded
  * Format: "Main reason\n\nQuestions:\n1. Q1\n2. Q2"
  */
-function parseReason(reason: string): { mainReason: string; questions: string[] } {
+function parseReason(reason: string): {
+	mainReason: string;
+	questions: string[];
+} {
 	const questionsMarker = "\n\nQuestions:\n";
 	const markerIndex = reason.indexOf(questionsMarker);
 
@@ -45,7 +48,9 @@ function parseReason(reason: string): { mainReason: string; questions: string[] 
 		if (numberedLines.length >= 2 && numberedLines.length === lines.length) {
 			return {
 				mainReason: "Please provide the following information:",
-				questions: numberedLines.map((l) => l.replace(numberedPattern, "").trim()),
+				questions: numberedLines.map((l) =>
+					l.replace(numberedPattern, "").trim(),
+				),
 			};
 		}
 
@@ -53,7 +58,9 @@ function parseReason(reason: string): { mainReason: string; questions: string[] 
 	}
 
 	const mainReason = reason.substring(0, markerIndex).trim();
-	const questionsSection = reason.substring(markerIndex + questionsMarker.length);
+	const questionsSection = reason.substring(
+		markerIndex + questionsMarker.length,
+	);
 	const questions = questionsSection
 		.split("\n")
 		.map((line) => line.trim())
@@ -74,7 +81,9 @@ export const InputRequestCard = memo(function InputRequestCard({
 
 	// Parse questions from reason if not provided directly
 	const { mainReason, questions: parsedQuestions } = parseReason(reason);
-	const questions = providedQuestions?.length ? providedQuestions : parsedQuestions;
+	const questions = providedQuestions?.length
+		? providedQuestions
+		: parsedQuestions;
 
 	const handleSubmit = useCallback(async () => {
 		if (!response.trim() || isSubmitting) return;
