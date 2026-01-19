@@ -18,6 +18,12 @@ interface StreamedPart {
 	arguments?: unknown;
 	result?: unknown;
 	error?: unknown;
+	/** Timestamp when the part started (ms since epoch) */
+	startedAt?: number;
+	/** Timestamp when the part completed (ms since epoch) */
+	completedAt?: number;
+	/** Timestamp when the part was created (ms since epoch) */
+	createdAt?: number;
 }
 
 interface UseMessageStreamReturn {
@@ -54,9 +60,17 @@ export function useMessageStream(
 		// Handle new part creation
 		eventSource.addEventListener("part", (e) => {
 			const data = JSON.parse(e.data);
+			const now = Date.now();
 			setParts((prev) => {
 				const next = new Map(prev);
-				next.set(data.index, { ...next.get(data.index), ...data });
+				const existing = next.get(data.index);
+				next.set(data.index, {
+					...existing,
+					...data,
+					// Set timestamps - preserve existing startedAt, set createdAt on first creation
+					startedAt: existing?.startedAt || now,
+					createdAt: existing?.createdAt || now,
+				});
 				return next;
 			});
 		});
@@ -80,11 +94,12 @@ export function useMessageStream(
 		// Handle part completion
 		eventSource.addEventListener("part_done", (e) => {
 			const { index } = JSON.parse(e.data);
+			const now = Date.now();
 			setParts((prev) => {
 				const next = new Map(prev);
 				const part = next.get(index);
 				if (part) {
-					next.set(index, { ...part, status: "completed" });
+					next.set(index, { ...part, status: "completed", completedAt: now });
 				}
 				return next;
 			});
