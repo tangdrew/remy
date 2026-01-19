@@ -17,8 +17,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Check } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import {
-	TaskDetailsLayout,
 	NewThreadModal,
+	TaskDetailsLayout,
 	TaskDetailView,
 	TaskPropertiesPanel,
 	ThreadPanel,

@@ -110,6 +110,7 @@ export type AgentEvent =
 			type: "tool_result";
 			toolCallId: string;
 			toolName: string;
+			arguments?: Record<string, unknown>;
 			result?: unknown;
 			error?: string;
 			timestamp: Date;
