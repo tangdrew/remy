@@ -313,15 +313,15 @@ export function OrchestratorTaskModal({
 					</div>
 				)}
 
-			{threads.length === 0 && (
-				<div className="text-center py-8 text-muted-foreground">
-					<MessageSquare className="h-12 w-12 mx-auto mb-3 opacity-50" />
-					<p>No threads yet</p>
-					<p className="text-sm">
-						Start working on this task to create threads
-					</p>
-				</div>
-			)}
+				{threads.length === 0 && (
+					<div className="text-center py-8 text-muted-foreground">
+						<MessageSquare className="h-12 w-12 mx-auto mb-3 opacity-50" />
+						<p>No threads yet</p>
+						<p className="text-sm">
+							Start working on this task to create threads
+						</p>
+					</div>
+				)}
 
 				<Separator />
 
@@ -339,12 +339,12 @@ export function OrchestratorTaskModal({
 					<Button variant="outline" onClick={() => onOpenChange(false)}>
 						Close
 					</Button>
-				<Link to="/tasks/$taskId" params={{ taskId: task.id }}>
-					<Button>
-						<ExternalLink className="h-4 w-4 mr-1" />
-						View Task Details
-					</Button>
-				</Link>
+					<Link to="/tasks/$taskId" params={{ taskId: task.id }}>
+						<Button>
+							<ExternalLink className="h-4 w-4 mr-1" />
+							View Task Details
+						</Button>
+					</Link>
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>
@@ -402,12 +402,12 @@ function ThreadCard({ thread, taskId, variant }: ThreadCardProps) {
 					)}
 				</div>
 
-			<Link
-				to="/tasks/$taskId"
-				params={{ taskId }}
-				search={{ threadId: thread.id }}
-				className="shrink-0"
-			>
+				<Link
+					to="/tasks/$taskId"
+					params={{ taskId }}
+					search={{ threadId: thread.id }}
+					className="shrink-0"
+				>
 					<Button variant="ghost" size="sm">
 						View
 					</Button>

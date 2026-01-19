@@ -4,13 +4,13 @@
  * Tests for get-daily-note and inject-digest tools
  */
 
-import { describe, expect, test, beforeEach, afterEach } from 'bun:test'
-import { mkdtemp, rm, readFile, writeFile, mkdir } from 'node:fs/promises'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { ObsidianConfig } from '../types'
 import { getDailyNote } from './get-daily-note'
 import { injectDigest } from './inject-digest'
-import type { ObsidianConfig } from '../types'
 
 describe('getDailyNote', () => {
   let vaultPath: string
@@ -474,13 +474,17 @@ describe('injectDigest', () => {
 
   describe('edge cases', () => {
     test('handles empty section name gracefully', async () => {
-      await expect(
-        injectDigest(config, {
-          date: new Date('2024-01-15'),
-          section: '',
-          content: 'Digest',
-        })
-      ).rejects.toThrow('section is required')
+      // Empty section should use default "Agent Digest"
+      const result = await injectDigest(config, {
+        date: new Date('2024-01-15'),
+        section: '',
+        content: 'Digest',
+      })
+
+      expect(result.success).toBe(true)
+      const filePath = join(vaultPath, '10 - Daily Notes/2024-01-15.md')
+      const fileContent = await readFile(filePath, 'utf-8')
+      expect(fileContent).toContain('## Agent Digest')
     })
 
     test('handles empty content gracefully', async () => {

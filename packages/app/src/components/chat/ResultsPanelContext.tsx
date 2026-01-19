@@ -122,3 +122,11 @@ export function useResultsPanel() {
 	}
 	return context;
 }
+
+/**
+ * Safe hook that returns null if outside provider
+ * Use this in components that may render outside the provider
+ */
+export function useResultsPanelSafe() {
+	return useContext(ResultsPanelContext);
+}

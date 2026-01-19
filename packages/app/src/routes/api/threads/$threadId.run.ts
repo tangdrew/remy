@@ -207,7 +207,8 @@ ${plan.questions ? `\nQuestions that were asked during planning: ${plan.question
 					// Run agent in background (non-blocking)
 					// The agent will stream results via streamingManager
 					// Default to claude-code harness, can override with AGENT_HARNESS env var
-					const harnessType = (process.env.AGENT_HARNESS || "claude-code") as HarnessType;
+					const harnessType = (process.env.AGENT_HARNESS ||
+						"claude-code") as HarnessType;
 					runAgentWithHarness(
 						threadId,
 						assistantMessageId,

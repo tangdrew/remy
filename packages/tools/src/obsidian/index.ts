@@ -7,15 +7,15 @@
  * Based on design: docs/obsidian-tools-spec.md
  */
 
+import { resolve } from 'node:path'
 import type { ToolDefinition, ToolPlugin, ToolResult } from '@remy/core/types'
 import { validateConfig, validatePath } from './config'
-import type { ObsidianConfig } from './types'
-import { extractTasks as extractTasksImpl } from './tools/extract-tasks.js'
 import { diffTasks as diffTasksImpl } from './tools/diff-tasks.js'
-import { getVaultDiff as getVaultDiffImpl } from './tools/get-vault-diff'
+import { extractTasks as extractTasksImpl } from './tools/extract-tasks.js'
 import { getDailyNote as getDailyNoteImpl } from './tools/get-daily-note'
+import { getVaultDiff as getVaultDiffImpl } from './tools/get-vault-diff'
 import { injectDigest as injectDigestImpl } from './tools/inject-digest'
-import { resolve } from 'node:path'
+import type { ObsidianConfig } from './types'
 
 /**
  * Tool argument interfaces
@@ -52,7 +52,7 @@ interface SuggestBacklinksArgs {
 
 interface InjectDigestArgs {
   date?: string
-  section: string
+  section?: string
   content: string
   mode?: 'replace' | 'append' | 'prepend'
   position?: 'top' | 'bottom'
@@ -226,7 +226,7 @@ export class ObsidianPlugin implements ToolPlugin {
           },
           section: {
             type: 'string',
-            description: 'Section heading to write under (e.g., "Daily Digest")',
+            description: 'Section heading to write under (default: "Agent Digest")',
           },
           content: {
             type: 'string',
@@ -248,7 +248,7 @@ export class ObsidianPlugin implements ToolPlugin {
             description: 'Template to use for new daily note (optional)',
           },
         },
-        required: ['section', 'content'],
+        required: ['content'],
       },
       annotations: {
         destructiveHint: true,
@@ -444,7 +444,7 @@ export default function createObsidianPlugin(): ToolPlugin {
   return new ObsidianPlugin()
 }
 
-// Export types for use in other modules
-export * from './types'
 export * from './config'
 export * from './parser'
+// Export types for use in other modules
+export * from './types'

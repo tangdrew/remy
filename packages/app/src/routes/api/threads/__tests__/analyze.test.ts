@@ -1,6 +1,6 @@
 /**
  * Tests for plan tracking functionality
- * 
+ *
  * Focuses on edge cases and error handling for the updatePlanStep function.
  * Happy path testing is difficult due to AI integration, so we test the
  * plan-tracker logic directly with mocked database calls.
@@ -16,17 +16,17 @@ let mockSetArg: unknown = null;
 
 const createMockDbChain = () => {
 	const chain = {
-		select: mock(function() { return chain; }),
-		from: mock(function() { return chain; }),
-		where: mock(function() { return chain; }),
-		limit: mock(function() { return Promise.resolve(mockLimitResponse); }),
-		update: mock(function() { 
+		select: mock(() => chain),
+		from: mock(() => chain),
+		where: mock(() => chain),
+		limit: mock(() => Promise.resolve(mockLimitResponse)),
+		update: mock(() => {
 			mockUpdateCalled = true;
-			return chain; 
+			return chain;
 		}),
-		set: mock(function(arg: unknown) { 
+		set: mock((arg: unknown) => {
 			mockSetArg = arg;
-			return chain; 
+			return chain;
 		}),
 	};
 	return chain;
@@ -50,7 +50,7 @@ import { createPlanStepTool } from "@/agent/plan-tracker";
 
 describe("Plan Tracker", () => {
 	const testThreadId = "thread-123";
-	
+
 	beforeEach(() => {
 		// Reset all mocks before each test
 		mockLimitResponse = [];
@@ -82,7 +82,7 @@ describe("Plan Tracker", () => {
 		test("tool description mentions plan step tracking", () => {
 			const tools = createPlanStepTool(testThreadId);
 			const description = tools.update_plan_step.description;
-			
+
 			expect(description).toContain("plan");
 			expect(description).toContain("step");
 		});
@@ -107,10 +107,10 @@ describe("Plan Tracker", () => {
 		test("successfully updates step status when step exists", async () => {
 			const mockPlan = createMockPlan();
 			const mockThread = createMockThread(mockPlan);
-			
+
 			// Mock the database query to return our thread
 			mockLimitResponse = [mockThread];
-			
+
 			const tools = createPlanStepTool(testThreadId);
 			const result = await tools.update_plan_step.execute({
 				stepId: "step-1",
@@ -121,7 +121,7 @@ describe("Plan Tracker", () => {
 			expect(result.stepId).toBe("step-1");
 			expect(result.status).toBe("running");
 			expect(result.message).toBe("Step step-1 marked as running");
-			
+
 			// Verify database update was called
 			expect(mockUpdateCalled).toBe(true);
 			expect(mockSetArg).toBeDefined();
@@ -130,9 +130,9 @@ describe("Plan Tracker", () => {
 		test("successfully updates step to completed status", async () => {
 			const mockPlan = createMockPlan();
 			const mockThread = createMockThread(mockPlan);
-			
+
 			mockLimitResponse = [mockThread];
-			
+
 			const tools = createPlanStepTool(testThreadId);
 			const result = await tools.update_plan_step.execute({
 				stepId: "step-2",
@@ -147,9 +147,9 @@ describe("Plan Tracker", () => {
 		test("successfully updates step to failed status", async () => {
 			const mockPlan = createMockPlan();
 			const mockThread = createMockThread(mockPlan);
-			
+
 			mockLimitResponse = [mockThread];
-			
+
 			const tools = createPlanStepTool(testThreadId);
 			const result = await tools.update_plan_step.execute({
 				stepId: "step-3",
@@ -164,7 +164,7 @@ describe("Plan Tracker", () => {
 		test("returns error when thread not found", async () => {
 			// Mock database returning empty array (no thread found)
 			mockLimitResponse = [];
-			
+
 			const tools = createPlanStepTool(testThreadId);
 			const result = await tools.update_plan_step.execute({
 				stepId: "step-1",
@@ -177,9 +177,9 @@ describe("Plan Tracker", () => {
 
 		test("returns error when thread has no plan", async () => {
 			const mockThread = createMockThread(null);
-			
+
 			mockLimitResponse = [mockThread];
-			
+
 			const tools = createPlanStepTool(testThreadId);
 			const result = await tools.update_plan_step.execute({
 				stepId: "step-1",
@@ -193,9 +193,9 @@ describe("Plan Tracker", () => {
 		test("returns error when stepId does not exist in plan", async () => {
 			const mockPlan = createMockPlan();
 			const mockThread = createMockThread(mockPlan);
-			
+
 			mockLimitResponse = [mockThread];
-			
+
 			const tools = createPlanStepTool(testThreadId);
 			const result = await tools.update_plan_step.execute({
 				stepId: "step-99",
@@ -210,9 +210,9 @@ describe("Plan Tracker", () => {
 		test("returns error for invalid status value", async () => {
 			const mockPlan = createMockPlan();
 			const mockThread = createMockThread(mockPlan);
-			
+
 			mockLimitResponse = [mockThread];
-			
+
 			const tools = createPlanStepTool(testThreadId);
 			const result = await tools.update_plan_step.execute({
 				stepId: "step-1",
@@ -227,13 +227,15 @@ describe("Plan Tracker", () => {
 		test("handles database errors gracefully", async () => {
 			// Mock database throwing an error - use a mock that rejects
 			const failingChain = {
-				select: mock(function() { return failingChain; }),
-				from: mock(function() { return failingChain; }),
-				where: mock(function() { return failingChain; }),
-				limit: mock(function() { return Promise.reject(new Error("Database connection failed")); }),
+				select: mock(() => failingChain),
+				from: mock(() => failingChain),
+				where: mock(() => failingChain),
+				limit: mock(() =>
+					Promise.reject(new Error("Database connection failed")),
+				),
 			};
 			mockGetDb.mockReturnValueOnce(failingChain);
-			
+
 			const tools = createPlanStepTool(testThreadId);
 			const result = await tools.update_plan_step.execute({
 				stepId: "step-1",
@@ -250,9 +252,9 @@ describe("Plan Tracker", () => {
 				confidence: "high",
 			};
 			const mockThread = createMockThread(mockPlan);
-			
+
 			mockLimitResponse = [mockThread];
-			
+
 			const tools = createPlanStepTool(testThreadId);
 			const result = await tools.update_plan_step.execute({
 				stepId: "step-1",
@@ -272,9 +274,9 @@ describe("Plan Tracker", () => {
 				confidence: "medium",
 			};
 			const mockThread = createMockThread(mockPlan);
-			
+
 			mockLimitResponse = [mockThread];
-			
+
 			const tools = createPlanStepTool(testThreadId);
 			const result = await tools.update_plan_step.execute({
 				stepId: "step-7",
@@ -298,9 +300,9 @@ describe("Plan Tracker", () => {
 				confidence: "low",
 			};
 			const mockThread = createMockThread(mockPlan);
-			
+
 			mockLimitResponse = [mockThread];
-			
+
 			const tools = createPlanStepTool(testThreadId);
 			const result = await tools.update_plan_step.execute({
 				stepId: "step-1",
@@ -312,14 +314,16 @@ describe("Plan Tracker", () => {
 
 		test("handles plan with questions field", async () => {
 			const mockPlan: ThreadPlan = {
-				steps: [{ id: "step-1", title: "Step with questions", status: "pending" }],
+				steps: [
+					{ id: "step-1", title: "Step with questions", status: "pending" },
+				],
 				confidence: "low",
 				questions: ["Question 1?", "Question 2?"],
 			};
 			const mockThread = createMockThread(mockPlan);
-			
+
 			mockLimitResponse = [mockThread];
-			
+
 			const tools = createPlanStepTool(testThreadId);
 			const result = await tools.update_plan_step.execute({
 				stepId: "step-1",
@@ -335,11 +339,11 @@ describe("Plan Tracker", () => {
 			mockPlan.steps[0].status = "completed";
 			mockPlan.steps[1].status = "running";
 			mockPlan.steps[2].status = "pending";
-			
+
 			const mockThread = createMockThread(mockPlan);
-			
+
 			mockLimitResponse = [mockThread];
-			
+
 			const tools = createPlanStepTool(testThreadId);
 			const result = await tools.update_plan_step.execute({
 				stepId: "step-2",
@@ -347,7 +351,7 @@ describe("Plan Tracker", () => {
 			});
 
 			expect(result.success).toBe(true);
-			
+
 			// Verify other steps weren't affected (check the plan object that was passed to set())
 			expect(mockSetArg).toBeDefined();
 			const updatedPlan = (mockSetArg as { plan: ThreadPlan }).plan;
