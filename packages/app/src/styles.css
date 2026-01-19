@@ -148,6 +148,20 @@ code {
   }
 }
 
+/* Tool renderer animations */
+@keyframes rotate-chevron-collapse {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-90deg);
+  }
+}
+
+.rotate-chevron-collapsed {
+  transform: rotate(-90deg);
+}
+
 /* Mobile touch target utilities - Apple HIG compliant (44x44px minimum) */
 @layer utilities {
   .touch-target {
