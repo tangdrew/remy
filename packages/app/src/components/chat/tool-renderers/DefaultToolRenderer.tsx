@@ -77,15 +77,17 @@ export const DefaultToolCallRenderer = memo(function DefaultToolCallRenderer({
 }: ToolCallRendererProps) {
 	const [isExpanded, setIsExpanded] = useState(false);
 	const [isCollapsing, setIsCollapsing] = useState(false);
+	// Track if user has manually interacted - disables auto-collapse permanently
+	const userInteractedRef = useRef(false);
 	const startTimeRef = useRef(Date.now());
 	const collapseTimeoutRef = useRef<number | null>(null);
 
 	const isCompleted = status === "completed";
 	const isPending = status === "pending" || status === "streaming";
 
-	// Auto-collapse on success after 500ms
+	// Auto-collapse on success after 500ms (only if user hasn't manually interacted)
 	useEffect(() => {
-		if (isCompleted && isExpanded) {
+		if (isCompleted && isExpanded && !userInteractedRef.current) {
 			collapseTimeoutRef.current = window.setTimeout(() => {
 				setIsCollapsing(true);
 				// Wait for animation to complete before actually collapsing
@@ -104,7 +106,8 @@ export const DefaultToolCallRenderer = memo(function DefaultToolCallRenderer({
 	}, [isCompleted, isExpanded]);
 
 	const toggleExpanded = () => {
-		// Cancel auto-collapse if user manually toggles
+		// Mark that user has manually interacted - disables auto-collapse
+		userInteractedRef.current = true;
 		if (collapseTimeoutRef.current) {
 			clearTimeout(collapseTimeoutRef.current);
 			collapseTimeoutRef.current = null;
@@ -178,14 +181,16 @@ export const DefaultToolResultRenderer = memo(
 	}: ToolResultRendererProps) {
 		const [isExpanded, setIsExpanded] = useState(false);
 		const [isCollapsing, setIsCollapsing] = useState(false);
+		// Track if user has manually interacted - disables auto-collapse permanently
+		const userInteractedRef = useRef(false);
 		const collapseTimeoutRef = useRef<number | null>(null);
 
 		const hasError = error !== undefined && error !== null;
 		const displayValue = hasError ? error : result;
 
-		// Auto-collapse on success after 500ms
+		// Auto-collapse on success after 500ms (only if user hasn't manually interacted)
 		useEffect(() => {
-			if (!hasError && isExpanded) {
+			if (!hasError && isExpanded && !userInteractedRef.current) {
 				collapseTimeoutRef.current = window.setTimeout(() => {
 					setIsCollapsing(true);
 					// Wait for animation to complete before actually collapsing
@@ -204,7 +209,8 @@ export const DefaultToolResultRenderer = memo(
 		}, [hasError, isExpanded]);
 
 		const toggleExpanded = () => {
-			// Cancel auto-collapse if user manually toggles
+			// Mark that user has manually interacted - disables auto-collapse
+			userInteractedRef.current = true;
 			if (collapseTimeoutRef.current) {
 				clearTimeout(collapseTimeoutRef.current);
 				collapseTimeoutRef.current = null;
