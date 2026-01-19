@@ -342,7 +342,9 @@ function ThreadRow({ thread, isSelected, onClick }: ThreadRowProps) {
 			className={cn(
 				"group w-full flex items-center gap-3 px-3 py-1.5 rounded-md text-left text-sm",
 				"transition-colors hover:bg-muted/60",
-				isSelected ? "bg-muted font-medium text-foreground" : "text-muted-foreground",
+				isSelected
+					? "bg-muted font-medium text-foreground"
+					: "text-muted-foreground",
 			)}
 		>
 			<div className="flex items-center justify-center w-4 h-4">
@@ -374,5 +376,3 @@ function ThreadRow({ thread, isSelected, onClick }: ThreadRowProps) {
 		</button>
 	);
 }
-
-

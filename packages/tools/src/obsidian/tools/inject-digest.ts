@@ -5,16 +5,16 @@
  * Creates file/section if missing, updates if exists.
  */
 
-import { readFile, writeFile, mkdir } from 'node:fs/promises'
-import { resolve, dirname } from 'node:path'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { dirname, resolve } from 'node:path'
 import { resolvePattern } from '../config'
 import type { InjectDigestResult, ObsidianConfig } from '../types'
 
 export interface InjectDigestOptions {
   /** Date for daily note (ISO 8601 or Date object). Defaults to today. */
   date?: string | Date
-  /** Section heading to write under */
-  section: string
+  /** Section heading to write under (default: "Agent Digest") */
+  section?: string
   /** Markdown content to inject */
   content: string
   /** How to handle existing section content (default: replace) */
@@ -207,16 +207,15 @@ export async function injectDigest(
 ): Promise<InjectDigestResult> {
   const {
     date: dateInput,
-    section,
+    section: sectionInput,
     content,
     mode = 'replace',
     position = 'bottom',
     createTemplate,
   } = options
 
-  if (!section) {
-    throw new Error('section is required')
-  }
+  // Use default section if not provided or empty
+  const section = sectionInput?.trim() || 'Agent Digest'
 
   if (!content) {
     throw new Error('content is required')

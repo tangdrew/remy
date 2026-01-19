@@ -45,7 +45,9 @@ export function TaskDetailsLayout({
 
 					{/* Expandable panel */}
 					{panel && (
-						<div className="flex-1 border-t overflow-hidden min-h-0">{panel}</div>
+						<div className="flex-1 border-t overflow-hidden min-h-0">
+							{panel}
+						</div>
 					)}
 				</div>
 

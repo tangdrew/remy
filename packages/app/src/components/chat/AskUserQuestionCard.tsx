@@ -58,7 +58,10 @@ export const AskUserQuestionCard = memo(function AskUserQuestionCard({
 				if (label === "__other__") {
 					// Toggle "Other" option
 					if (current.includes("__other__")) {
-						return { ...prev, [questionIndex]: current.filter((l) => l !== "__other__") };
+						return {
+							...prev,
+							[questionIndex]: current.filter((l) => l !== "__other__"),
+						};
 					}
 					if (isMultiSelect) {
 						return { ...prev, [questionIndex]: [...current, "__other__"] };
@@ -69,7 +72,10 @@ export const AskUserQuestionCard = memo(function AskUserQuestionCard({
 				if (isMultiSelect) {
 					// Multi-select: toggle the option
 					if (current.includes(label)) {
-						return { ...prev, [questionIndex]: current.filter((l) => l !== label) };
+						return {
+							...prev,
+							[questionIndex]: current.filter((l) => l !== label),
+						};
 					}
 					return { ...prev, [questionIndex]: [...current, label] };
 				}
@@ -134,7 +140,8 @@ export const AskUserQuestionCard = memo(function AskUserQuestionCard({
 					</div>
 					<div>
 						<p className="text-sm font-medium text-blue-900 dark:text-blue-100">
-							Please answer {questions.length === 1 ? "this question" : "these questions"}
+							Please answer{" "}
+							{questions.length === 1 ? "this question" : "these questions"}
 						</p>
 						<p className="text-xs text-blue-700 dark:text-blue-300">
 							Select your choices to continue
@@ -153,12 +160,16 @@ export const AskUserQuestionCard = memo(function AskUserQuestionCard({
 								{q.header}
 							</span>
 							{q.multiSelect && (
-								<span className="text-xs text-muted-foreground">(select all that apply)</span>
+								<span className="text-xs text-muted-foreground">
+									(select all that apply)
+								</span>
 							)}
 						</div>
 
 						{/* Question text */}
-						<p className="text-sm font-medium text-foreground/90">{q.question}</p>
+						<p className="text-sm font-medium text-foreground/90">
+							{q.question}
+						</p>
 
 						{/* Options */}
 						<div className="grid gap-2">
@@ -168,7 +179,9 @@ export const AskUserQuestionCard = memo(function AskUserQuestionCard({
 									<button
 										key={opt.label}
 										type="button"
-										onClick={() => toggleSelection(qIdx, opt.label, q.multiSelect || false)}
+										onClick={() =>
+											toggleSelection(qIdx, opt.label, q.multiSelect || false)
+										}
 										className={cn(
 											"flex items-start gap-3 p-3 rounded-lg border-2 text-left transition-all",
 											isSelected
@@ -196,12 +209,16 @@ export const AskUserQuestionCard = memo(function AskUserQuestionCard({
 														: "border-muted-foreground/40",
 												)}
 											>
-												{isSelected && <Circle className="h-2 w-2 fill-current" />}
+												{isSelected && (
+													<Circle className="h-2 w-2 fill-current" />
+												)}
 											</div>
 										)}
 										<div className="flex-1 min-w-0">
 											<p className="text-sm font-medium">{opt.label}</p>
-											<p className="text-xs text-muted-foreground mt-0.5">{opt.description}</p>
+											<p className="text-xs text-muted-foreground mt-0.5">
+												{opt.description}
+											</p>
 										</div>
 									</button>
 								);
@@ -210,7 +227,9 @@ export const AskUserQuestionCard = memo(function AskUserQuestionCard({
 							{/* Other option */}
 							<button
 								type="button"
-								onClick={() => toggleSelection(qIdx, "__other__", q.multiSelect || false)}
+								onClick={() =>
+									toggleSelection(qIdx, "__other__", q.multiSelect || false)
+								}
 								className={cn(
 									"flex items-start gap-3 p-3 rounded-lg border-2 text-left transition-all",
 									(selections[qIdx] || []).includes("__other__")
@@ -247,7 +266,9 @@ export const AskUserQuestionCard = memo(function AskUserQuestionCard({
 								)}
 								<div className="flex-1 min-w-0">
 									<p className="text-sm font-medium">Other</p>
-									<p className="text-xs text-muted-foreground mt-0.5">Type your own answer</p>
+									<p className="text-xs text-muted-foreground mt-0.5">
+										Type your own answer
+									</p>
 								</div>
 							</button>
 
@@ -257,7 +278,10 @@ export const AskUserQuestionCard = memo(function AskUserQuestionCard({
 									<Input
 										value={otherText[qIdx] || ""}
 										onChange={(e) =>
-											setOtherText((prev) => ({ ...prev, [qIdx]: e.target.value }))
+											setOtherText((prev) => ({
+												...prev,
+												[qIdx]: e.target.value,
+											}))
 										}
 										placeholder="Type your answer..."
 										className="text-sm"

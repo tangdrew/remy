@@ -7,8 +7,8 @@
  * docs/obsidian-workflow-architecture.md
  */
 
-import { describe, expect, test, beforeEach, afterEach } from 'bun:test'
-import { mkdtemp, rm, writeFile, mkdir, readFile } from 'node:fs/promises'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ObsidianPlugin } from './index'
@@ -552,14 +552,16 @@ Deep Learning is mentioned once.`
       expect(result.tasks.length).toBe(0)
     })
 
-    test('inject-digest rejects empty section', async () => {
-      await expect(
-        plugin.execute('inject-digest', {
-          date: new Date('2024-01-25'),
-          section: '',
-          content: 'Some content',
-        })
-      ).rejects.toThrow('section is required')
+    test('inject-digest uses default section when empty', async () => {
+      // Empty section should use default "Agent Digest"
+      const result = (await plugin.execute('inject-digest', {
+        date: new Date('2024-01-25'),
+        section: '',
+        content: 'Some content',
+      })) as any
+
+      expect(result.success).toBe(true)
+      expect(result.sectionCreated).toBe(true)
     })
 
     test('inject-digest rejects empty content', async () => {

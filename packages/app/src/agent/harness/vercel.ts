@@ -10,8 +10,8 @@
  */
 
 import { createAnthropic } from "@ai-sdk/anthropic";
-import type { Tool, ModelMessage } from "ai";
-import { streamText, stepCountIs } from "ai";
+import type { ModelMessage, Tool } from "ai";
+import { stepCountIs, streamText } from "ai";
 import type {
 	AgentEvent,
 	AgentHarness,
@@ -91,8 +91,9 @@ export class VercelHarness implements AgentHarness {
 
 					case "tool-call": {
 						// AI SDK uses 'input' not 'args'
-						const args = "input" in chunk ? chunk.input as Record<string, unknown> : {};
-						
+						const args =
+							"input" in chunk ? (chunk.input as Record<string, unknown>) : {};
+
 						// Store tool call for later result matching
 						pendingToolCalls.set(chunk.toolCallId, {
 							id: chunk.toolCallId,
@@ -114,7 +115,7 @@ export class VercelHarness implements AgentHarness {
 					case "tool-result": {
 						// AI SDK uses 'output' not 'result'
 						const result = "output" in chunk ? chunk.output : undefined;
-						
+
 						event = {
 							type: "tool_result",
 							toolCallId: chunk.toolCallId,
@@ -126,10 +127,13 @@ export class VercelHarness implements AgentHarness {
 					}
 
 					case "error": {
-						const errorMsg = typeof chunk.error === "object" && chunk.error && "message" in chunk.error
-							? (chunk.error as Error).message
-							: "Unknown error";
-						
+						const errorMsg =
+							typeof chunk.error === "object" &&
+							chunk.error &&
+							"message" in chunk.error
+								? (chunk.error as Error).message
+								: "Unknown error";
+
 						event = {
 							type: "error",
 							error: errorMsg,
