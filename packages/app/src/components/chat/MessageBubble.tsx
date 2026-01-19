@@ -18,6 +18,7 @@ import { useMessageStream } from "@/hooks";
 import type { MessagePart as ZeroMessagePart } from "@/store/zero-schema";
 import { Markdown } from "./Markdown";
 import { MessagePart } from "./MessagePart";
+import { ToolUseBlock, type ToolUsePart } from "./ToolUseBlock";
 
 /**
  * Zero message row type (snake_case from database)
@@ -87,6 +88,56 @@ export const MessageBubble = memo(function MessageBubble({
 	// This avoids per-message queries entirely
 	const parts = isStreaming ? normalizedStreamingParts : preFetchedParts || [];
 
+	// Group tool_call and tool_result parts by tool_call_id
+	// Returns array of: { type: 'text'|'reasoning', part } | { type: 'tool', call, result? }
+	const groupedParts = useMemo(() => {
+		const result: Array<
+			| { type: "text" | "reasoning"; part: (typeof parts)[0] }
+			| { type: "tool"; call: ToolUsePart; result?: ToolUsePart }
+		> = [];
+		const toolCallMap = new Map<
+			string,
+			{ call?: ToolUsePart; result?: ToolUsePart }
+		>();
+
+		// First pass: collect all tool calls and results by tool_call_id
+		for (const part of parts) {
+			if (part.type === "tool_call" && part.tool_call_id) {
+				const existing = toolCallMap.get(part.tool_call_id) || {};
+				existing.call = part as ToolUsePart;
+				toolCallMap.set(part.tool_call_id, existing);
+			} else if (part.type === "tool_result" && part.tool_call_id) {
+				const existing = toolCallMap.get(part.tool_call_id) || {};
+				existing.result = part as ToolUsePart;
+				toolCallMap.set(part.tool_call_id, existing);
+			}
+		}
+
+		// Second pass: build ordered result array
+		const seenToolCallIds = new Set<string>();
+		for (const part of parts) {
+			if (part.type === "text" || part.type === "reasoning") {
+				result.push({ type: part.type as "text" | "reasoning", part });
+			} else if (part.type === "tool_call" && part.tool_call_id) {
+				// Only add tool group once (when we see the call)
+				if (!seenToolCallIds.has(part.tool_call_id)) {
+					seenToolCallIds.add(part.tool_call_id);
+					const group = toolCallMap.get(part.tool_call_id);
+					if (group?.call) {
+						result.push({
+							type: "tool",
+							call: group.call,
+							result: group.result,
+						});
+					}
+				}
+			}
+			// tool_result parts are handled via the tool_call grouping
+		}
+
+		return result;
+	}, [parts]);
+
 	// Format timestamp
 	const timestamp = useMemo(() => {
 		return message.created_at ? new Date(message.created_at) : new Date();
@@ -133,17 +184,28 @@ export const MessageBubble = memo(function MessageBubble({
 						</div>
 					)}
 
-					{/* Render parts using MessagePart component */}
-					{shouldRenderParts && parts.length > 0 && (
+					{/* Render grouped parts */}
+					{shouldRenderParts && groupedParts.length > 0 && (
 						<div className="space-y-2">
-							{parts.map((part) => (
-								<MessagePart
-									key={part.part_index}
-									part={part}
-									toolCallRenderer={toolCallRenderer}
-									toolResultRenderer={toolResultRenderer}
-								/>
-							))}
+							{groupedParts.map((item, idx) => {
+								if (item.type === "tool") {
+									return (
+										<ToolUseBlock
+											key={item.call.tool_call_id || idx}
+											call={item.call}
+											result={item.result}
+										/>
+									);
+								}
+								return (
+									<MessagePart
+										key={item.part.part_index}
+										part={item.part}
+										toolCallRenderer={toolCallRenderer}
+										toolResultRenderer={toolResultRenderer}
+									/>
+								);
+							})}
 						</div>
 					)}
 
