@@ -81,6 +81,10 @@ export const MessageBubble = memo(function MessageBubble({
 				tool_arguments: part.arguments,
 				tool_result: part.result,
 				tool_error: part.error,
+				// Timestamps - use part timestamp if available, or current time for live streaming
+				started_at: part.startedAt,
+				completed_at: part.completedAt,
+				created_at: part.createdAt,
 			}));
 	}, [streamingParts]);
 
