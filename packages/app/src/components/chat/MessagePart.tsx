@@ -10,18 +10,10 @@
  * Each part type is memoized separately to prevent re-renders.
  */
 
-import {
-	Brain,
-	CheckCircle,
-	ChevronDown,
-	ChevronRight,
-	Loader2,
-	Terminal,
-	XCircle,
-} from "lucide-react";
+import { Brain } from "lucide-react";
 import { memo, useState } from "react";
-import { cn } from "@/lib/utils";
 import { Markdown } from "./Markdown";
+import { getToolCallRenderer, getToolResultRenderer } from "./tool-renderers";
 
 interface MessagePartData {
 	part_index: number;
@@ -109,139 +101,6 @@ const ReasoningPart = memo(function ReasoningPart({
 });
 
 /**
- * Tool call part component - renders tool invocation
- */
-const ToolCallPart = memo(function ToolCallPart({
-	toolName,
-	toolArguments,
-	status,
-}: {
-	toolName: string;
-	toolArguments?: unknown;
-	status?: string | null;
-}) {
-	const [isExpanded, setIsExpanded] = useState(false);
-	const isCompleted = status === "completed";
-	const isPending = status === "pending" || status === "streaming";
-
-	return (
-		<div className="my-2 rounded-md border border-blue-500/20 bg-blue-500/5 p-3">
-			<div className="flex items-center justify-between">
-				<div className="flex items-center gap-2">
-					<Terminal className="size-3 text-blue-600 dark:text-blue-400" />
-					<span className="text-xs font-medium text-blue-600 dark:text-blue-400">
-						{formatToolName(toolName)}
-					</span>
-					{isPending && (
-						<Loader2 className="size-3 animate-spin text-blue-600 dark:text-blue-400" />
-					)}
-					{isCompleted && (
-						<CheckCircle className="size-3 text-blue-600 dark:text-blue-400" />
-					)}
-				</div>
-				{toolArguments !== undefined && toolArguments !== null && (
-					<button
-						type="button"
-						onClick={() => setIsExpanded(!isExpanded)}
-						className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
-					>
-						{isExpanded ? (
-							<ChevronDown className="size-3" />
-						) : (
-							<ChevronRight className="size-3" />
-						)}
-						<span>Args</span>
-					</button>
-				)}
-			</div>
-
-			{isExpanded && toolArguments !== undefined && toolArguments !== null && (
-				<div className="mt-2 space-y-1">
-					<pre className="text-xs bg-black/5 dark:bg-white/5 rounded-md p-2 overflow-x-auto">
-						<code className="text-foreground/80">
-							{formatValue(toolArguments)}
-						</code>
-					</pre>
-				</div>
-			)}
-		</div>
-	);
-});
-
-/**
- * Tool result part component - renders tool execution result
- */
-const ToolResultPart = memo(function ToolResultPart({
-	result,
-	error,
-}: {
-	result?: unknown;
-	error?: unknown;
-}) {
-	const [isExpanded, setIsExpanded] = useState(false);
-	const hasError = error !== undefined && error !== null;
-	const displayValue = hasError ? error : result;
-
-	return (
-		<div
-			className={cn(
-				"my-2 rounded-md border p-3",
-				hasError
-					? "border-red-500/20 bg-red-500/5"
-					: "border-emerald-500/20 bg-emerald-500/5",
-			)}
-		>
-			<div className="flex items-center justify-between">
-				<div className="flex items-center gap-2">
-					{hasError ? (
-						<>
-							<XCircle className="size-3 text-red-600 dark:text-red-400" />
-							<span className="text-xs font-medium text-red-600 dark:text-red-400">
-								Tool Error
-							</span>
-						</>
-					) : (
-						<>
-							<CheckCircle className="size-3 text-emerald-600 dark:text-emerald-400" />
-							<span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-								Tool Result
-							</span>
-						</>
-					)}
-				</div>
-				<button
-					type="button"
-					onClick={() => setIsExpanded(!isExpanded)}
-					className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
-				>
-					{isExpanded ? (
-						<ChevronDown className="size-3" />
-					) : (
-						<ChevronRight className="size-3" />
-					)}
-					<span>Details</span>
-				</button>
-			</div>
-
-			{isExpanded && (
-				<div className="mt-2 space-y-1">
-					<pre
-						className={cn(
-							"text-xs rounded-md p-2 overflow-x-auto max-h-64 overflow-y-auto",
-							hasError
-								? "bg-red-500/10 text-red-700 dark:text-red-300"
-								: "bg-black/5 dark:bg-white/5 text-foreground/80",
-						)}
-					>
-						<code>{formatValue(displayValue)}</code>
-					</pre>
-				</div>
-			)}
-		</div>
-	);
-});
-
-/**
  * Main MessagePart component - routes to appropriate sub-component
  */
 export const MessagePart = memo(function MessagePart({
@@ -259,9 +118,9 @@ export const MessagePart = memo(function MessagePart({
 		return <ReasoningPart content={part.content} />;
 	}
 
-	// Tool call - check for custom renderer first
+	// Tool call - check for custom renderer first, then registry
 	if (part.type === "tool_call" && part.tool_name) {
-		// Try custom renderer if provided
+		// Try custom renderer prop if provided (for backward compatibility)
 		if (toolCallRenderer) {
 			const customRender = toolCallRenderer(
 				part.tool_name,
@@ -273,19 +132,21 @@ export const MessagePart = memo(function MessagePart({
 			}
 		}
 
-		// Default tool call display
+		// Use registry to get renderer (default or custom)
+		const ToolRenderer = getToolCallRenderer(part.tool_name);
 		return (
-			<ToolCallPart
+			<ToolRenderer
 				toolName={part.tool_name}
-				toolArguments={part.tool_arguments}
+				args={part.tool_arguments}
 				status={part.status}
+				toolCallId={part.tool_call_id}
 			/>
 		);
 	}
 
-	// Tool result - check for custom renderer first
+	// Tool result - check for custom renderer first, then registry
 	if (part.type === "tool_result") {
-		// Try custom renderer if provided
+		// Try custom renderer prop if provided (for backward compatibility)
 		if (toolResultRenderer && part.tool_name) {
 			const customRender = toolResultRenderer(
 				part.tool_name,
@@ -297,8 +158,17 @@ export const MessagePart = memo(function MessagePart({
 			}
 		}
 
-		// Default tool result display
-		return <ToolResultPart result={part.tool_result} error={part.tool_error} />;
+		// Use registry to get renderer (default or custom)
+		const ToolRenderer = getToolResultRenderer(part.tool_name || "");
+		return (
+			<ToolRenderer
+				toolName={part.tool_name || ""}
+				result={part.tool_result}
+				error={part.tool_error}
+				toolCallId={part.tool_call_id}
+				args={part.tool_arguments}
+			/>
+		);
 	}
 
 	// Fallback for unknown part types

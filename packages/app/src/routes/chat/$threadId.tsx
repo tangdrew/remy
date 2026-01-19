@@ -17,8 +17,10 @@
  */
 
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { ConversationView } from "@/components/chat/ConversationView";
+import { ResultsPanel } from "@/components/chat/ResultsPanel";
+import { ResultsPanelProvider } from "@/components/chat/ResultsPanelContext";
 import { Card } from "@/components/ui/card";
 import { generateId, triggerRun } from "@/lib/hub-client";
 import { mutators, queries, useQuery, useZero } from "@/store/zero";
@@ -129,6 +131,43 @@ function RouteComponent() {
 		[threadId, zero],
 	);
 
+	// Keyboard shortcuts for tool operations
+	// 'e' = expand all tools
+	// 'c' = collapse all tools
+	// 'r' = retry last failed tool
+	useEffect(() => {
+		const handleKeyDown = (event: KeyboardEvent) => {
+			// Ignore if user is typing in an input element
+			const target = event.target as HTMLElement;
+			if (
+				target.tagName === "INPUT" ||
+				target.tagName === "TEXTAREA" ||
+				target.isContentEditable
+			) {
+				return;
+			}
+
+			// Dispatch custom events for tool operations
+			switch (event.key.toLowerCase()) {
+				case "e":
+					event.preventDefault();
+					window.dispatchEvent(new CustomEvent("expand-all-tools"));
+					break;
+				case "c":
+					event.preventDefault();
+					window.dispatchEvent(new CustomEvent("collapse-all-tools"));
+					break;
+				case "r":
+					event.preventDefault();
+					window.dispatchEvent(new CustomEvent("retry-last-failed"));
+					break;
+			}
+		};
+
+		window.addEventListener("keydown", handleKeyDown);
+		return () => window.removeEventListener("keydown", handleKeyDown);
+	}, []);
+
 	if (!thread) {
 		return (
 			<div className="container mx-auto p-6 max-w-4xl">
@@ -143,12 +182,19 @@ function RouteComponent() {
 	}
 
 	return (
-		<ConversationView
-			thread={thread}
-			messages={messageRows}
-			partsByMessageId={partsByMessageId}
-			onSendMessage={handleSendMessage}
-			isStreaming={isStreaming}
-		/>
+		<ResultsPanelProvider>
+			<div className="flex h-full w-full">
+				<div className="flex-1 min-w-0">
+					<ConversationView
+						thread={thread}
+						messages={messageRows}
+						partsByMessageId={partsByMessageId}
+						onSendMessage={handleSendMessage}
+						isStreaming={isStreaming}
+					/>
+				</div>
+				<ResultsPanel />
+			</div>
+		</ResultsPanelProvider>
 	);
 }
