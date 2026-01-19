@@ -6,9 +6,10 @@
  */
 
 import {
-	CheckCircle,
+	CheckCircle2,
 	ChevronDown,
 	Clock,
+	Code2,
 	Loader2,
 	PanelRightOpen,
 	Terminal,
@@ -37,11 +38,46 @@ function formatValue(value: unknown): string {
 	if (value === undefined || value === null) {
 		return "null";
 	}
+	if (typeof value === "string") {
+		return value;
+	}
 	try {
 		return JSON.stringify(value, null, 2);
 	} catch {
 		return String(value);
 	}
+}
+
+/**
+ * Simple key-value renderer for arguments
+ */
+function KeyValueList({ data }: { data: Record<string, unknown> }) {
+	if (!data || typeof data !== "object") {
+		return <code className="text-xs text-muted-foreground">{String(data)}</code>;
+	}
+
+	return (
+		<div className="space-y-1.5">
+			{Object.entries(data).map(([key, value]) => (
+				<div key={key} className="flex flex-col gap-1 sm:flex-row sm:gap-4 sm:items-start">
+					<span className="shrink-0 text-xs font-medium text-muted-foreground min-w-[80px]">
+						{key}
+					</span>
+					<div className="min-w-0 flex-1">
+						{typeof value === "object" && value !== null ? (
+							<pre className="text-xs bg-muted/50 rounded-md p-2 overflow-x-auto">
+								<code className="text-foreground/80">{formatValue(value)}</code>
+							</pre>
+						) : (
+							<span className="text-xs font-mono text-foreground/90 break-words whitespace-pre-wrap">
+								{String(value)}
+							</span>
+						)}
+					</div>
+				</div>
+			))}
+		</div>
+	);
 }
 
 /**
@@ -58,12 +94,11 @@ function ElapsedTime({ startTime }: { startTime: number }) {
 		return () => clearInterval(interval);
 	}, [startTime]);
 
-	if (elapsed < 2000) return null;
+	if (elapsed < 1000) return null;
 
 	const seconds = (elapsed / 1000).toFixed(1);
 	return (
-		<span className="flex items-center gap-1 text-[10px] text-muted-foreground">
-			<Clock className="size-3" />
+		<span className="flex items-center gap-1 text-[10px] text-muted-foreground font-mono">
 			{seconds}s
 		</span>
 	);
@@ -87,7 +122,8 @@ export const DefaultToolCallRenderer = memo(function DefaultToolCallRenderer({
 	const isCompleted = status === "completed";
 	const isPending = status === "pending" || status === "streaming";
 
-	// Auto-collapse on success after 500ms (only if user hasn't manually interacted)
+	// Auto-collapse on success after 1500ms (only if user hasn't manually interacted)
+	// Increased time slightly to allow user to see it completed
 	useEffect(() => {
 		if (isCompleted && isExpanded && !userInteractedRef.current) {
 			collapseTimeoutRef.current = window.setTimeout(() => {
@@ -97,7 +133,7 @@ export const DefaultToolCallRenderer = memo(function DefaultToolCallRenderer({
 					setIsExpanded(false);
 					setIsCollapsing(false);
 				}, 200);
-			}, 500);
+			}, 1500);
 		}
 
 		return () => {
@@ -118,39 +154,68 @@ export const DefaultToolCallRenderer = memo(function DefaultToolCallRenderer({
 		setIsCollapsing(false);
 	};
 
+	const hasArgs = args !== undefined && args !== null;
+
 	return (
-		<div className="my-2 rounded-md border border-blue-500/20 bg-blue-500/5 p-3">
+		<div className="group my-2 rounded-lg border border-border/50 bg-card/50 overflow-hidden shadow-sm transition-all hover:border-border/80">
 			<button
 				type="button"
-				onClick={toggleExpanded}
-				className="w-full flex items-center justify-between hover:opacity-80 transition-opacity"
+				onClick={hasArgs ? toggleExpanded : undefined}
+				className={cn(
+					"w-full flex items-center justify-between px-3 py-2.5 transition-colors",
+					hasArgs ? "hover:bg-muted/30 cursor-pointer" : "cursor-default"
+				)}
 			>
+				<div className="flex items-center gap-3">
+					<div
+						className={cn(
+							"flex items-center justify-center size-7 rounded-md border shadow-sm transition-colors",
+							isPending
+								? "bg-background border-border text-foreground"
+								: "bg-primary/5 border-primary/20 text-primary"
+						)}
+					>
+						{isPending ? (
+							<Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+						) : (
+							<Terminal className="size-3.5" />
+						)}
+					</div>
+					
+					<div className="flex flex-col items-start gap-0.5">
+						<span className="text-sm font-medium leading-none text-foreground/90">
+							{formatToolName(toolName)}
+						</span>
+						<div className="flex items-center gap-2">
+							<span className="text-[10px] text-muted-foreground font-mono">
+								{isPending ? "Running..." : "Completed"}
+							</span>
+							{isPending && <ElapsedTime startTime={startTimeRef.current} />}
+						</div>
+					</div>
+				</div>
+
 				<div className="flex items-center gap-2">
-					<Terminal className="size-3 text-blue-600 dark:text-blue-400" />
-					<span className="text-xs font-medium text-blue-600 dark:text-blue-400">
-						{formatToolName(toolName)}
-					</span>
-					{isPending && (
-						<>
-							<Loader2 className="size-3 animate-spin text-blue-600 dark:text-blue-400" />
-							<ElapsedTime startTime={startTimeRef.current} />
-						</>
+					{hasArgs && (
+						<div 
+							className={cn(
+								"flex items-center gap-1.5 px-2 py-1 rounded-md bg-muted/30 border border-transparent transition-all",
+								isExpanded ? "bg-muted border-border/50" : "group-hover:bg-muted/50"
+							)}
+						>
+							<span className="text-[10px] font-medium text-muted-foreground">Args</span>
+							<ChevronDown
+								className={cn(
+									"size-3 text-muted-foreground transition-transform duration-200",
+									!isExpanded && "rotate-chevron-collapsed",
+								)}
+							/>
+						</div>
 					)}
 					{isCompleted && (
-						<CheckCircle className="size-3 text-blue-600 dark:text-blue-400" />
+						<CheckCircle2 className="size-4 text-emerald-500/80" />
 					)}
 				</div>
-				{args !== undefined && args !== null && (
-					<div className="flex items-center gap-1">
-						<ChevronDown
-							className={cn(
-								"size-3 text-muted-foreground transition-transform duration-200",
-								!isExpanded && "rotate-chevron-collapsed",
-							)}
-						/>
-						<span className="text-[10px] text-muted-foreground">Args</span>
-					</div>
-				)}
 			</button>
 
 			<div
@@ -160,11 +225,17 @@ export const DefaultToolCallRenderer = memo(function DefaultToolCallRenderer({
 				)}
 			>
 				<div className="overflow-hidden">
-					{args !== undefined && args !== null && (
-						<div className="mt-2 space-y-1">
-							<pre className="text-xs bg-black/5 dark:bg-white/5 rounded-md p-2 overflow-x-auto">
-								<code className="text-foreground/80">{formatValue(args)}</code>
-							</pre>
+					{hasArgs && (
+						<div className="px-3 pb-3 pt-1 border-t border-border/50 bg-muted/10">
+							<div className="mt-2">
+								{typeof args === "object" ? (
+									<KeyValueList data={args as Record<string, unknown>} />
+								) : (
+									<pre className="text-xs bg-muted/50 rounded-md p-2 overflow-x-auto">
+										<code className="text-foreground/80">{formatValue(args)}</code>
+									</pre>
+								)}
+							</div>
 						</div>
 					)}
 				</div>
@@ -198,7 +269,7 @@ export const DefaultToolResultRenderer = memo(
 			resultsPanel?.selectResult({ toolName, args, result, error });
 		};
 
-		// Auto-collapse on success after 500ms (only if user hasn't manually interacted)
+		// Auto-collapse on success after 1500ms (only if user hasn't manually interacted)
 		useEffect(() => {
 			if (!hasError && isExpanded && !userInteractedRef.current) {
 				collapseTimeoutRef.current = window.setTimeout(() => {
@@ -208,7 +279,7 @@ export const DefaultToolResultRenderer = memo(
 						setIsExpanded(false);
 						setIsCollapsing(false);
 					}, 200);
-				}, 500);
+				}, 1500);
 			}
 
 			return () => {
@@ -232,53 +303,71 @@ export const DefaultToolResultRenderer = memo(
 		return (
 			<div
 				className={cn(
-					"my-2 rounded-md border p-3",
+					"my-2 rounded-lg border shadow-sm overflow-hidden",
 					hasError
-						? "border-red-500/20 bg-red-500/5"
-						: "border-emerald-500/20 bg-emerald-500/5",
+						? "border-red-500/30 bg-red-500/5"
+						: "border-border/50 bg-card/50"
 				)}
 			>
 				<button
 					type="button"
 					onClick={toggleExpanded}
-					className="w-full flex items-center justify-between hover:opacity-80 transition-opacity"
+					className="w-full flex items-center justify-between px-3 py-2.5 hover:bg-muted/30 transition-colors"
 				>
-					<div className="flex items-center gap-2">
-						{hasError ? (
-							<>
-								<XCircle className="size-3 text-red-600 dark:text-red-400" />
-								<span className="text-xs font-medium text-red-600 dark:text-red-400">
-									Tool Error
-								</span>
-							</>
-						) : (
-							<>
-								<CheckCircle className="size-3 text-emerald-600 dark:text-emerald-400" />
-								<span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-									Tool Result
-								</span>
-							</>
-						)}
+					<div className="flex items-center gap-3">
+						<div
+							className={cn(
+								"flex items-center justify-center size-7 rounded-md border shadow-sm",
+								hasError
+									? "bg-red-500/10 border-red-500/20 text-red-600 dark:text-red-400"
+									: "bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+							)}
+						>
+							{hasError ? (
+								<XCircle className="size-3.5" />
+							) : (
+								<CheckCircle2 className="size-3.5" />
+							)}
+						</div>
+
+						<div className="flex flex-col items-start gap-0.5">
+							<span className={cn(
+								"text-sm font-medium leading-none",
+								hasError ? "text-red-600 dark:text-red-400" : "text-foreground/90"
+							)}>
+								{hasError ? "Tool Error" : "Tool Result"}
+							</span>
+							<span className="text-[10px] text-muted-foreground font-mono">
+								{hasError ? "Failed" : "Success"}
+							</span>
+						</div>
 					</div>
+
 					<div className="flex items-center gap-2">
 						{resultsPanel && (
-							<button
-								type="button"
+							<div
+								role="button"
+								tabIndex={0}
 								onClick={openInPanel}
-								className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+								onKeyDown={(e) => {
+									if (e.key === 'Enter' || e.key === ' ') {
+										openInPanel(e as any);
+									}
+								}}
+								className="p-1.5 rounded-md hover:bg-muted text-muted-foreground transition-colors"
 								title="Open in panel"
 							>
-								<PanelRightOpen className="size-3 text-muted-foreground" />
-							</button>
+								<PanelRightOpen className="size-3.5" />
+							</div>
 						)}
-						<div className="flex items-center gap-1">
+						<div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-muted/30 border border-transparent group-hover:bg-muted/50 transition-colors">
+							<span className="text-[10px] font-medium text-muted-foreground">Details</span>
 							<ChevronDown
 								className={cn(
 									"size-3 text-muted-foreground transition-transform duration-200",
 									!isExpanded && "rotate-chevron-collapsed",
 								)}
 							/>
-							<span className="text-[10px] text-muted-foreground">Details</span>
 						</div>
 					</div>
 				</button>
@@ -290,17 +379,19 @@ export const DefaultToolResultRenderer = memo(
 					)}
 				>
 					<div className="overflow-hidden">
-						<div className="mt-2 space-y-1">
-							<pre
-								className={cn(
-									"text-xs rounded-md p-2 overflow-x-auto max-h-64 overflow-y-auto",
-									hasError
-										? "bg-red-500/10 text-red-700 dark:text-red-300"
-										: "bg-black/5 dark:bg-white/5 text-foreground/80",
-								)}
-							>
-								<code>{formatValue(displayValue)}</code>
-							</pre>
+						<div className="px-3 pb-3 pt-1 border-t border-border/50 bg-muted/10">
+							<div className="mt-2">
+								<pre
+									className={cn(
+										"text-xs rounded-md p-3 overflow-x-auto max-h-64 overflow-y-auto font-mono",
+										hasError
+											? "bg-red-500/10 text-red-700 dark:text-red-300"
+											: "bg-muted/50 text-foreground/80"
+									)}
+								>
+									<code>{formatValue(displayValue)}</code>
+								</pre>
+							</div>
 						</div>
 					</div>
 				</div>
