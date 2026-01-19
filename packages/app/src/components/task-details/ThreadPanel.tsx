@@ -278,54 +278,54 @@ export function ThreadPanel({
 			<ScrollArea className="flex-1 p-0 w-full">
 				<div className="flex flex-col min-h-full">
 					{/* Plan Section - Interactive if waiting for review, read-only if active/resolved */}
-				{thread.plan && (
-					<div className="border-b bg-muted/10">
-						{thread.status === "planning" && onApprovePlan && onRejectPlan ? (
-							<div className="p-4">
-								<PlanReviewCard
-									thread={thread}
-									onApprove={() => onApprovePlan(thread.id)}
-									onReject={() => onRejectPlan(thread.id)}
-									className="border-none shadow-none bg-transparent"
-								/>
-							</div>
-						) : thread.status !== "planning" ? (
-							<Collapsible>
-								<CollapsibleTrigger className="flex w-full items-center justify-between px-4 py-2 text-sm font-medium hover:bg-muted/20 transition-colors [&[data-state=open]>svg]:rotate-180">
-									<div className="flex items-center gap-2">
-										<Sparkles className="h-4 w-4 text-primary" />
-										<span>Execution Plan</span>
-										<Badge variant="outline" className="text-[10px] h-5">
-											{thread.plan.steps.length} steps
-										</Badge>
-									</div>
-									<ChevronDown className="h-4 w-4 text-muted-foreground transition-transform duration-200" />
-								</CollapsibleTrigger>
-								<CollapsibleContent>
-									<div className="px-4 pb-4 pt-2 space-y-3 max-h-[300px] overflow-y-auto">
-										{thread.plan.steps.map((step, index) => (
-											<div key={step.id} className="flex items-start gap-3">
-												<span className="flex-shrink-0 w-5 h-5 rounded-full bg-muted border flex items-center justify-center text-[10px] font-medium text-muted-foreground">
-													{index + 1}
-												</span>
-												<div className="flex-1 min-w-0">
-													<p className="text-sm font-medium leading-none mb-1">
-														{step.title}
-													</p>
-													{step.description && (
-														<p className="text-xs text-muted-foreground leading-relaxed">
-															{step.description}
+					{thread.plan && (
+						<div className="border-b bg-muted/10">
+							{thread.status === "planning" && onApprovePlan && onRejectPlan ? (
+								<div className="p-4">
+									<PlanReviewCard
+										thread={thread}
+										onApprove={() => onApprovePlan(thread.id)}
+										onReject={() => onRejectPlan(thread.id)}
+										className="border-none shadow-none bg-transparent"
+									/>
+								</div>
+							) : thread.status !== "planning" ? (
+								<Collapsible>
+									<CollapsibleTrigger className="flex w-full items-center justify-between px-4 py-2 text-sm font-medium hover:bg-muted/20 transition-colors [&[data-state=open]>svg]:rotate-180">
+										<div className="flex items-center gap-2">
+											<Sparkles className="h-4 w-4 text-primary" />
+											<span>Execution Plan</span>
+											<Badge variant="outline" className="text-[10px] h-5">
+												{thread.plan.steps.length} steps
+											</Badge>
+										</div>
+										<ChevronDown className="h-4 w-4 text-muted-foreground transition-transform duration-200" />
+									</CollapsibleTrigger>
+									<CollapsibleContent>
+										<div className="px-4 pb-4 pt-2 space-y-3 max-h-[300px] overflow-y-auto">
+											{thread.plan.steps.map((step, index) => (
+												<div key={step.id} className="flex items-start gap-3">
+													<span className="flex-shrink-0 w-5 h-5 rounded-full bg-muted border flex items-center justify-center text-[10px] font-medium text-muted-foreground">
+														{index + 1}
+													</span>
+													<div className="flex-1 min-w-0">
+														<p className="text-sm font-medium leading-none mb-1">
+															{step.title}
 														</p>
-													)}
+														{step.description && (
+															<p className="text-xs text-muted-foreground leading-relaxed">
+																{step.description}
+															</p>
+														)}
+													</div>
 												</div>
-											</div>
-										))}
-									</div>
-								</CollapsibleContent>
-							</Collapsible>
-						) : null}
-					</div>
-				)}
+											))}
+										</div>
+									</CollapsibleContent>
+								</Collapsible>
+							) : null}
+						</div>
+					)}
 
 					{/* Messages */}
 					<div className="max-w-3xl mx-auto p-4 pb-4 w-full">
@@ -441,7 +441,9 @@ function parseWaitingReason(reason: string): {
 		if (numberedLines.length >= 2 && numberedLines.length === lines.length) {
 			return {
 				mainReason: "Please answer the following questions:",
-				questions: numberedLines.map((l) => l.replace(numberedPattern, "").trim()),
+				questions: numberedLines.map((l) =>
+					l.replace(numberedPattern, "").trim(),
+				),
 			};
 		}
 
@@ -450,7 +452,9 @@ function parseWaitingReason(reason: string): {
 
 	// Split into main reason and questions
 	const mainReason = reason.substring(0, markerIndex).trim();
-	const questionsSection = reason.substring(markerIndex + questionsMarker.length);
+	const questionsSection = reason.substring(
+		markerIndex + questionsMarker.length,
+	);
 
 	// Parse numbered questions (e.g., "1. Question one")
 	const questions = questionsSection

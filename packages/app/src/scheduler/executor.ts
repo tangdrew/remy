@@ -217,7 +217,8 @@ async function executeAgentSchedule(
 	);
 
 	// Default to claude-code harness, can override with AGENT_HARNESS env var
-	const harnessType = (process.env.AGENT_HARNESS || "claude-code") as HarnessType;
+	const harnessType = (process.env.AGENT_HARNESS ||
+		"claude-code") as HarnessType;
 	await runAgentWithHarness(
 		thread.id,
 		assistantMessageId,
