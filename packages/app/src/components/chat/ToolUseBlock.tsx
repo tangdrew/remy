@@ -18,7 +18,7 @@ import {
 	PanelRightOpen,
 	XCircle,
 } from "lucide-react";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useResultsPanelSafe } from "./ResultsPanelContext";
 import { getToolIcon } from "./tool-renderers/icons";
@@ -32,6 +32,12 @@ export interface ToolUsePart {
 	tool_arguments?: unknown;
 	tool_result?: unknown;
 	tool_error?: unknown;
+	/** Timestamp when the tool call started (ms since epoch) */
+	started_at?: number | null;
+	/** Timestamp when the tool call completed (ms since epoch) */
+	completed_at?: number | null;
+	/** Timestamp when the part was created (ms since epoch) */
+	created_at?: number | null;
 }
 
 export interface ToolUseBlockProps {
@@ -67,19 +73,36 @@ function formatValue(value: unknown): string {
 }
 
 /**
- * Elapsed time indicator for long-running operations
+ * Elapsed time indicator for long-running or completed operations
+ *
+ * For pending operations: shows live elapsed time
+ * For completed operations: shows total duration
  */
-function ElapsedTime({ startTime }: { startTime: number }) {
-	const [elapsed, setElapsed] = useState(0);
+function ElapsedTime({
+	startTime,
+	endTime,
+	isPending,
+}: {
+	startTime: number;
+	endTime?: number | null;
+	isPending: boolean;
+}) {
+	const [now, setNow] = useState(Date.now());
 
+	// Only update live timer if pending
 	useEffect(() => {
+		if (!isPending) return;
+
 		const interval = setInterval(() => {
-			setElapsed(Date.now() - startTime);
+			setNow(Date.now());
 		}, 100);
 
 		return () => clearInterval(interval);
-	}, [startTime]);
+	}, [isPending]);
 
+	const elapsed = isPending ? now - startTime : (endTime || now) - startTime;
+
+	// Only show if > 2 seconds
 	if (elapsed < 2000) return null;
 
 	const seconds = (elapsed / 1000).toFixed(1);
@@ -96,8 +119,6 @@ export const ToolUseBlock = memo(function ToolUseBlock({
 	result,
 }: ToolUseBlockProps) {
 	const [isExpanded, setIsExpanded] = useState(false);
-	const userInteractedRef = useRef(false);
-	const startTimeRef = useRef(Date.now());
 	const resultsPanel = useResultsPanelSafe();
 
 	const toolName = call.tool_name || "Unknown Tool";
@@ -107,6 +128,10 @@ export const ToolUseBlock = memo(function ToolUseBlock({
 		hasResult && result.tool_error !== undefined && result.tool_error !== null;
 	const isCompleted = hasResult && !hasError;
 	const isPending = !hasResult;
+
+	// Use actual timestamps from the part data, fallback to now for live calls
+	const startTime = call.started_at || call.created_at || Date.now();
+	const endTime = result?.completed_at || result?.created_at;
 
 	// Get the appropriate icon for this tool
 	const ToolIcon = getToolIcon(toolName);
@@ -167,14 +192,16 @@ export const ToolUseBlock = memo(function ToolUseBlock({
 					<span className={textStyles}>{formatToolName(toolName)}</span>
 
 					{/* Status indicator */}
-					{isPending && (
-						<>
-							<Loader2 className={cn(iconStyles, "animate-spin")} />
-							<ElapsedTime startTime={startTimeRef.current} />
-						</>
-					)}
+					{isPending && <Loader2 className={cn(iconStyles, "animate-spin")} />}
 					{isCompleted && <CheckCircle className={iconStyles} />}
 					{hasError && <XCircle className={iconStyles} />}
+
+					{/* Elapsed time - shows for pending (live) or completed (final duration) */}
+					<ElapsedTime
+						startTime={startTime}
+						endTime={endTime}
+						isPending={isPending}
+					/>
 				</div>
 
 				<div className="flex items-center gap-2">
