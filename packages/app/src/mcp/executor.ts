@@ -110,7 +110,6 @@ export async function executeOnWorker(
 	const context = currentContext;
 
 	if (!context) {
-		// No context set - fall back to error
 		console.error(
 			"[executor] No tool execution context set - cannot execute tool",
 		);

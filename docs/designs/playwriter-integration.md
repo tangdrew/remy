@@ -278,17 +278,27 @@ export enum BrowserErrorCode {
 
 ### 4.1 Plugin Loading
 
-BrowserPlugin is **opt-in** - not included in default plugins due to external dependencies.
+BrowserPlugin is **opt-in** - not included in default plugins due to external dependencies (requires Chrome with Playwriter extension).
 
-```yaml
-# ~/.config/remy/worker.yaml
-plugins:
-  - package: '@remy/tools/browser'
-    enabled: true
-    config:
-      host: localhost
-      port: 19988
-      defaultTimeout: 30000
+**Usage in application code:**
+```typescript
+// packages/app/src/routes/api/workers/register.ts
+import { createBrowserPlugin } from '@remy/tools/browser'
+
+// Register plugin when worker enables browser capability
+const browserPlugin = createBrowserPlugin({
+  host: 'localhost',
+  port: 19988,
+  defaultTimeout: 30000
+})
+```
+
+**Environment variables:**
+```bash
+PLAYWRITER_HOST=localhost        # WebSocket host
+PLAYWRITER_PORT=19988            # WebSocket port  
+PLAYWRITER_TOKEN=secret          # Auth token for remote
+PLAYWRITER_AUTO_ENABLE=true      # Auto-enable tabs
 ```
 
 ### 4.2 Connection Lifecycle State Machine
@@ -475,7 +485,7 @@ async execute(toolName: string, args: unknown, context?: ToolContext): Promise<T
 ### 5.1 Component Hierarchy
 
 ```
-app/
+packages/app/src/
   components/
     browser/
       BrowserActionCard.tsx       # Displays browser tool results in conversation
@@ -485,6 +495,18 @@ app/
         WorkflowBuilder.tsx       # Visual workflow editor
         ExecutionViewer.tsx       # Real-time execution display
         StepCard.tsx              # Individual workflow step
+  routes/
+    browser/
+      index.tsx                   # Browser automation dashboard
+      workflows/
+        index.tsx                 # Workflow list
+        $workflowId.tsx          # Workflow detail/editor
+      executions/
+        $executionId.tsx         # Execution viewer
+  hooks/
+    use-browser-session.ts       # Session state management
+    use-browser-workflows.ts     # Workflow queries
+    use-browser-executions.ts    # Execution queries
 ```
 
 ### 5.2 BrowserActionCard
@@ -825,112 +847,160 @@ data: {"status": "success", "duration": 15400}
 
 ## 7. Database Schema
 
-### 7.1 Tables
+### 7.1 Drizzle Schema
 
-```sql
--- Browser sessions (ephemeral, synced from workers)
-CREATE TABLE browser_sessions (
-  id TEXT PRIMARY KEY,
-  worker_id TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'connecting', -- connecting, connected, disconnected
-  connected_at TEXT,
-  disconnected_at TEXT,
-  config JSONB,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
+**Location:** `packages/app/src/db/schema.ts` (additions)
 
--- Enabled tabs within sessions
-CREATE TABLE browser_tabs (
-  id TEXT PRIMARY KEY,
-  session_id TEXT NOT NULL REFERENCES browser_sessions(id) ON DELETE CASCADE,
-  url TEXT NOT NULL,
-  title TEXT,
-  enabled_at TEXT NOT NULL,
-  disabled_at TEXT,
-  status TEXT NOT NULL DEFAULT 'enabled' -- enabled, disabled, crashed
-);
+```typescript
+import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core'
 
--- Saved workflows
-CREATE TABLE browser_workflows (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  description TEXT,
-  steps JSONB NOT NULL,
-  variables JSONB, -- default variable values
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  created_by TEXT -- user ID
-);
+// Browser sessions (ephemeral, synced from workers)
+export const browserSessions = sqliteTable('browser_sessions', {
+  id: text('id').primaryKey(),
+  workerId: text('worker_id').notNull(),
+  status: text('status').notNull().default('connecting'), // connecting, connected, disconnected
+  connectedAt: text('connected_at'),
+  disconnectedAt: text('disconnected_at'),
+  config: text('config', { mode: 'json' }),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+})
 
--- Workflow executions
-CREATE TABLE browser_executions (
-  id TEXT PRIMARY KEY,
-  workflow_id TEXT REFERENCES browser_workflows(id) ON DELETE SET NULL,
-  session_id TEXT REFERENCES browser_sessions(id),
-  status TEXT NOT NULL DEFAULT 'pending', -- pending, running, paused, completed, failed, cancelled
-  progress_current INTEGER DEFAULT 0,
-  progress_total INTEGER,
-  variables JSONB,
-  result JSONB,
-  error TEXT,
-  started_at TEXT,
-  completed_at TEXT,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
+// Enabled tabs within sessions
+export const browserTabs = sqliteTable('browser_tabs', {
+  id: text('id').primaryKey(),
+  sessionId: text('session_id').notNull().references(() => browserSessions.id, { onDelete: 'cascade' }),
+  url: text('url').notNull(),
+  title: text('title'),
+  enabledAt: text('enabled_at').notNull(),
+  disabledAt: text('disabled_at'),
+  status: text('status').notNull().default('enabled'), // enabled, disabled, crashed
+})
 
--- Execution step logs
-CREATE TABLE browser_execution_steps (
-  id TEXT PRIMARY KEY,
-  execution_id TEXT NOT NULL REFERENCES browser_executions(id) ON DELETE CASCADE,
-  step_index INTEGER NOT NULL,
-  step_type TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'pending', -- pending, running, completed, failed, skipped
-  input JSONB,
-  output JSONB,
-  error TEXT,
-  duration_ms INTEGER,
-  started_at TEXT,
-  completed_at TEXT
-);
+// Saved workflows
+export const browserWorkflows = sqliteTable('browser_workflows', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description'),
+  steps: text('steps', { mode: 'json' }).notNull(),
+  variables: text('variables', { mode: 'json' }),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text('updated_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+  createdBy: text('created_by'),
+})
 
--- Screenshots captured during execution
-CREATE TABLE browser_screenshots (
-  id TEXT PRIMARY KEY,
-  execution_id TEXT REFERENCES browser_executions(id) ON DELETE CASCADE,
-  step_index INTEGER,
-  tab_id TEXT,
-  url TEXT,
-  data TEXT NOT NULL, -- base64 or file path
-  with_labels BOOLEAN DEFAULT FALSE,
-  captured_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
+// Workflow executions
+export const browserExecutions = sqliteTable('browser_executions', {
+  id: text('id').primaryKey(),
+  workflowId: text('workflow_id').references(() => browserWorkflows.id, { onDelete: 'set null' }),
+  sessionId: text('session_id').references(() => browserSessions.id),
+  status: text('status').notNull().default('pending'), // pending, running, paused, completed, failed, cancelled
+  progressCurrent: integer('progress_current').default(0),
+  progressTotal: integer('progress_total'),
+  variables: text('variables', { mode: 'json' }),
+  result: text('result', { mode: 'json' }),
+  error: text('error'),
+  startedAt: text('started_at'),
+  completedAt: text('completed_at'),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+})
 
--- Human intervention requests
-CREATE TABLE browser_interventions (
-  id TEXT PRIMARY KEY,
-  execution_id TEXT NOT NULL REFERENCES browser_executions(id) ON DELETE CASCADE,
-  step_index INTEGER,
-  type TEXT NOT NULL, -- login_required, captcha, confirmation, error
-  status TEXT NOT NULL DEFAULT 'pending', -- pending, resolved, cancelled, expired
-  message TEXT,
-  screenshot_id TEXT REFERENCES browser_screenshots(id),
-  response JSONB,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  resolved_at TEXT,
-  expires_at TEXT
-);
+// Execution step logs
+export const browserExecutionSteps = sqliteTable('browser_execution_steps', {
+  id: text('id').primaryKey(),
+  executionId: text('execution_id').notNull().references(() => browserExecutions.id, { onDelete: 'cascade' }),
+  stepIndex: integer('step_index').notNull(),
+  stepType: text('step_type').notNull(),
+  status: text('status').notNull().default('pending'), // pending, running, completed, failed, skipped
+  input: text('input', { mode: 'json' }),
+  output: text('output', { mode: 'json' }),
+  error: text('error'),
+  durationMs: integer('duration_ms'),
+  startedAt: text('started_at'),
+  completedAt: text('completed_at'),
+})
 
--- Indices
-CREATE INDEX idx_browser_tabs_session ON browser_tabs(session_id);
-CREATE INDEX idx_browser_executions_workflow ON browser_executions(workflow_id);
-CREATE INDEX idx_browser_executions_status ON browser_executions(status);
-CREATE INDEX idx_browser_execution_steps_execution ON browser_execution_steps(execution_id);
-CREATE INDEX idx_browser_screenshots_execution ON browser_screenshots(execution_id);
-CREATE INDEX idx_browser_interventions_execution ON browser_interventions(execution_id);
-CREATE INDEX idx_browser_interventions_status ON browser_interventions(status);
+// Screenshots captured during execution
+export const browserScreenshots = sqliteTable('browser_screenshots', {
+  id: text('id').primaryKey(),
+  executionId: text('execution_id').references(() => browserExecutions.id, { onDelete: 'cascade' }),
+  stepIndex: integer('step_index'),
+  tabId: text('tab_id'),
+  url: text('url'),
+  data: text('data').notNull(), // base64 or file path
+  withLabels: integer('with_labels', { mode: 'boolean' }).default(false),
+  capturedAt: text('captured_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+})
+
+// Human intervention requests
+export const browserInterventions = sqliteTable('browser_interventions', {
+  id: text('id').primaryKey(),
+  executionId: text('execution_id').notNull().references(() => browserExecutions.id, { onDelete: 'cascade' }),
+  stepIndex: integer('step_index'),
+  type: text('type').notNull(), // login_required, captcha, confirmation, error
+  status: text('status').notNull().default('pending'), // pending, resolved, cancelled, expired
+  message: text('message'),
+  screenshotId: text('screenshot_id').references(() => browserScreenshots.id),
+  response: text('response', { mode: 'json' }),
+  createdAt: text('created_at').notNull().default(sql`CURRENT_TIMESTAMP`),
+  resolvedAt: text('resolved_at'),
+  expiresAt: text('expires_at'),
+})
 ```
 
-### 7.2 Entity Relationships
+### 7.2 Zero Schema Updates
+
+**Location:** `packages/app/src/store/zero-schema.ts` (additions)
+
+```typescript
+// Add to zero schema for real-time sync
+const browserSessionsTable = {
+  name: "browserSessions",
+  columns: {
+    id: { type: "string", optional: false },
+    worker_id: { type: "string", optional: false },
+    status: { type: "string", optional: false },
+    connected_at: { type: "string", optional: true },
+  },
+  primaryKey: ["id"],
+} as const;
+
+const browserWorkflowsTable = {
+  name: "browserWorkflows", 
+  columns: {
+    id: { type: "string", optional: false },
+    name: { type: "string", optional: false },
+    steps: { type: "json", optional: false },
+    created_at: { type: "string", optional: true },
+  },
+  primaryKey: ["id"],
+} as const;
+
+const browserExecutionsTable = {
+  name: "browserExecutions",
+  columns: {
+    id: { type: "string", optional: false },
+    workflow_id: { type: "string", optional: true },
+    status: { type: "string", optional: false },
+    progress_current: { type: "number", optional: true },
+    progress_total: { type: "number", optional: true },
+  },
+  primaryKey: ["id"],
+} as const;
+
+const browserInterventionsTable = {
+  name: "browserInterventions",
+  columns: {
+    id: { type: "string", optional: false },
+    execution_id: { type: "string", optional: false },
+    type: { type: "string", optional: false },
+    status: { type: "string", optional: false },
+    message: { type: "string", optional: true },
+  },
+  primaryKey: ["id"],
+} as const;
+```
+
+### 7.3 Entity Relationships
 
 ```
 browser_sessions 1--* browser_tabs
@@ -948,89 +1018,165 @@ browser_screenshots 1--? browser_interventions
 
 ### Phase 1: Core Plugin (Week 1-2)
 
-| Task | Effort | Priority |
-|------|--------|----------|
-| Create `packages/tools/src/browser/` structure | 0.5d | P0 |
-| Implement `BrowserConfigSchema` | 0.5d | P0 |
-| Implement `BrowserPlugin` class with lazy connection | 2d | P0 |
-| Add basic tools: navigate, click, type, screenshot | 2d | P0 |
-| WebSocket message protocol | 1d | P0 |
-| Error types and handling | 1d | P0 |
-| Export from `@remy/tools` | 0.5d | P0 |
-| Unit tests with mock WebSocket | 1d | P1 |
+| Task | Location | Effort | Priority |
+|------|----------|--------|----------|
+| Create `packages/tools/src/browser/` structure | `packages/tools/` | 0.5d | P0 |
+| Implement `BrowserConfigSchema` | `packages/tools/src/browser/config.ts` | 0.5d | P0 |
+| Implement `BrowserPlugin` class with lazy connection | `packages/tools/src/browser/index.ts` | 2d | P0 |
+| Add basic tools: navigate, click, type, screenshot | `packages/tools/src/browser/` | 2d | P0 |
+| WebSocket message protocol | `packages/tools/src/browser/connection.ts` | 1d | P0 |
+| Error types and handling | `packages/tools/src/browser/errors.ts` | 1d | P0 |
+| Export from `@remy/tools` | `packages/tools/src/index.ts` | 0.5d | P0 |
+| Unit tests with mock WebSocket | `packages/tools/src/browser/index.test.ts` | 1d | P1 |
 
 **Deliverable:** Working BrowserPlugin that can be loaded by worker.
 
-### Phase 2: Worker Integration (Week 2-3)
+**File structure:**
+```
+packages/tools/src/browser/
+├── index.ts           # BrowserPlugin class
+├── config.ts          # BrowserConfigSchema
+├── connection.ts      # WebSocket management
+├── errors.ts          # BrowserError, BrowserErrorCode
+├── types.ts           # Type definitions
+└── index.test.ts      # Unit tests
+```
 
-| Task | Effort | Priority |
-|------|--------|----------|
-| Add `browser` capability to worker registration | 0.5d | P0 |
-| Implement session state management | 1d | P0 |
-| Add remaining tools: extract, select, wait, evaluate | 1.5d | P0 |
-| Operation queue for concurrent calls | 1d | P1 |
-| Tab-level locking protocol | 1d | P1 |
-| Integration tests with real relay | 2d | P1 |
-| Worker configuration documentation | 0.5d | P1 |
+### Phase 2: Plugin Enhancement (Week 2-3)
 
-**Deliverable:** BrowserPlugin works in production worker with multi-worker safety.
+| Task | Location | Effort | Priority |
+|------|----------|--------|----------|
+| Add `browser` capability to tool export | `packages/tools/src/browser/index.ts` | 0.5d | P0 |
+| Implement session state management | `packages/tools/src/browser/session.ts` | 1d | P0 |
+| Add remaining tools: extract, select, wait, evaluate | `packages/tools/src/browser/` | 1.5d | P0 |
+| Operation queue for concurrent calls | `packages/tools/src/browser/queue.ts` | 1d | P1 |
+| Tab-level locking protocol | `packages/tools/src/browser/locking.ts` | 1d | P1 |
+| Integration tests with real relay | `packages/tools/src/browser/integration.test.ts` | 2d | P1 |
+| Plugin documentation | `packages/tools/src/browser/README.md` | 0.5d | P1 |
+
+**Deliverable:** BrowserPlugin works with multi-worker safety.
 
 ### Phase 3: Database & API (Week 3-4)
 
-| Task | Effort | Priority |
-|------|--------|----------|
-| Database migrations for 6 tables | 1d | P0 |
-| Zero schema updates | 0.5d | P0 |
-| Sessions REST endpoints | 1d | P0 |
-| Workflows CRUD endpoints | 1.5d | P0 |
-| Executions endpoints | 1d | P0 |
-| Interventions endpoints | 1d | P0 |
-| SSE implementation | 1d | P1 |
-| API tests | 1d | P1 |
+| Task | Location | Effort | Priority |
+|------|----------|--------|----------|
+| Database schema additions | `packages/app/src/db/schema.ts` | 1d | P0 |
+| Zero schema updates | `packages/app/src/store/zero-schema.ts` | 0.5d | P0 |
+| Sessions REST endpoints | `packages/app/src/routes/api/browser/sessions.ts` | 1d | P0 |
+| Workflows CRUD endpoints | `packages/app/src/routes/api/browser/workflows.ts` | 1.5d | P0 |
+| Executions endpoints | `packages/app/src/routes/api/browser/executions.ts` | 1d | P0 |
+| Interventions endpoints | `packages/app/src/routes/api/browser/interventions.ts` | 1d | P0 |
+| SSE implementation | `packages/app/src/routes/api/browser/*.stream.ts` | 1d | P1 |
+| API tests | `packages/app/src/routes/api/browser/__tests__/` | 1d | P1 |
 
 **Deliverable:** Full REST API for browser automation management.
 
 ### Phase 4: UI Components (Week 4-5)
 
-| Task | Effort | Priority |
-|------|--------|----------|
-| BrowserActionCard component | 1d | P0 |
-| BrowserSessionPanel component | 1d | P0 |
-| BrowserInterventionCard component | 1d | P0 |
-| WorkflowBuilder (basic) | 2d | P1 |
-| ExecutionViewer | 1.5d | P1 |
-| SSE hooks for real-time updates | 1d | P1 |
-| Component tests | 1d | P2 |
+| Task | Location | Effort | Priority |
+|------|----------|--------|----------|
+| BrowserActionCard component | `packages/app/src/components/browser/BrowserActionCard.tsx` | 1d | P0 |
+| BrowserSessionPanel component | `packages/app/src/components/browser/BrowserSessionPanel.tsx` | 1d | P0 |
+| BrowserInterventionCard component | `packages/app/src/components/browser/BrowserInterventionCard.tsx` | 1d | P0 |
+| WorkflowBuilder (basic) | `packages/app/src/components/browser/workflow/` | 2d | P1 |
+| ExecutionViewer | `packages/app/src/components/browser/ExecutionViewer.tsx` | 1.5d | P1 |
+| Browser hooks | `packages/app/src/hooks/use-browser-*.ts` | 1d | P1 |
+| Component tests | `packages/app/src/components/browser/__tests__/` | 1d | P2 |
 
 **Deliverable:** UI for viewing and managing browser automation.
 
 ### Phase 5: Workflow Engine (Week 5-6)
 
-| Task | Effort | Priority |
-|------|--------|----------|
-| Workflow step types and validation | 1d | P0 |
-| Execution engine | 2d | P0 |
-| Variable interpolation | 1d | P0 |
-| Loop and conditional steps | 1.5d | P1 |
-| Intervention pause/resume | 1d | P1 |
-| Workflow templates | 1d | P2 |
+| Task | Location | Effort | Priority |
+|------|----------|--------|----------|
+| Workflow step types and validation | `packages/tools/src/browser/workflow/` | 1d | P0 |
+| Execution engine | `packages/tools/src/browser/workflow/engine.ts` | 2d | P0 |
+| Variable interpolation | `packages/tools/src/browser/workflow/variables.ts` | 1d | P0 |
+| Loop and conditional steps | `packages/tools/src/browser/workflow/steps.ts` | 1.5d | P1 |
+| Intervention pause/resume | `packages/tools/src/browser/workflow/intervention.ts` | 1d | P1 |
+| Workflow templates | `packages/app/src/data/browser-workflow-templates.ts` | 1d | P2 |
 
 **Deliverable:** Complete workflow execution system.
 
 ### Phase 6: Polish & Advanced Features (Week 6-7)
 
-| Task | Effort | Priority |
-|------|--------|----------|
-| Accessibility labels (Vimium-style) | 1d | P1 |
-| Screenshot comparison/diff | 1d | P2 |
-| Network interception hooks | 1d | P2 |
-| Performance monitoring | 1d | P2 |
-| Documentation | 1d | P1 |
-| End-to-end tests | 2d | P1 |
+| Task | Location | Effort | Priority |
+|------|----------|--------|----------|
+| Accessibility labels (Vimium-style) | `packages/tools/src/browser/accessibility.ts` | 1d | P1 |
+| Screenshot comparison/diff | `packages/tools/src/browser/screenshot.ts` | 1d | P2 |
+| Network interception hooks | `packages/tools/src/browser/network.ts` | 1d | P2 |
+| Browser routes | `packages/app/src/routes/browser/` | 1d | P2 |
+| Documentation | `packages/tools/src/browser/README.md` | 1d | P1 |
+| End-to-end tests | `packages/app/src/lib/integration.test.ts` | 2d | P1 |
 
 **Deliverable:** Production-ready browser integration.
 
 ### Total Estimated Effort: 6-7 weeks
+
+### File Summary
+
+**packages/tools/src/browser/** (Tool Plugin)
+```
+browser/
+├── index.ts              # BrowserPlugin class, exports
+├── config.ts             # BrowserConfigSchema (Zod)
+├── connection.ts         # WebSocket management
+├── session.ts            # Session state
+├── errors.ts             # BrowserError, BrowserErrorCode
+├── types.ts              # Type definitions
+├── queue.ts              # Operation queue
+├── locking.ts            # Tab locking protocol
+├── accessibility.ts      # Vimium-style labels
+├── screenshot.ts         # Screenshot utilities
+├── network.ts            # Network interception
+├── workflow/
+│   ├── index.ts         # Workflow exports
+│   ├── engine.ts        # Execution engine
+│   ├── steps.ts         # Step types
+│   ├── variables.ts     # Variable interpolation
+│   └── intervention.ts  # Pause/resume logic
+├── README.md            # Documentation
+└── index.test.ts        # Unit tests
+```
+
+**packages/app/src/** (UI & API)
+```
+components/browser/
+├── BrowserActionCard.tsx
+├── BrowserSessionPanel.tsx
+├── BrowserInterventionCard.tsx
+├── workflow/
+│   ├── WorkflowBuilder.tsx
+│   ├── ExecutionViewer.tsx
+│   └── StepCard.tsx
+└── index.ts
+
+routes/
+├── api/browser/
+│   ├── sessions.ts
+│   ├── workflows.ts
+│   ├── executions.ts
+│   ├── interventions.ts
+│   └── *.stream.ts (SSE)
+└── browser/
+    ├── index.tsx
+    ├── workflows/
+    │   ├── index.tsx
+    │   └── $workflowId.tsx
+    └── executions/
+        └── $executionId.tsx
+
+hooks/
+├── use-browser-session.ts
+├── use-browser-workflows.ts
+└── use-browser-executions.ts
+
+db/
+└── schema.ts (additions)
+
+store/
+└── zero-schema.ts (additions)
+```
 
 ---
 
@@ -1075,8 +1221,8 @@ browser_screenshots 1--? browser_interventions
 
 ## References
 
-- [Playwriter MCP Documentation](https://github.com/anthropics/playwriter)
+- [Playwriter GitHub](https://github.com/remorses/playwriter)
 - [Playwright Browser Automation](https://playwright.dev/)
 - [WebSocket API](https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API)
-- [Remy Worker Plugin System](../worker-implementation-plan.md)
-- [Remy Browser Plugin Worker Integration](../browser-plugin-worker-integration.md)
+- [Remy Tools Package](../../packages/tools/)
+- [Remy App Package](../../packages/app/)
