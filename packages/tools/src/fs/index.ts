@@ -373,6 +373,10 @@ export class FsPlugin implements ToolPlugin {
   private async read(args: ReadArgs): Promise<ToolResult> {
     if (!this.config) throw new Error('Not initialized')
 
+    if (!args.path || typeof args.path !== 'string') {
+      throw new Error('path is required and must be a string')
+    }
+
     const fullPath = validatePath(args.path, this.config.rootPath)
 
     try {
@@ -421,6 +425,14 @@ export class FsPlugin implements ToolPlugin {
 
     if (!this.config.allowWrite) {
       throw new Error('Write operations disabled (allowWrite=false)')
+    }
+
+    if (!args.path || typeof args.path !== 'string') {
+      throw new Error('path is required and must be a string')
+    }
+
+    if (args.content === undefined || args.content === null) {
+      throw new Error('content is required')
     }
 
     const fullPath = validatePath(args.path, this.config.rootPath)
@@ -504,6 +516,10 @@ export class FsPlugin implements ToolPlugin {
 
     if (!this.config.allowWrite) {
       throw new Error('Write operations disabled (allowWrite=false)')
+    }
+
+    if (!args.path || typeof args.path !== 'string') {
+      throw new Error('path is required and must be a string')
     }
 
     const fullPath = validatePath(args.path, this.config.rootPath)

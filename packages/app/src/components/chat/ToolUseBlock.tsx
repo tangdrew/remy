@@ -18,7 +18,7 @@ import {
 	PanelRightOpen,
 	XCircle,
 } from "lucide-react";
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useResultsPanelSafe } from "./ResultsPanelContext";
 import { getToolIcon } from "./tool-renderers/icons";
@@ -119,6 +119,7 @@ export const ToolUseBlock = memo(function ToolUseBlock({
 	result,
 }: ToolUseBlockProps) {
 	const [isExpanded, setIsExpanded] = useState(false);
+	const userInteractedRef = useRef(false);
 	const resultsPanel = useResultsPanelSafe();
 
 	const toolName = call.tool_name || "Unknown Tool";

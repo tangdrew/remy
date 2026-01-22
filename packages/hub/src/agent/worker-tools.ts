@@ -21,9 +21,9 @@ import { z } from 'zod'
 import type { ApprovalManager } from '../approval/manager.js'
 import type { HubDatabase } from '../db/drizzle-client.js'
 import {
+  clearToolExecutionContext,
   executeOnWorker,
   setToolExecutionContext,
-  clearToolExecutionContext,
 } from '../mcp/executor.js'
 import { getOnlineWorkers } from '../registry/workers.js'
 import { createTaskTools } from './task-tools.js'
@@ -178,7 +178,21 @@ export async function createWorkerTools(
               return { error: `No worker available for tool: ${toolName}` }
             }
 
-            console.log(`[worker-tools] Executing ${toolName} on worker ${workerId}`)
+            // Debug: Log args received from AI SDK
+            const argKeys = args && typeof args === 'object' ? Object.keys(args) : []
+            const hasContent = args && 'content' in args
+            const contentValue = (args as Record<string, unknown>)?.content
+            const contentInfo =
+              contentValue === undefined
+                ? 'undefined'
+                : contentValue === null
+                  ? 'null'
+                  : typeof contentValue === 'string'
+                    ? `string(${contentValue.length} chars)`
+                    : `${typeof contentValue}`
+            console.log(
+              `[worker-tools] Executing ${toolName} on worker ${workerId} (args keys: [${argKeys.join(', ')}], hasContent: ${hasContent}, content: ${contentInfo})`
+            )
 
             const result = await executeOnWorker(workerId, toolName, args, 30000 /* timeout */)
 

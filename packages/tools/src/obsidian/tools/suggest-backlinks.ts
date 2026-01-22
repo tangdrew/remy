@@ -5,10 +5,10 @@
  * Uses cached note index for performance.
  */
 
-import { readFile, writeFile, mkdir } from 'node:fs/promises'
-import { join, relative, basename } from 'node:path'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { basename, join, relative } from 'node:path'
 import { Glob } from 'bun'
-import type { ObsidianConfig, BacklinkSuggestionsResult, BacklinkSuggestion } from '../types'
+import type { BacklinkSuggestion, BacklinkSuggestionsResult, ObsidianConfig } from '../types'
 
 /**
  * Note index entry
@@ -206,6 +206,14 @@ export async function suggestBacklinks(
   }
 ): Promise<BacklinkSuggestionsResult> {
   const { content, file, maxSuggestions = 10, minRelevance = 0.3, excludeExisting = true } = args
+
+  if (content === undefined || content === null || typeof content !== 'string') {
+    const receivedType = content === null ? 'null' : typeof content
+    const receivedKeys = args ? Object.keys(args).join(', ') : 'no args'
+    throw new Error(
+      `content is required and must be a string (received ${receivedType}, args keys: [${receivedKeys}])`
+    )
+  }
 
   // Build note index
   const index = await buildNoteIndex(config)

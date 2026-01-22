@@ -318,6 +318,9 @@ export async function runAgentWithHarness(
 	console.log(
 		`[agent] Starting harness (${harnessType}) for message ${assistantMessageId} in thread ${threadId}`,
 	);
+	console.log(
+		`[agent] Worker tools available: ${Object.keys(workerTools).length} tools: [${Object.keys(workerTools).slice(0, 10).join(", ")}${Object.keys(workerTools).length > 10 ? "..." : ""}]`,
+	);
 
 	// Create harness instance
 	const harness = createHarness({ type: harnessType });
