@@ -122,7 +122,9 @@ function createToolExecutor(
 				return { error: `No worker available for tool: ${toolName}` };
 			}
 
-			console.log(`[worker-tools] Executing ${toolName} on worker ${workerId}`);
+			console.log(
+				`[worker-tools] Executing ${toolName} on worker ${workerId}`,
+			);
 
 			const result = await executeOnWorker(
 				workerId,
