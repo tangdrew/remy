@@ -217,8 +217,22 @@ export async function injectDigest(
   // Use default section if not provided or empty
   const section = sectionInput?.trim() || 'Agent Digest'
 
-  if (!content) {
-    throw new Error('content is required')
+  if (!content || typeof content !== 'string') {
+    const receivedType =
+      content === null ? 'null' : content === undefined ? 'undefined' : typeof content
+    const receivedKeys = options ? Object.keys(options).join(', ') : 'no options'
+    // Log the actual content value for debugging
+    const contentPreview =
+      content === undefined
+        ? 'undefined'
+        : content === null
+          ? 'null'
+          : typeof content === 'string'
+            ? `"${content.slice(0, 50)}${content.length > 50 ? '...' : ''}"`
+            : JSON.stringify(content)?.slice(0, 100)
+    throw new Error(
+      `content is required and must be a string (received ${receivedType}, value: ${contentPreview}, options keys: [${receivedKeys}])`
+    )
   }
 
   // Parse and resolve date

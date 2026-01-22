@@ -41,9 +41,6 @@ export class ClaudeCodeHarness implements AgentHarness {
 		// Built-in read-only tools that are always allowed
 		const builtInTools = ["Read", "Glob", "Grep"];
 
-		// Track tool call events for yielding
-		const toolEvents: AgentEvent[] = [];
-
 		// Track tool_use_id -> tool_name mappings for correlating results
 		const toolNameMap = new Map<string, string>();
 
@@ -59,44 +56,26 @@ export class ClaudeCodeHarness implements AgentHarness {
 			);
 
 			// Convert our tools to SDK MCP tool format
+			// NOTE: We do NOT create tool_call/tool_result events here.
+			// The SDK sends assistant messages with tool_use blocks and user messages with tool_result blocks.
+			// We yield events from those messages (see lines 300-380) to avoid duplicate tool call records.
 			const sdkTools = Object.entries(tools).map(([name, toolDef]) => {
-				// Convert JSON Schema to Zod schema for the SDK
-				const zodSchema = jsonSchemaToZodRecord(toolDef.parameters);
+				// Convert JSON Schema to Zod record for the SDK
+				// The SDK's tool() function expects a Zod record (object mapping names to schemas)
+				const zodRecord = jsonSchemaToZodRecord(toolDef.parameters);
 
-				return tool(name, toolDef.description, zodSchema, async (args) => {
-					console.log(
-						`[claude-code-harness] Executing tool ${name} with args:`,
-						args,
-					);
-
-					// Track tool call event
-					const toolCallId = `${name}-${Date.now()}`;
-					toolEvents.push({
-						type: "tool_call",
-						toolCallId,
-						toolName: name,
-						arguments: args as Record<string, unknown>,
-						timestamp: new Date(),
-					});
-
+				return tool(name, toolDef.description, zodRecord, async (args) => {
 					// Handle tool approval if callback provided
+					// Note: We use a placeholder ID here since the real ID comes from the SDK's tool_use block
 					if (onToolCall) {
 						const decision = await onToolCall({
-							id: toolCallId,
+							id: `${name}-approval-${Date.now()}`,
 							toolName: name,
 							arguments: args as Record<string, unknown>,
 							timestamp: new Date(),
 						});
 
 						if (!decision.approved) {
-							toolEvents.push({
-								type: "tool_result",
-								toolCallId,
-								toolName: name,
-								arguments: args as Record<string, unknown>,
-								error: decision.reason || "Tool call rejected by user",
-								timestamp: new Date(),
-							});
 							return {
 								content: [
 									{
@@ -116,29 +95,12 @@ export class ClaudeCodeHarness implements AgentHarness {
 						const resultStr =
 							typeof result === "string" ? result : JSON.stringify(result);
 
-						toolEvents.push({
-							type: "tool_result",
-							toolCallId,
-							toolName: name,
-							arguments: args as Record<string, unknown>,
-							result,
-							timestamp: new Date(),
-						});
-
 						return {
 							content: [{ type: "text", text: resultStr }],
 						};
 					} catch (error) {
 						const errorMsg =
 							error instanceof Error ? error.message : String(error);
-						toolEvents.push({
-							type: "tool_result",
-							toolCallId,
-							toolName: name,
-							arguments: args as Record<string, unknown>,
-							error: errorMsg,
-							timestamp: new Date(),
-						});
 						return {
 							content: [{ type: "text", text: `Error: ${errorMsg}` }],
 							isError: true,
@@ -169,8 +131,14 @@ export class ClaudeCodeHarness implements AgentHarness {
 		const abortController = new AbortController();
 
 		try {
+			const claudeExecutablePath =
+				process.env.CLAUDE_CODE_EXECUTABLE ||
+				`${process.env.HOME}/.claude/local/claude`;
 			console.log(
 				`[claude-code-harness] Starting query with prompt: ${prompt.substring(0, 100)}...`,
+			);
+			console.log(
+				`[claude-code-harness] Claude executable: ${claudeExecutablePath}`,
 			);
 			console.log(
 				`[claude-code-harness] Allowed tools: ${allowedTools.join(", ")}`,
@@ -195,6 +163,15 @@ export class ClaudeCodeHarness implements AgentHarness {
 				cwd: process.cwd(),
 				// Don't load user/project settings to avoid context issues with CLAUDE.md etc
 				settingSources: [],
+				// Use the system Claude Code executable to leverage existing Max subscription auth
+				// This ensures the SDK uses the user's authenticated Claude CLI
+				pathToClaudeCodeExecutable:
+					process.env.CLAUDE_CODE_EXECUTABLE ||
+					`${process.env.HOME}/.claude/local/claude`,
+				// Capture stderr for debugging
+				stderr: (data: string) => {
+					console.log(`[claude-code-harness] stderr: ${data}`);
+				},
 			};
 
 			// Register MCP servers for custom tools
@@ -222,11 +199,6 @@ export class ClaudeCodeHarness implements AgentHarness {
 
 			// Iterate through SDK messages
 			for await (const message of queryIterator) {
-				// First yield any pending tool events
-				while (toolEvents.length > 0) {
-					yield toolEvents.shift()!;
-				}
-
 				console.log(
 					`[claude-code-harness] Received message type: ${message.type}`,
 					message.type === "system"
@@ -292,10 +264,12 @@ export class ClaudeCodeHarness implements AgentHarness {
 							const isCustomMcpTool = toolName.startsWith("mcp__remy-tools__");
 
 							if (isCustomMcpTool) {
-								// Custom MCP tool - extract name but don't yield (already yielded in handler)
+								// Custom MCP tool - extract name and let it fall through to yield
+								// The SDK's MCP handler may not reliably call our tool handler,
+								// so we yield the tool_call event here with block.input as arguments
 								toolName = toolName.replace("mcp__remy-tools__", "");
 								toolNameMap.set(block.id, toolName);
-								continue;
+								// Fall through to yield below - don't skip!
 							}
 
 							// For other MCP tools (like mcp__xyz__name), extract the tool name
@@ -346,19 +320,14 @@ export class ClaudeCodeHarness implements AgentHarness {
 									typedBlock.type === "tool_result" &&
 									typedBlock.tool_use_id
 								) {
-									// Skip results for custom MCP tools (already yielded in handler)
 									const toolName = toolNameMap.get(typedBlock.tool_use_id);
 									if (!toolName) {
-										// Unknown tool, might be custom MCP tool already handled
+										// Unknown tool - skip
 										continue;
 									}
 
-									// Check if this is a custom tool that was already handled
-									if (customToolNames.includes(toolName)) {
-										continue;
-									}
-
-									// Found the matching tool result for a built-in tool
+									// Yield tool_result for ALL tools including custom MCP tools
+									// The SDK handles execution, we just need to yield the events
 									const isError = typedBlock.is_error === true;
 									yield {
 										type: "tool_result",
@@ -384,11 +353,6 @@ export class ClaudeCodeHarness implements AgentHarness {
 						num_turns: resultMsg.num_turns,
 						duration_ms: resultMsg.duration_ms,
 					});
-
-					// Yield any remaining tool events
-					while (toolEvents.length > 0) {
-						yield toolEvents.shift()!;
-					}
 
 					// Check if it's an error result
 					if (resultMsg.subtype !== "success") {
@@ -432,11 +396,6 @@ export class ClaudeCodeHarness implements AgentHarness {
 				}
 
 				// Other message types (status, hooks, etc.) are ignored for now
-			}
-
-			// Yield any remaining tool events at the end
-			while (toolEvents.length > 0) {
-				yield toolEvents.shift()!;
 			}
 		} catch (error) {
 			console.error(`[claude-code-harness] Query threw error:`, error);

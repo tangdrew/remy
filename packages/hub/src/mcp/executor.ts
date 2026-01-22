@@ -18,13 +18,10 @@
 import type { ToolResultEvent } from '@remy/core/protocol/worker'
 import type { TraceContext } from '@remy/core/tracing'
 import { generateId } from '@remy/core/utils/id'
-import {
-  createPart,
-  type PartStatus,
-} from '../db/queries/message-parts.js'
-import { getDb } from '../db/instance.js'
-import { messageParts } from '../db/drizzle-schema.js'
 import { eq } from 'drizzle-orm'
+import { messageParts } from '../db/drizzle-schema.js'
+import { getDb } from '../db/instance.js'
+import { createPart, type PartStatus } from '../db/queries/message-parts.js'
 
 /**
  * Tool execution context - stores the current message context for tool execution
@@ -110,8 +107,11 @@ export async function executeOnWorker(
   const callId = toolCallId || generateId('tc_')
   const partIndex = getNextPartIndex()
 
+  // Debug: Log args before storing
+  const argsKeys = args && typeof args === 'object' ? Object.keys(args as object) : []
+  const argsJson = JSON.stringify(args)?.slice(0, 200)
   console.log(
-    `[executor] Creating pending tool call: ${toolName} (part: ${partId}, call: ${callId})`,
+    `[executor] Creating pending tool call: ${toolName} (part: ${partId}, call: ${callId}, args keys: [${argsKeys.join(', ')}], args: ${argsJson})`,
     traceContext
   )
 
