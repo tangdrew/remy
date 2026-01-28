@@ -21,6 +21,7 @@ import type { ToolPlugin } from '@remy/core/types'
 import { FsPlugin, ShellPlugin } from '@remy/tools'
 import { loadConfig, WorkerRuntime } from '@remy/worker'
 import { type Subprocess, spawn } from 'bun'
+import { createDbTools } from '../packages/cli/src/plugins/db-tools'
 
 interface DevOptions {
   port: number
@@ -116,6 +117,10 @@ async function createWorker(
     `   ├─ fs (${fsPlugin.tools.length} tools)`,
     `   ├─ shell (${shellPlugin.tools.length} tools)`,
   ]
+
+  const { plugins: dbPlugins, summary: dbSummary } = await createDbTools()
+  pluginSummary.push(...dbSummary)
+  plugins.push(...dbPlugins)
 
   // Load user plugins
   const userPlugins = await loadUserPluginsFromDir()

@@ -42,6 +42,8 @@ export const threads = pgTable(
     plan_approved_at: timestamp('plan_approved_at', { mode: 'string' }),
     assigned_at: timestamp('assigned_at', { mode: 'string' }),
     assigned_by: text('assigned_by'), // 'user' | 'bulk' | 'schedule' | 'label'
+    // Claude Code SDK session ID for conversation continuity
+    claude_session_id: text('claude_session_id'),
     created_at: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
     updated_at: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
   },

@@ -6,6 +6,7 @@
 
 import type {
 	SDKAssistantMessage,
+	SDKPartialAssistantMessage,
 	SDKResultError,
 	SDKResultMessage,
 	SDKSystemMessage,
@@ -43,6 +44,10 @@ export class ClaudeCodeHarness implements AgentHarness {
 
 		// Track tool_use_id -> tool_name mappings for correlating results
 		const toolNameMap = new Map<string, string>();
+
+		// Track content blocks that have been streamed via stream_event
+		// to avoid duplicating text in the final assistant message
+		const streamedContentBlocks = new Set<number>();
 
 		// Create MCP server for custom tools if we have any
 		const customToolNames = Object.keys(tools);
@@ -168,6 +173,8 @@ export class ClaudeCodeHarness implements AgentHarness {
 				pathToClaudeCodeExecutable:
 					process.env.CLAUDE_CODE_EXECUTABLE ||
 					`${process.env.HOME}/.claude/local/claude`,
+				// Enable streaming events for real-time text updates
+				includePartialMessages: true,
 				// Capture stderr for debugging
 				stderr: (data: string) => {
 					console.log(`[claude-code-harness] stderr: ${data}`);
@@ -179,9 +186,16 @@ export class ClaudeCodeHarness implements AgentHarness {
 				options.mcpServers = mcpServers;
 			}
 
-			// If we have a session ID, we can try to continue it
+			// If we have a session ID, resume the existing session for conversation continuity
 			if (sessionId) {
+				console.log(
+					`[claude-code-harness] Resuming session: ${sessionId}`,
+				);
 				options.resume = sessionId;
+			} else {
+				console.log(
+					`[claude-code-harness] Starting new session (no session ID provided)`,
+				);
 			}
 
 			// Pass system prompt only if non-empty
@@ -250,8 +264,14 @@ export class ClaudeCodeHarness implements AgentHarness {
 
 					// Process content blocks
 					const content = assistantMsg.message.content;
-					for (const block of content) {
+					for (let blockIndex = 0; blockIndex < content.length; blockIndex++) {
+						const block = content[blockIndex];
 						if (block.type === "text") {
+							// Skip text blocks that were already streamed via stream_event
+							// to avoid duplicating text in the UI
+							if (streamedContentBlocks.has(blockIndex)) {
+								continue;
+							}
 							yield {
 								type: "text",
 								content: block.text,
@@ -292,6 +312,9 @@ export class ClaudeCodeHarness implements AgentHarness {
 							};
 						}
 					}
+					// Clear streamed blocks after processing assistant message
+					// The next turn will have fresh content
+					streamedContentBlocks.clear();
 					continue;
 				}
 
@@ -391,8 +414,30 @@ export class ClaudeCodeHarness implements AgentHarness {
 					continue;
 				}
 
-				// Handle stream events (partial messages)
+				// Handle stream events (partial messages) for real-time streaming
 				if (message.type === "stream_event") {
+					const streamMsg = message as SDKPartialAssistantMessage;
+					const event = streamMsg.event;
+
+					// Handle content_block_delta events for streaming text
+					if (event.type === "content_block_delta") {
+						const delta = event.delta;
+						const index = event.index;
+						// Check for text_delta (streaming text content)
+						if ("type" in delta && delta.type === "text_delta" && "text" in delta) {
+							// Mark this content block as streamed so we don't duplicate it
+							// when the assistant message arrives
+							streamedContentBlocks.add(index);
+							yield {
+								type: "text",
+								content: delta.text as string,
+								timestamp: new Date(),
+							};
+						}
+						// input_json_delta for tool arguments is handled by tool_use blocks
+						// when they complete, so we don't need to stream those
+					}
+					continue;
 				}
 
 				// Other message types (status, hooks, etc.) are ignored for now
