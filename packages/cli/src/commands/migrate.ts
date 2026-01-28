@@ -6,7 +6,7 @@
  * - remy migrate --verbose - Run with detailed output
  *
  * Note: Requires DATABASE_URL environment variable to be set.
- * For development, use `bun run db:push` in packages/hub instead.
+ * For development, use `bun run db:push` in packages/db instead.
  */
 
 import { Command } from 'commander'
@@ -19,7 +19,7 @@ interface MigrateOptions {
  * Run database migrations
  *
  * Note: With Postgres, migrations are handled by drizzle-kit.
- * Use `bun run db:push` or `bun run db:migrate` in packages/hub.
+ * Use `bun run db:push` or `bun run db:migrate` in packages/db.
  */
 async function runMigrate(options: MigrateOptions): Promise<void> {
   const verbose = options.verbose ?? true
@@ -35,7 +35,7 @@ async function runMigrate(options: MigrateOptions): Promise<void> {
 
   console.log('ℹ️  With Postgres, migrations are handled by drizzle-kit.')
   console.log('')
-  console.log('Available commands (run from packages/hub):')
+  console.log('Available commands (run from packages/db):')
   console.log('  bun run db:generate  - Generate migration files from schema changes')
   console.log('  bun run db:push      - Push schema directly to database (dev)')
   console.log('  bun run db:migrate   - Run pending migrations (production)')
