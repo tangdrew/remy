@@ -19,11 +19,8 @@
  *   afterEach(() => { resetDb() })
  */
 
-import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-
-// Type for our database instance
-export type AppDatabase = ReturnType<typeof drizzle>;
+import { createDb, type AppDatabase } from "@remy/db/client";
+export type { AppDatabase } from "@remy/db/client";
 
 let _db: AppDatabase | null = null;
 
@@ -46,11 +43,7 @@ export function initDb(db: AppDatabase): void {
  */
 export function getDb(): AppDatabase {
 	if (!_db) {
-		const connectionString =
-			process.env.DATABASE_URL ||
-			"postgresql://postgres:password@localhost:5432/remy";
-		const client = postgres(connectionString);
-		_db = drizzle(client);
+		_db = createDb();
 	}
 	return _db;
 }
