@@ -1,0 +1,24 @@
+{
+  "name": "@remy/db",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema.ts",
+    "./client": "./src/client.ts"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.1",
+    "postgres": "3.4.8"
+  },
+  "devDependencies": {
+    "drizzle-kit": "0.31.8",
+    "drizzle-zero": "0.17.0"
+  },
+  "scripts": {
+    "db:generate": "drizzle-kit generate",
+    "db:push": "drizzle-kit push",
+    "db:studio": "drizzle-kit studio",
+    "db:migrate": "drizzle-kit migrate"
+  }
+}

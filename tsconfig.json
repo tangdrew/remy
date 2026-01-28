@@ -2,9 +2,7 @@
   "exclude": [
     "**/dist/**",
     "**/node_modules/**",
-    "eslint.config.js",
-    "packages/client/**",
-    "packages/web/**"
+    "eslint.config.js"
   ],
   "compilerOptions": {
     // Environment setup & latest features
@@ -29,12 +27,10 @@
     "paths": {
       "@remy/core": ["./packages/core/src"],
       "@remy/core/*": ["./packages/core/src/*"],
-      "@remy/hub": ["./packages/hub/src"],
-      "@remy/hub/*": ["./packages/hub/src/*"],
+      "@remy/db": ["./packages/db/src"],
+      "@remy/db/*": ["./packages/db/src/*"],
       "@remy/worker": ["./packages/worker/src"],
       "@remy/worker/*": ["./packages/worker/src/*"],
-      "@remy/client": ["./packages/client/src"],
-      "@remy/client/*": ["./packages/client/src/*"],
       "@remy/tools": ["./packages/tools/src"],
       "@remy/tools/*": ["./packages/tools/src/*"]
     },

@@ -13,8 +13,8 @@ import {
   buildAuthorizationURL,
   exchangeCode,
   OAUTH_CONFIG,
-} from '@remy/hub/auth/oauth'
-import { FileTokenStore } from '@remy/hub/auth/storage'
+} from '../auth/oauth'
+import { FileTokenStore } from '../auth/token-store'
 
 /**
  * Format milliseconds until expiry as human-readable string
