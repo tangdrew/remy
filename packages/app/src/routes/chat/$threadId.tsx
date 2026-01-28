@@ -17,7 +17,7 @@
  */
 
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ConversationView } from "@/components/chat/ConversationView";
 import { ResultsPanel } from "@/components/chat/ResultsPanel";
 import { ResultsPanelProvider } from "@/components/chat/ResultsPanelContext";
@@ -44,6 +44,12 @@ function RouteComponent() {
 	const { threadId } = Route.useParams();
 	const zero = useZero();
 
+	// Track which message IDs are ready for SSE streaming
+	// This is set after triggerRun completes, confirming the message exists in the database
+	const [streamReadyMessageId, setStreamReadyMessageId] = useState<
+		string | null
+	>(null);
+
 	// Use Zero queries directly for reactive access
 	// This ensures we see the thread as soon as the optimistic update is applied
 	const [threadRows] = useQuery(queries.threads.byId({ id: threadId }));
@@ -55,13 +61,17 @@ function RouteComponent() {
 	// Fetch ALL parts for ALL messages in ONE query (avoids N+1 problem)
 	const [allParts] = useQuery(queries.messageParts.byMessages({ messageIds }));
 
-	// Group parts by message ID for efficient lookup
+	// Group parts by message ID and sort by part_index for chronological ordering
 	const partsByMessageId = useMemo(() => {
 		const map = new Map<string, typeof allParts>();
 		for (const part of allParts || []) {
 			const existing = map.get(part.message_id) || [];
 			existing.push(part);
 			map.set(part.message_id, existing);
+		}
+		// Sort each message's parts by part_index to ensure chronological order
+		for (const [, parts] of map) {
+			parts.sort((a, b) => a.part_index - b.part_index);
 		}
 		return map;
 	}, [allParts]);
@@ -91,6 +101,17 @@ function RouteComponent() {
 			(row) => row.role === "assistant" && row.status === "streaming",
 		);
 	}, [messageRows]);
+
+	// Clear streamReadyMessageId when the message is no longer streaming
+	// This happens when the agent completes and the status changes to "completed"
+	useEffect(() => {
+		if (streamReadyMessageId) {
+			const message = messageRows.find((m) => m.id === streamReadyMessageId);
+			if (message && message.status !== "streaming") {
+				setStreamReadyMessageId(null);
+			}
+		}
+	}, [streamReadyMessageId, messageRows]);
 
 	const handleSendMessage = useCallback(
 		async (content: string) => {
@@ -124,6 +145,10 @@ function RouteComponent() {
 					userContent: content,
 					timestamp,
 				});
+
+				// Now that triggerRun has confirmed the message exists in the database,
+				// mark it as ready for SSE streaming
+				setStreamReadyMessageId(assistantMessageId);
 			} catch (error) {
 				console.error("Failed to trigger AI run:", error);
 			}
@@ -191,6 +216,7 @@ function RouteComponent() {
 						partsByMessageId={partsByMessageId}
 						onSendMessage={handleSendMessage}
 						isStreaming={isStreaming}
+						streamReadyMessageId={streamReadyMessageId}
 					/>
 				</div>
 				<ResultsPanel />

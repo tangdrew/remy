@@ -33,6 +33,8 @@ interface ConversationViewProps {
 	partsByMessageId: Map<string, MessagePart[]>;
 	onSendMessage: (content: string) => void;
 	isStreaming?: boolean;
+	/** Message ID that is ready for SSE streaming (server confirmed it exists) */
+	streamReadyMessageId?: string | null;
 }
 
 export function ConversationView({
@@ -41,6 +43,7 @@ export function ConversationView({
 	partsByMessageId,
 	onSendMessage,
 	isStreaming = false,
+	streamReadyMessageId,
 }: ConversationViewProps) {
 	return (
 		<div className="flex flex-col h-[calc(100svh-3.5rem)] md:h-[calc(100svh-3rem)] bg-background">
@@ -79,6 +82,7 @@ export function ConversationView({
 								key={message.id}
 								message={message}
 								parts={partsByMessageId.get(message.id)}
+								streamReady={message.id === streamReadyMessageId}
 							/>
 						))}
 					</div>

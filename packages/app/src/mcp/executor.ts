@@ -131,7 +131,12 @@ export async function executeOnWorker(
 	try {
 		// Create a pending message_part for the worker to find
 		// Ensure args is always an object (API requires non-null input)
-		const toolArgs = args && typeof args === "object" ? args : {};
+		const toolArgs: Record<string, unknown> =
+			args && typeof args === "object" ? (args as Record<string, unknown>) : {};
+
+		if (toolName === "thread_request_user_input" && !toolArgs.threadId) {
+			toolArgs.threadId = context.threadId;
+		}
 		await createPart({
 			id: partId,
 			messageId: context.messageId,

@@ -1,0 +1,1 @@
+ALTER TABLE "threads" ADD COLUMN "claude_session_id" text;

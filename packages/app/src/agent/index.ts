@@ -34,6 +34,10 @@ import {
 	type HarnessType,
 	type MessageContent,
 } from "./harness";
+import {
+	getClaudeSessionId,
+	updateClaudeSessionId,
+} from "@/db/queries/threads";
 import { createModel, getDefaultModelConfig } from "./model-factory";
 import { createPlanStepTool } from "./plan-tracker";
 import { createThreadControlTools } from "./thread-control";
@@ -325,6 +329,19 @@ export async function runAgentWithHarness(
 	// Create harness instance
 	const harness = createHarness({ type: harnessType });
 
+	// Get existing Claude session ID for conversation continuity (claude-code harness only)
+	let existingSessionId: string | null = null;
+	if (harnessType === "claude-code") {
+		existingSessionId = await getClaudeSessionId(threadId);
+		if (existingSessionId) {
+			console.log(
+				`[agent] Found existing Claude session ID: ${existingSessionId}`,
+			);
+		} else {
+			console.log(`[agent] No existing Claude session ID, starting new session`);
+		}
+	}
+
 	// Add plan step tracking tool and thread control tools (same as runAgentWithStreaming)
 	const planStepTool = createPlanStepTool(threadId);
 	const threadControlTools = createThreadControlTools(threadId);
@@ -399,7 +416,16 @@ export async function runAgentWithHarness(
 			tools: harnessTools,
 			messages: conversationMessages,
 			maxSteps: 20,
+			sessionId: existingSessionId ?? undefined,
 		})) {
+			// Handle session_init event to capture and save the session ID
+			if (event.type === "session_init" && harnessType === "claude-code") {
+				console.log(
+					`[agent] Received session_init, saving session ID: ${event.sessionId}`,
+				);
+				await updateClaudeSessionId(threadId, event.sessionId);
+			}
+
 			await handleAgentEvent(event, assistantMessageId, (delta) => {
 				textContent += delta;
 			});
