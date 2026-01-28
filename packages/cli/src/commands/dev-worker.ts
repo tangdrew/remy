@@ -10,6 +10,7 @@
 import type { ToolPlugin } from '@remy/core/types'
 import { FsPlugin, ShellPlugin } from '@remy/tools'
 import { loadConfig, WorkerRuntime } from '@remy/worker'
+import { createDbTools } from '../plugins/db-tools'
 import { getDefaultPluginsDir, loadUserPlugins } from '../plugins/loader'
 
 export interface DevWorkerOptions {
@@ -56,6 +57,12 @@ export async function createDevWorker(options: DevWorkerOptions): Promise<Worker
   const plugins: ToolPlugin[] = [fsPlugin, shellPlugin]
   console.log(`   ├─ fs (${fsPlugin.tools.length} tools)`)
   console.log(`   ├─ shell (${shellPlugin.tools.length} tools)`)
+
+  const { plugins: dbPlugins, summary: dbSummary } = await createDbTools()
+  for (const line of dbSummary) {
+    console.log(line)
+  }
+  plugins.push(...dbPlugins)
 
   // Load user plugins from .remy/plugins/
   try {
