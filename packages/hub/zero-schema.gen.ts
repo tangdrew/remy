@@ -806,6 +806,11 @@ const threadsTable = {
             "optional": true,
             "customType": null as unknown as CustomType<typeof drizzleSchema, "threads", "assigned_by">
         },
+        "claude_session_id": {
+            "type": "string",
+            "optional": true,
+            "customType": null as unknown as CustomType<typeof drizzleSchema, "threads", "claude_session_id">
+        },
         "created_at": {
             "type": "number",
             "optional": true,
