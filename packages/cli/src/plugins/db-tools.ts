@@ -1,8 +1,8 @@
 import type { ToolDefinition, ToolPlugin, ToolResult } from '@remy/core/types'
 import { TasksPlugin } from '@remy/tools'
 import { eq } from 'drizzle-orm'
-import { getDb } from '../../../app/src/db/instance'
-import { tasks, threads } from '../../../app/src/db/schema'
+import { getDb } from '../db'
+import { tasks, threads } from '@remy/db/schema'
 
 interface TaskRow {
   id: string

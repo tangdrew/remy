@@ -13,7 +13,7 @@ import type { CreateTaskInput, UpdateTaskInput } from '@remy/core/types'
  * Task query interface - must be provided in config
  */
 export interface TaskQueries {
-  listTasks: (filters: TaskFilters) => any[]
+  listTasks: (filters: TaskFilters) => any[] | Promise<any[]>
   createTask: (input: CreateTaskInput) => Promise<any>
   updateTask: (id: string, input: UpdateTaskInput) => Promise<any | null>
   getTask: (id: string) => any | null
@@ -299,7 +299,7 @@ export class TasksPlugin implements ToolPlugin {
       limit: args.limit ?? 20,
     }
 
-    const tasks = this.queries.listTasks(filters)
+    const tasks = await this.queries.listTasks(filters)
 
     return {
       count: tasks.length,
