@@ -49,6 +49,8 @@ interface MessageBubbleProps {
 		result: unknown,
 		error: unknown,
 	) => React.ReactNode | null;
+	/** Whether the server has confirmed this message exists and is ready for SSE streaming */
+	streamReady?: boolean;
 }
 
 export const MessageBubble = memo(function MessageBubble({
@@ -56,15 +58,21 @@ export const MessageBubble = memo(function MessageBubble({
 	parts: preFetchedParts,
 	toolCallRenderer,
 	toolResultRenderer,
+	streamReady = false,
 }: MessageBubbleProps) {
 	const isUser = message.role === "user";
 	const messageStatus = message.status || "completed";
 	const isStreaming = messageStatus === "streaming";
 
-	// Get streaming parts if message is streaming
+	// Determine if we should attempt SSE connection
+	// Only connect if message is streaming AND server has confirmed it exists in database
+	const shouldConnectToStream = isStreaming && streamReady;
+
+	// Get streaming parts if message is streaming and ready for SSE
+	// Pass "streaming" status only when we should actually connect, otherwise "completed" to prevent connection
 	const { parts: streamingParts, isConnected } = useMessageStream(
 		message.id,
-		messageStatus,
+		shouldConnectToStream ? "streaming" : "completed",
 	);
 
 	// Normalize streaming parts to match Zero parts structure
@@ -193,6 +201,28 @@ export const MessageBubble = memo(function MessageBubble({
 						<div className="space-y-2">
 							{groupedParts.map((item, idx) => {
 								if (item.type === "tool") {
+									// Check if there's a custom renderer for this tool
+									// If so, render the call part via MessagePart which will use the custom renderer
+									const toolName = item.call.tool_name;
+									if (toolCallRenderer && toolName) {
+										const customRender = toolCallRenderer(
+											toolName,
+											item.call.tool_arguments,
+											item.call.status,
+										);
+										if (customRender !== null) {
+											// Use MessagePart for custom-rendered tools (it will use the custom renderer)
+											return (
+												<MessagePart
+													key={item.call.tool_call_id || idx}
+													part={item.call as unknown as Parameters<typeof MessagePart>[0]["part"]}
+													toolCallRenderer={toolCallRenderer}
+													toolResultRenderer={toolResultRenderer}
+												/>
+											);
+										}
+									}
+									// No custom renderer, use default ToolUseBlock
 									return (
 										<ToolUseBlock
 											key={item.call.tool_call_id || idx}

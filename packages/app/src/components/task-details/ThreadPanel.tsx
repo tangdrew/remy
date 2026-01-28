@@ -4,13 +4,17 @@
  */
 
 import {
+	Check,
 	ChevronDown,
+	Circle,
 	HelpCircle,
+	Loader2,
 	MessageSquare,
 	Pause,
 	Play,
 	Sparkles,
 	X,
+	XCircle,
 } from "lucide-react";
 import { useCallback, useMemo } from "react";
 import { AskUserQuestionCard } from "@/components/chat/AskUserQuestionCard";
@@ -26,6 +30,7 @@ import {
 } from "@/components/ui/collapsible";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { generateId, triggerRun } from "@/lib/hub-client";
+import { cn } from "@/lib/utils";
 import { mutators, queries, useQuery, useZero } from "@/store/zero";
 import type { Thread } from "@/types/thread";
 import { PlanReviewCard } from "./PlanReviewCard";
@@ -58,13 +63,17 @@ export function ThreadPanel({
 	const messageIds = useMemo(() => messageRows.map((m) => m.id), [messageRows]);
 	const [allParts] = useQuery(queries.messageParts.byMessages({ messageIds }));
 
-	// Group parts by message ID
+	// Group parts by message ID and sort by part_index for chronological ordering
 	const partsByMessageId = useMemo(() => {
 		const map = new Map<string, typeof allParts>();
 		for (const part of allParts || []) {
 			const existing = map.get(part.message_id) || [];
 			existing.push(part);
 			map.set(part.message_id, existing);
+		}
+		// Sort each message's parts by part_index to ensure chronological order
+		for (const [, parts] of map) {
+			parts.sort((a, b) => a.part_index - b.part_index);
 		}
 		return map;
 	}, [allParts]);
@@ -138,83 +147,80 @@ export function ThreadPanel({
 		onClose();
 	}, [thread.id, zero, onClose]);
 
-	// Custom renderer for AskUserQuestion tool calls (from Claude Code SDK)
-	// Renders structured multiple-choice questions
+	// Custom renderer for tool calls that need special UI:
+	// - AskUserQuestion (Claude Code SDK's built-in tool)
+	// - request_user_input (our custom tool)
 	const toolCallRenderer = useCallback(
 		(toolName: string, args: unknown, _status: string | null | undefined) => {
-			// Only handle AskUserQuestion tool
-			if (toolName !== "AskUserQuestion") {
-				return null;
-			}
-
-			// Type guard for AskUserQuestion arguments
-			const argsObj = args as {
-				questions?: Array<{
-					question: string;
-					header: string;
-					options: Array<{ label: string; description: string }>;
-					multiSelect?: boolean;
-				}>;
-			} | null;
-
-			if (!argsObj?.questions || argsObj.questions.length === 0) {
-				return null;
-			}
-
 			// Check if this is the active request (thread is currently waiting)
 			const isActive = thread.status === "waiting";
 
-			return (
-				<AskUserQuestionCard
-					questions={argsObj.questions}
-					isActive={isActive}
-					onSubmit={handleSendMessage}
-				/>
-			);
+			// Handle AskUserQuestion tool (Claude Code SDK built-in)
+			if (toolName === "AskUserQuestion") {
+				// Type guard for AskUserQuestion arguments
+				const argsObj = args as {
+					questions?: Array<{
+						question: string;
+						header: string;
+						options: Array<{ label: string; description: string }>;
+						multiSelect?: boolean;
+					}>;
+				} | null;
+
+				if (!argsObj?.questions || argsObj.questions.length === 0) {
+					return null;
+				}
+
+				return (
+					<AskUserQuestionCard
+						questions={argsObj.questions}
+						isActive={isActive}
+						onSubmit={handleSendMessage}
+					/>
+				);
+			}
+
+			// Handle request_user_input tool (our custom tool)
+			if (toolName === "request_user_input") {
+				// Type guard for request_user_input arguments
+				const argsObj = args as {
+					reason?: string;
+					questions?: string[];
+				} | null;
+
+				if (!argsObj?.reason) {
+					return null;
+				}
+
+				return (
+					<InputRequestCard
+						reason={argsObj.reason}
+						questions={argsObj.questions}
+						isActive={isActive}
+						onSubmit={handleSendMessage}
+					/>
+				);
+			}
+
+			return null;
 		},
 		[thread.status, handleSendMessage],
 	);
 
 	// Custom renderer for request_user_input tool results
-	// Detects the tool by either:
-	// 1. tool_name === "request_user_input"
-	// 2. result contains waitingType: "question" (for cases where tool_name is NULL)
+	// Since we render the InputRequestCard on the tool_call, we hide the tool_result
+	// to avoid showing duplicate/redundant information
 	const toolResultRenderer = useCallback(
-		(toolName: string, result: unknown, _error: unknown) => {
-			// Type guard for the result shape
-			const resultObj = result as {
-				reason?: string;
-				questions?: string[];
-				waitingType?: string;
-				success?: boolean;
-			} | null;
-
-			// Detect request_user_input by tool name OR by result shape
-			const isRequestUserInput =
-				toolName === "request_user_input" ||
-				(resultObj?.waitingType === "question" && resultObj?.success === true);
-
-			if (!isRequestUserInput) {
-				return null;
+		(toolName: string, _result: unknown, _error: unknown) => {
+			// Hide the tool result for request_user_input since the tool_call already shows InputRequestCard
+			if (toolName === "request_user_input") {
+				// Return empty fragment to hide the default tool result renderer
+				return <></>;
 			}
 
-			// Extract reason and questions from the result
-			const reason = resultObj?.reason || "Please provide more information";
-			const questions = resultObj?.questions;
-
-			// Check if this is the active request (thread is currently waiting)
-			const isActive = thread.status === "waiting";
-
-			return (
-				<InputRequestCard
-					reason={reason}
-					questions={questions}
-					isActive={isActive}
-					onSubmit={handleSendMessage}
-				/>
-			);
+			return null;
 		},
-		[thread.status, handleSendMessage],
+		[],
 	);
 
 	return (
@@ -295,21 +301,58 @@ export function ThreadPanel({
 										<div className="flex items-center gap-2">
 											<Sparkles className="h-4 w-4 text-primary" />
 											<span>Execution Plan</span>
-											<Badge variant="outline" className="text-[10px] h-5">
-												{thread.plan.steps.length} steps
+											<Badge
+												variant="outline"
+												className={cn(
+													"text-[10px] h-5",
+													thread.plan.steps.some((s) => s.status === "running") &&
+														"border-blue-500/50 text-blue-600 dark:text-blue-400",
+													thread.plan.steps.some((s) => s.status === "failed") &&
+														"border-red-500/50 text-red-600 dark:text-red-400",
+													thread.plan.steps.every((s) => s.status === "completed") &&
+														"border-green-500/50 text-green-600 dark:text-green-400",
+												)}
+											>
+												{thread.plan.steps.filter((s) => s.status === "completed").length}/
+												{thread.plan.steps.length} completed
 											</Badge>
 										</div>
 										<ChevronDown className="h-4 w-4 text-muted-foreground transition-transform duration-200" />
 									</CollapsibleTrigger>
 									<CollapsibleContent>
 										<div className="px-4 pb-4 pt-2 space-y-3 max-h-[300px] overflow-y-auto">
-											{thread.plan.steps.map((step, index) => (
-												<div key={step.id} className="flex items-start gap-3">
-													<span className="flex-shrink-0 w-5 h-5 rounded-full bg-muted border flex items-center justify-center text-[10px] font-medium text-muted-foreground">
-														{index + 1}
-													</span>
+											{thread.plan.steps.map((step) => (
+												<div
+													key={step.id}
+													className={cn(
+														"flex items-start gap-3 p-2 rounded-lg transition-colors",
+														step.status === "running" && "bg-blue-50 dark:bg-blue-950/30",
+														step.status === "failed" && "bg-red-50 dark:bg-red-950/30",
+													)}
+												>
+													<div className="flex-shrink-0 mt-0.5">
+														{step.status === "completed" && (
+															<Check className="h-4 w-4 text-green-600 dark:text-green-400" />
+														)}
+														{step.status === "running" && (
+															<Loader2 className="h-4 w-4 text-blue-600 dark:text-blue-400 animate-spin" />
+														)}
+														{step.status === "failed" && (
+															<XCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
+														)}
+														{step.status === "pending" && (
+															<Circle className="h-4 w-4 text-muted-foreground" />
+														)}
+													</div>
 													<div className="flex-1 min-w-0">
-														<p className="text-sm font-medium leading-none mb-1">
+														<p
+															className={cn(
+																"text-sm font-medium leading-none mb-1",
+																step.status === "completed" &&
+																	"text-muted-foreground line-through",
+																step.status === "failed" && "text-red-700 dark:text-red-400",
+															)}
+														>
 															{step.title}
 														</p>
 														{step.description && (

@@ -113,12 +113,12 @@ export const Route = createFileRoute("/api/threads/$threadId/run")({
 						);
 					}
 
-					console.log(
-						`[thread.run] Messages synced, proceeding with agent run`,
-					);
+				console.log(
+					`[thread.run] Messages synced, proceeding with agent run`,
+				);
 
-					// Initialize streaming state for the assistant message
-					streamingManager.startStream(assistantMessageId);
+				// Initialize streaming state for the assistant message
+				streamingManager.startStream(assistantMessageId);
 
 					// Get worker tools from online workers
 					const workerTools = await createWorkerTools();
