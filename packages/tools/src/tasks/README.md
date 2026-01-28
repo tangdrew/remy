@@ -53,7 +53,7 @@ This plugin requires task query functions to be injected:
 
 ```typescript
 import { TasksPlugin } from '@remy/tools/tasks'
-import * as taskQueries from '@remy/hub/db/queries/tasks'
+import * as taskQueries from '@remy/db'
 
 const plugin = new TasksPlugin()
 await plugin.init({
