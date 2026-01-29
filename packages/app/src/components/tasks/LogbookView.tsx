@@ -54,9 +54,8 @@ export function LogbookView({ onTaskClick }: LogbookViewProps) {
 		return tasks
 			.filter((task) => task.completed || task.status === "done")
 			.sort((a, b) => {
-				// Sort by createdAt as proxy for completion date (ideally we'd have completedAt)
-				const dateA = new Date(a.createdAt).getTime();
-				const dateB = new Date(b.createdAt).getTime();
+				const dateA = new Date(a.completedAt ?? a.createdAt).getTime();
+				const dateB = new Date(b.completedAt ?? b.createdAt).getTime();
 				return dateB - dateA;
 			});
 	}, [tasks]);
@@ -71,7 +70,7 @@ export function LogbookView({ onTaskClick }: LogbookViewProps) {
 
 		return days.map((day) => {
 			const count = completedTasks.filter((task) =>
-				isSameDay(new Date(task.createdAt), day),
+				isSameDay(new Date(task.completedAt ?? task.createdAt), day),
 			).length;
 
 			return {
@@ -86,11 +85,11 @@ export function LogbookView({ onTaskClick }: LogbookViewProps) {
 	const stats = useMemo(() => {
 		const today = endOfToday();
 		const todayCount = completedTasks.filter((task) =>
-			isSameDay(new Date(task.createdAt), today),
+			isSameDay(new Date(task.completedAt ?? task.createdAt), today),
 		).length;
 
 		const last7Days = completedTasks.filter((task) => {
-			const taskDate = new Date(task.createdAt);
+			const taskDate = new Date(task.completedAt ?? task.createdAt);
 			return taskDate >= subDays(today, 6);
 		}).length;
 
@@ -107,7 +106,7 @@ export function LogbookView({ onTaskClick }: LogbookViewProps) {
 		let lastSectionLabel = "";
 
 		for (const task of completedTasks) {
-			const date = new Date(task.createdAt);
+			const date = new Date(task.completedAt ?? task.createdAt);
 			let sectionLabel: string;
 
 			if (isToday(date)) {
@@ -244,7 +243,7 @@ export function LogbookView({ onTaskClick }: LogbookViewProps) {
 											</span>
 										</button>
 										<span className="text-xs text-muted-foreground/60 hidden sm:block">
-											{format(new Date(task.createdAt), "MMM d")}
+											{format(new Date(task.completedAt ?? task.createdAt), "MMM d")}
 										</span>
 										<Button
 											variant="ghost"
