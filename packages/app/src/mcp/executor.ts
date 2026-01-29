@@ -20,6 +20,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db/instance";
 import { createPart } from "@/db/queries/message-parts";
 import { messageParts } from "@/db/schema";
+import { streamingManager } from "@/streaming/manager";
 
 /**
  * Part status values for message parts
@@ -149,6 +150,15 @@ export async function executeOnWorker(
 			workerId, // Pre-assign to specific worker
 		});
 
+		// Emit SSE event so the tool call appears immediately in the streaming UI
+		streamingManager.addPart(context.messageId, partIndex, {
+			type: "tool_call",
+			status: "pending",
+			tool_call_id: callId,
+			tool_name: toolName,
+			tool_arguments: toolArgs,
+		});
+
 		console.log(
 			`[executor] Created pending part ${partId} for tool ${toolName}, polling for completion...`,
 		);
@@ -179,6 +189,12 @@ export async function executeOnWorker(
 
 			if (status === "completed") {
 				console.log(`[executor] Tool ${toolName} completed successfully`);
+				// Update SSE part with result data and mark complete
+				streamingManager.updatePart(context.messageId, partIndex, {
+					status: "completed",
+					tool_result: part.tool_result,
+				});
+				streamingManager.completePart(context.messageId, partIndex);
 				return {
 					type: "tool.result",
 					callId,
@@ -188,6 +204,12 @@ export async function executeOnWorker(
 
 			if (status === "error") {
 				console.log(`[executor] Tool ${toolName} failed with error`);
+				// Update SSE part with error data and mark complete
+				streamingManager.updatePart(context.messageId, partIndex, {
+					status: "error",
+					tool_error: part.tool_error,
+				});
+				streamingManager.completePart(context.messageId, partIndex);
 				return {
 					type: "tool.result",
 					callId,
@@ -210,6 +232,13 @@ export async function executeOnWorker(
 				completed_at: new Date().toISOString(),
 			})
 			.where(eq(messageParts.id, partId));
+
+		// Notify streaming UI of timeout with error data
+		streamingManager.updatePart(context.messageId, partIndex, {
+			status: "error",
+			tool_error: { message: `Tool execution timeout after ${timeoutMs}ms` },
+		});
+		streamingManager.completePart(context.messageId, partIndex);
 
 		return {
 			type: "tool.result",

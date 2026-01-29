@@ -49,6 +49,9 @@ export class ClaudeCodeHarness implements AgentHarness {
 		// to avoid duplicating text in the final assistant message
 		const streamedContentBlocks = new Set<number>();
 
+		// Track content blocks that are thinking/reasoning blocks
+		const thinkingContentBlocks = new Set<number>();
+
 		// Create MCP server for custom tools if we have any
 		const customToolNames = Object.keys(tools);
 		let mcpServers:
@@ -266,7 +269,17 @@ export class ClaudeCodeHarness implements AgentHarness {
 					const content = assistantMsg.message.content;
 					for (let blockIndex = 0; blockIndex < content.length; blockIndex++) {
 						const block = content[blockIndex];
-						if (block.type === "text") {
+						if (block.type === "thinking") {
+							// Skip thinking blocks that were already streamed via stream_event
+							if (streamedContentBlocks.has(blockIndex)) {
+								continue;
+							}
+							yield {
+								type: "reasoning",
+								content: (block as { thinking: string }).thinking,
+								timestamp: new Date(),
+							};
+						} else if (block.type === "text") {
 							// Skip text blocks that were already streamed via stream_event
 							// to avoid duplicating text in the UI
 							if (streamedContentBlocks.has(blockIndex)) {
@@ -419,12 +432,32 @@ export class ClaudeCodeHarness implements AgentHarness {
 					const streamMsg = message as SDKPartialAssistantMessage;
 					const event = streamMsg.event;
 
-					// Handle content_block_delta events for streaming text
+					// Handle content_block_start for thinking blocks
+					if (event.type === "content_block_start") {
+						const contentBlock = (event as unknown as { content_block?: { type: string } }).content_block;
+						const index = (event as unknown as { index?: number }).index;
+						if (contentBlock?.type === "thinking" && index !== undefined) {
+							thinkingContentBlocks.add(index);
+							streamedContentBlocks.add(index);
+						}
+					}
+
+					// Handle content_block_delta events for streaming text and thinking
 					if (event.type === "content_block_delta") {
 						const delta = event.delta;
 						const index = event.index;
+						// Check for thinking_delta (streaming reasoning content)
+						if ("type" in delta && delta.type === "thinking_delta" && "thinking" in delta) {
+							streamedContentBlocks.add(index);
+							thinkingContentBlocks.add(index);
+							yield {
+								type: "reasoning",
+								content: (delta as { thinking: string }).thinking,
+								timestamp: new Date(),
+							};
+						}
 						// Check for text_delta (streaming text content)
-						if ("type" in delta && delta.type === "text_delta" && "text" in delta) {
+						else if ("type" in delta && delta.type === "text_delta" && "text" in delta) {
 							// Mark this content block as streamed so we don't duplicate it
 							// when the assistant message arrives
 							streamedContentBlocks.add(index);
