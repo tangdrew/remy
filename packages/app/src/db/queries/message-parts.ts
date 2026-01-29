@@ -5,7 +5,7 @@
  * Data changes are automatically replicated via Postgres logical replication (Zero Sync).
  */
 
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, sql } from "drizzle-orm";
 import { getDb } from "@/db/instance";
 import type { MessagePart } from "@/db/schema";
 import { messageParts } from "@/db/schema";
@@ -226,6 +226,10 @@ export async function getPendingToolCalls(
 			and(
 				eq(messageParts.type, "tool_call"),
 				eq(messageParts.status, "pending"),
+				// Only return parts pre-assigned to a worker via executeOnWorker.
+				// Harness-managed tool calls (e.g. update_plan_step) have no worker_id
+				// and should not be picked up by workers.
+				isNotNull(messageParts.worker_id),
 			),
 		)
 		.orderBy(asc(messageParts.created_at));

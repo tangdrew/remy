@@ -40,7 +40,7 @@ export class ClaudeCodeHarness implements AgentHarness {
 			params;
 
 		// Built-in read-only tools that are always allowed
-		const builtInTools = ["Read", "Glob", "Grep"];
+		const builtInTools = ["Read", "Glob", "Grep", "WebSearch", "WebFetch"];
 
 		// Track tool_use_id -> tool_name mappings for correlating results
 		const toolNameMap = new Map<string, string>();

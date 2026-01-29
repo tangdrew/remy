@@ -552,10 +552,11 @@ interface TextPartCallbacks {
 }
 
 /**
- * Tracks pending tool_call part indices by toolCallId,
- * so tool_result events can mark the corresponding tool_call as completed.
+ * Tracks pending tool_call parts by toolCallId,
+ * so tool_result events can mark the corresponding tool_call as completed
+ * in both the SSE stream and the database.
  */
-const pendingToolCallParts = new Map<string, number>();
+const pendingToolCallParts = new Map<string, { partIndex: number; partId: string }>();
 
 /**
  * Handle agent events from harness
@@ -665,7 +666,7 @@ async function handleAgentEvent(
 			const partIndex = execContext.nextPartIndex++;
 
 			// Create tool_call part with pending status (will be completed when result arrives)
-			await createPart({
+			const toolCallPart = await createPart({
 				messageId: assistantMessageId,
 				partIndex,
 				type: "tool_call",
@@ -683,8 +684,8 @@ async function handleAgentEvent(
 				tool_name: event.toolName,
 			});
 
-			// Track the part index so we can complete it when tool_result arrives
-			pendingToolCallParts.set(event.toolCallId, partIndex);
+			// Track the part so we can complete it in both SSE and DB when tool_result arrives
+			pendingToolCallParts.set(event.toolCallId, { partIndex, partId: toolCallPart.id });
 
 			console.log(
 				`[agent] Created pending tool_call part ${partIndex}: ${event.toolName} (${event.toolCallId})`,
@@ -736,10 +737,14 @@ async function handleAgentEvent(
 				break;
 			}
 
-			// Complete the matching pending tool_call part
-			const toolCallPartIndex = pendingToolCallParts.get(event.toolCallId);
-			if (toolCallPartIndex !== undefined) {
-				streamingManager.completePart(assistantMessageId, toolCallPartIndex);
+			// Complete the matching pending tool_call part in both SSE and DB
+			const pendingToolCall = pendingToolCallParts.get(event.toolCallId);
+			if (pendingToolCall) {
+				streamingManager.completePart(assistantMessageId, pendingToolCall.partIndex);
+				await updatePart(pendingToolCall.partId, {
+					status: "completed",
+					completedAt: new Date(),
+				});
 				pendingToolCallParts.delete(event.toolCallId);
 			}
 
