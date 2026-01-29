@@ -7,7 +7,8 @@
     ".": "./src/index.ts",
     "./fs": "./src/fs/index.ts",
     "./shell": "./src/shell/index.ts",
-    "./webfetch": "./src/webfetch/index.ts"
+    "./webfetch": "./src/webfetch/index.ts",
+    "./browser": "./src/browser/index.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",
@@ -16,7 +17,9 @@
   },
   "dependencies": {
     "@remy/core": "workspace:*",
-    "turndown": "7.2.2",
-    "minimatch": "^10.0.1"
+    "minimatch": "^10.0.1",
+    "playwright-core": "^1.50.0",
+    "playwriter": "0.0.56",
+    "turndown": "7.2.2"
   }
 }
