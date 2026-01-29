@@ -33,6 +33,7 @@ import {
 	type HarnessToolDefinition,
 	type HarnessType,
 	type MessageContent,
+	type ReasoningState,
 } from "./harness";
 import {
 	getClaudeSessionId,
@@ -382,6 +383,9 @@ export async function runAgentWithHarness(
 
 	console.log(`[agent] User prompt: ${userPrompt.substring(0, 100)}...`);
 
+	// Build set of worker tool names to avoid duplicate parts in handleAgentEvent
+	const workerToolNames = new Set(Object.keys(workerTools));
+
 	// Set up tool execution context
 	setToolExecutionContext({
 		messageId: assistantMessageId,
@@ -389,8 +393,11 @@ export async function runAgentWithHarness(
 		nextPartIndex: 1, // Text part is always 0
 	});
 
-	let textContent = "";
-	let textPartId: string | null = null;
+	// Track current text part for interleaving text and tool calls
+	let currentTextContent = "";
+	let currentTextPartId: string | null = null;
+	let currentTextPartIndex = 0;
+	let currentReasoningState: ReasoningState | null = null;
 
 	try {
 		// Create initial text part (always part 0)
@@ -401,7 +408,7 @@ export async function runAgentWithHarness(
 			status: "streaming",
 			content: "",
 		});
-		textPartId = textPart.id;
+		currentTextPartId = textPart.id;
 
 		// Add the initial text part to the stream
 		streamingManager.addPart(assistantMessageId, 0, {
@@ -426,19 +433,74 @@ export async function runAgentWithHarness(
 				await updateClaudeSessionId(threadId, event.sessionId);
 			}
 
-			await handleAgentEvent(event, assistantMessageId, (delta) => {
-				textContent += delta;
-			});
+			await handleAgentEvent(
+				event,
+				assistantMessageId,
+				(delta) => {
+					currentTextContent += delta;
+				},
+				workerToolNames,
+				// Callbacks for text part interleaving and reasoning state
+				{
+					getCurrentTextPartIndex: () => currentTextPartIndex,
+					onBeforeToolPart: async () => {
+						// Complete current text part before tool parts
+						if (currentTextPartId && currentTextContent) {
+							await updatePart(currentTextPartId, {
+								content: currentTextContent,
+								status: "completed",
+							});
+							streamingManager.completePart(assistantMessageId, currentTextPartIndex);
+						} else if (currentTextPartId && !currentTextContent) {
+							// Empty text part - just complete it
+							await updatePart(currentTextPartId, { status: "completed" });
+							streamingManager.completePart(assistantMessageId, currentTextPartIndex);
+						}
+					},
+					onAfterToolPart: async () => {
+						// Create a new text part after tool parts for subsequent text
+						const execContext = getToolExecutionContext();
+						if (!execContext) return;
+						currentTextPartIndex = execContext.nextPartIndex++;
+						currentTextContent = "";
+						const newTextPart = await createPart({
+							messageId: assistantMessageId,
+							partIndex: currentTextPartIndex,
+							type: "text",
+							status: "streaming",
+							content: "",
+						});
+						currentTextPartId = newTextPart.id;
+						streamingManager.addPart(assistantMessageId, currentTextPartIndex, {
+							type: "text",
+							status: "streaming",
+						});
+					},
+					getReasoningState: () => currentReasoningState,
+					setReasoningState: (state) => { currentReasoningState = state; },
+				},
+			);
 		}
 
-		// Update text part with final content
-		if (textPartId) {
-			await updatePart(textPartId, {
-				content: textContent,
+		// Finalize any in-progress reasoning part
+		const finalReasoningState = currentReasoningState as ReasoningState | null;
+		if (finalReasoningState) {
+			await updatePart(finalReasoningState.partId, {
+				content: finalReasoningState.content,
+				status: "completed",
+			});
+			streamingManager.completePart(assistantMessageId, finalReasoningState.partIndex);
+			currentReasoningState = null;
+		}
+
+		// Update final text part with remaining content
+		if (currentTextPartId) {
+			await updatePart(currentTextPartId, {
+				content: currentTextContent,
 				status: "completed",
 			});
 		}
-		streamingManager.completePart(assistantMessageId, 0);
+		streamingManager.completePart(assistantMessageId, currentTextPartIndex);
 
 		// Update message status to completed
 		await updateMessage(assistantMessageId, { status: "completed" });
@@ -475,51 +537,157 @@ export async function runAgentWithHarness(
 }
 
 /**
+ * Text part interleaving callbacks for handleAgentEvent
+ */
+interface TextPartCallbacks {
+	/** Get the current text part index for pushing deltas */
+	getCurrentTextPartIndex: () => number;
+	/** Called before creating tool parts - completes current text part */
+	onBeforeToolPart: () => Promise<void>;
+	/** Called after creating tool parts - creates new text part */
+	onAfterToolPart: () => Promise<void>;
+	/** Get/set reasoning state for accumulating thinking deltas */
+	getReasoningState: () => ReasoningState | null;
+	setReasoningState: (state: ReasoningState | null) => void;
+}
+
+/**
+ * Tracks pending tool_call part indices by toolCallId,
+ * so tool_result events can mark the corresponding tool_call as completed.
+ */
+const pendingToolCallParts = new Map<string, number>();
+
+/**
  * Handle agent events from harness
  *
- * Persists events to Zero and broadcasts via streamingManager
+ * Persists events to Zero and broadcasts via streamingManager.
+ * Skips creating tool_call/tool_result parts for worker tools since
+ * the worker system (executeOnWorker) already creates those parts.
  */
 async function handleAgentEvent(
 	event: AgentEvent,
 	assistantMessageId: string,
 	onTextDelta: (delta: string) => void,
+	workerToolNames: Set<string> = new Set(),
+	textPartCallbacks?: TextPartCallbacks,
 ): Promise<void> {
 	const execContext = getToolExecutionContext();
 
+	// Finalize any in-progress reasoning part when transitioning to non-reasoning events
+	const finalizeReasoning = async () => {
+		const reasoningState = textPartCallbacks?.getReasoningState();
+		if (reasoningState) {
+			await updatePart(reasoningState.partId, {
+				content: reasoningState.content,
+				status: "completed",
+			});
+			streamingManager.completePart(assistantMessageId, reasoningState.partIndex);
+			textPartCallbacks?.setReasoningState(null);
+			// Create a new text part after reasoning for subsequent text
+			await textPartCallbacks?.onAfterToolPart();
+		}
+	};
+
+	// Finalize reasoning when transitioning to non-reasoning events
+	if (event.type !== "reasoning" && event.type !== "session_init") {
+		await finalizeReasoning();
+	}
+
 	switch (event.type) {
 		case "text":
-			// Accumulate text and push delta
+			// Accumulate text and push delta to the current text part
 			onTextDelta(event.content);
-			streamingManager.pushDelta(assistantMessageId, 0, event.content);
+			streamingManager.pushDelta(
+				assistantMessageId,
+				textPartCallbacks?.getCurrentTextPartIndex() ?? 0,
+				event.content,
+			);
 			break;
+
+		case "reasoning": {
+			if (!execContext) break;
+
+			// Accumulate reasoning deltas into a single reasoning part
+			let reasoningState = textPartCallbacks?.getReasoningState() ?? null;
+
+			if (!reasoningState) {
+				// First reasoning delta - complete current text part and create reasoning part
+				await textPartCallbacks?.onBeforeToolPart();
+
+				const partIndex = execContext.nextPartIndex++;
+				const part = await createPart({
+					messageId: assistantMessageId,
+					partIndex,
+					type: "reasoning",
+					status: "streaming",
+					content: "",
+				});
+
+				streamingManager.addPart(assistantMessageId, partIndex, {
+					type: "reasoning",
+					status: "streaming",
+				});
+
+				reasoningState = {
+					partIndex,
+					partId: part.id,
+					content: "",
+				};
+				textPartCallbacks?.setReasoningState(reasoningState);
+			}
+
+			// Push delta to the reasoning part
+			reasoningState.content += event.content;
+			streamingManager.pushDelta(assistantMessageId, reasoningState.partIndex, event.content);
+			break;
+		}
 
 		case "tool_call": {
 			if (!execContext) break;
 
+			// Strip MCP prefix to get the actual tool name for worker check
+			const actualToolName = event.toolName.replace(/^mcp__remy-tools__/, "");
+			const isWorkerTool = workerToolNames.has(actualToolName);
+
+			if (isWorkerTool) {
+				// Worker tools already create their own parts via executeOnWorker
+				// Skip creating duplicate tool_call parts, but still break text for interleaving
+				console.log(
+					`[agent] Skipping harness tool_call part for worker tool: ${event.toolName} (${event.toolCallId})`,
+				);
+				await textPartCallbacks?.onBeforeToolPart();
+				break;
+			}
+
+			// Complete current text part before tool parts for interleaving
+			await textPartCallbacks?.onBeforeToolPart();
+
 			const partIndex = execContext.nextPartIndex++;
 
-			// Create tool_call part
+			// Create tool_call part with pending status (will be completed when result arrives)
 			await createPart({
 				messageId: assistantMessageId,
 				partIndex,
 				type: "tool_call",
-				status: "completed",
+				status: "pending",
 				toolCallId: event.toolCallId,
 				toolName: event.toolName,
 				toolArguments: event.arguments,
 			});
 
-			// Notify streaming manager
+			// Notify streaming manager - shows as pending with spinner
 			streamingManager.addPart(assistantMessageId, partIndex, {
 				type: "tool_call",
-				status: "completed",
+				status: "pending",
 				tool_call_id: event.toolCallId,
 				tool_name: event.toolName,
 			});
-			streamingManager.completePart(assistantMessageId, partIndex);
+
+			// Track the part index so we can complete it when tool_result arrives
+			pendingToolCallParts.set(event.toolCallId, partIndex);
 
 			console.log(
-				`[agent] Created tool_call part ${partIndex}: ${event.toolName} (${event.toolCallId})`,
+				`[agent] Created pending tool_call part ${partIndex}: ${event.toolName} (${event.toolCallId})`,
 			);
 
 			// If this is an AskUserQuestion tool call, set the thread to waiting state
@@ -553,6 +721,28 @@ async function handleAgentEvent(
 		case "tool_result": {
 			if (!execContext) break;
 
+			// Strip MCP prefix to get the actual tool name for worker check
+			const actualToolName = event.toolName.replace(/^mcp__remy-tools__/, "");
+			const isWorkerTool = workerToolNames.has(actualToolName);
+
+			if (isWorkerTool) {
+				// Worker tools already handle results via executeOnWorker polling
+				// Skip creating duplicate tool_result parts
+				console.log(
+					`[agent] Skipping harness tool_result part for worker tool: ${event.toolName} (${event.toolCallId})`,
+				);
+				// Start a new text part after the worker tool completes
+				await textPartCallbacks?.onAfterToolPart();
+				break;
+			}
+
+			// Complete the matching pending tool_call part
+			const toolCallPartIndex = pendingToolCallParts.get(event.toolCallId);
+			if (toolCallPartIndex !== undefined) {
+				streamingManager.completePart(assistantMessageId, toolCallPartIndex);
+				pendingToolCallParts.delete(event.toolCallId);
+			}
+
 			const partIndex = execContext.nextPartIndex++;
 
 			// Create tool_result part
@@ -579,6 +769,9 @@ async function handleAgentEvent(
 			console.log(
 				`[agent] Tool result part ${partIndex}: ${event.toolName} (${event.toolCallId})`,
 			);
+
+			// Start a new text part after tool result for interleaving
+			await textPartCallbacks?.onAfterToolPart();
 			break;
 		}
 

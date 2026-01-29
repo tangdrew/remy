@@ -29,6 +29,8 @@ interface StreamedPart {
 interface UseMessageStreamReturn {
 	parts: Map<number, StreamedPart>;
 	isConnected: boolean;
+	/** True when the stream has received a 'complete' event */
+	streamComplete: boolean;
 	streamedContent: string;
 }
 
@@ -45,11 +47,13 @@ export function useMessageStream(
 ): UseMessageStreamReturn {
 	const [parts, setParts] = useState<Map<number, StreamedPart>>(new Map());
 	const [isConnected, setIsConnected] = useState(false);
+	const [streamComplete, setStreamComplete] = useState(false);
 
 	useEffect(() => {
 		// Only connect when we have a message ID and it's streaming
 		if (!messageId || messageStatus !== "streaming") {
 			setParts(new Map());
+			setStreamComplete(false);
 			return;
 		}
 
@@ -66,7 +70,16 @@ export function useMessageStream(
 				const existing = next.get(data.index);
 				next.set(data.index, {
 					...existing,
-					...data,
+					index: data.index,
+					type: data.type,
+					status: data.status,
+					content: data.content || existing?.content || "",
+					// Map SSE field names (snake_case from PartInfo) to StreamedPart fields (camelCase)
+					toolCallId: data.tool_call_id || existing?.toolCallId,
+					toolName: data.tool_name || existing?.toolName,
+					arguments: data.tool_arguments || existing?.arguments,
+					result: data.tool_result || existing?.result,
+					error: data.tool_error || existing?.error,
 					// Set timestamps - preserve existing startedAt, set createdAt on first creation
 					startedAt: existing?.startedAt || now,
 					createdAt: existing?.createdAt || now,
@@ -99,7 +112,9 @@ export function useMessageStream(
 				const next = new Map(prev);
 				const part = next.get(index);
 				if (part) {
-					next.set(index, { ...part, status: "completed", completedAt: now });
+					// Don't override error status with completed
+					const status = part.status === "error" ? "error" : "completed";
+					next.set(index, { ...part, status, completedAt: now });
 				}
 				return next;
 			});
@@ -109,6 +124,7 @@ export function useMessageStream(
 		eventSource.addEventListener("complete", () => {
 			eventSource.close();
 			setIsConnected(false);
+			setStreamComplete(true);
 		});
 
 		// Handle errors
@@ -127,5 +143,5 @@ export function useMessageStream(
 		.map((p) => p.content || "")
 		.join("");
 
-	return { parts, isConnected, streamedContent };
+	return { parts, isConnected, streamComplete, streamedContent };
 }

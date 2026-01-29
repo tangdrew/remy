@@ -100,6 +100,11 @@ export type AgentEvent =
 			timestamp: Date;
 	  }
 	| {
+			type: "reasoning";
+			content: string;
+			timestamp: Date;
+	  }
+	| {
 			type: "tool_call";
 			toolCallId: string;
 			toolName: string;
@@ -126,6 +131,15 @@ export type AgentEvent =
 			reason: "max_steps" | "stop" | "tool_exit" | "error";
 			timestamp: Date;
 	  };
+
+/**
+ * Reasoning content accumulation state
+ */
+export interface ReasoningState {
+	partIndex: number;
+	partId: string;
+	content: string;
+}
 
 /**
  * Harness capabilities for feature detection

@@ -12,7 +12,7 @@
  */
 
 import { formatDistanceToNow } from "date-fns";
-import { Bot, Loader2, User } from "lucide-react";
+import { Bot, User } from "lucide-react";
 import { memo, useMemo } from "react";
 import { useMessageStream } from "@/hooks";
 import type { MessagePart as ZeroMessagePart } from "@/store/zero-schema";
@@ -70,7 +70,7 @@ export const MessageBubble = memo(function MessageBubble({
 
 	// Get streaming parts if message is streaming and ready for SSE
 	// Pass "streaming" status only when we should actually connect, otherwise "completed" to prevent connection
-	const { parts: streamingParts, isConnected } = useMessageStream(
+	const { parts: streamingParts, isConnected, streamComplete } = useMessageStream(
 		message.id,
 		shouldConnectToStream ? "streaming" : "completed",
 	);
@@ -97,11 +97,14 @@ export const MessageBubble = memo(function MessageBubble({
 	}, [streamingParts]);
 
 	// Use streaming parts while streaming, pre-fetched parts when complete
-	// This avoids per-message queries entirely
-	const parts = isStreaming ? normalizedStreamingParts : preFetchedParts || [];
+	// When stream is complete but message status hasn't updated yet, use Zero parts
+	// to avoid stale streaming data during the SSE→Zero transition
+	const useStreamingParts = isStreaming && !streamComplete;
+	const parts = useStreamingParts ? normalizedStreamingParts : preFetchedParts || [];
 
 	// Group tool_call and tool_result parts by tool_call_id
 	// Returns array of: { type: 'text'|'reasoning', part } | { type: 'tool', call, result? }
+	// Handles self-contained worker parts where tool_result data is on the tool_call row itself
 	const groupedParts = useMemo(() => {
 		const result: Array<
 			| { type: "text" | "reasoning"; part: (typeof parts)[0] }
@@ -117,6 +120,11 @@ export const MessageBubble = memo(function MessageBubble({
 			if (part.type === "tool_call" && part.tool_call_id) {
 				const existing = toolCallMap.get(part.tool_call_id) || {};
 				existing.call = part as ToolUsePart;
+				// Self-contained worker parts: tool_call has tool_result/tool_error data directly
+				// Treat the same part as both call and result
+				if (part.tool_result !== undefined && part.tool_result !== null || part.tool_error !== undefined && part.tool_error !== null) {
+					existing.result = part as ToolUsePart;
+				}
 				toolCallMap.set(part.tool_call_id, existing);
 			} else if (part.type === "tool_result" && part.tool_call_id) {
 				const existing = toolCallMap.get(part.tool_call_id) || {};
@@ -129,6 +137,8 @@ export const MessageBubble = memo(function MessageBubble({
 		const seenToolCallIds = new Set<string>();
 		for (const part of parts) {
 			if (part.type === "text" || part.type === "reasoning") {
+				// Skip empty text parts (created for interleaving but never filled)
+				if ((part.type === "text") && !part.content) continue;
 				result.push({ type: part.type as "text" | "reasoning", part });
 			} else if (part.type === "tool_call" && part.tool_call_id) {
 				// Only add tool group once (when we see the call)
@@ -189,10 +199,16 @@ export const MessageBubble = memo(function MessageBubble({
 
 				<div className="text-sm leading-relaxed text-foreground/90">
 					{/* Show streaming indicator if waiting for content */}
-					{showStreamingIndicator && parts.length === 0 && (
-						<div className="flex items-center gap-2 text-muted-foreground">
-							<Loader2 className="size-4 animate-spin" />
-							<span>Thinking...</span>
+					{showStreamingIndicator && groupedParts.length === 0 && (
+						<div className="flex items-center gap-3 text-muted-foreground py-1">
+							<div className="flex items-center gap-1">
+								<span className="size-1.5 rounded-full bg-current animate-pulse" />
+								<span className="size-1.5 rounded-full bg-current animate-pulse [animation-delay:150ms]" />
+								<span className="size-1.5 rounded-full bg-current animate-pulse [animation-delay:300ms]" />
+							</div>
+							<span className="text-xs">
+								{isConnected ? "Thinking..." : "Starting..."}
+							</span>
 						</div>
 					)}
 

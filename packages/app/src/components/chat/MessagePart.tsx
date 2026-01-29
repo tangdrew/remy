@@ -10,8 +10,9 @@
  * Each part type is memoized separately to prevent re-renders.
  */
 
-import { Brain } from "lucide-react";
+import { Brain, ChevronDown } from "lucide-react";
 import { memo, useState } from "react";
+import { cn } from "@/lib/utils";
 import { Markdown } from "./Markdown";
 import { getToolCallRenderer, getToolResultRenderer } from "./tool-renderers";
 
@@ -80,21 +81,44 @@ const TextPart = memo(function TextPart({ content }: { content: string }) {
 });
 
 /**
- * Reasoning part component - renders extended thinking
+ * Reasoning part component - renders extended thinking (collapsed by default)
  */
 const ReasoningPart = memo(function ReasoningPart({
 	content,
 }: {
 	content: string;
 }) {
+	const [isExpanded, setIsExpanded] = useState(false);
+
 	return (
 		<div className="my-2 rounded-md border border-purple-500/20 bg-purple-500/5 p-3">
-			<div className="mb-2 flex items-center gap-2 text-xs font-medium text-purple-600 dark:text-purple-400">
-				<Brain className="size-3" />
-				<span>Reasoning</span>
-			</div>
-			<div className="text-sm leading-relaxed text-foreground/80">
-				<Markdown>{content}</Markdown>
+			<button
+				type="button"
+				onClick={() => setIsExpanded(!isExpanded)}
+				className="w-full flex items-center justify-between hover:opacity-80 transition-opacity"
+			>
+				<div className="flex items-center gap-2 text-xs font-medium text-purple-600 dark:text-purple-400">
+					<Brain className="size-3" />
+					<span>Reasoning</span>
+				</div>
+				<ChevronDown
+					className={cn(
+						"size-3 text-purple-600 dark:text-purple-400 transition-transform duration-200",
+						!isExpanded && "-rotate-90",
+					)}
+				/>
+			</button>
+			<div
+				className={cn(
+					"grid transition-[grid-template-rows] duration-200 ease-in-out",
+					isExpanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+				)}
+			>
+				<div className="overflow-hidden">
+					<div className="mt-2 text-sm leading-relaxed text-foreground/80">
+						<Markdown>{content}</Markdown>
+					</div>
+				</div>
 			</div>
 		</div>
 	);
