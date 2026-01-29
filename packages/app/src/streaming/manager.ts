@@ -17,6 +17,8 @@ export interface PartInfo {
 	tool_name?: string;
 	tool_call_id?: string;
 	tool_arguments?: unknown;
+	tool_result?: unknown;
+	tool_error?: unknown;
 }
 
 /**
@@ -108,6 +110,33 @@ export class StreamingManager {
 			} catch (error) {
 				console.error(
 					`[StreamingManager] Error sending part to subscriber:`,
+					error,
+				);
+			}
+		}
+	}
+
+	/**
+	 * Update an existing part's metadata and broadcast to subscribers.
+	 * Used to update tool_call parts with result data when workers complete.
+	 */
+	updatePart(messageId: string, index: number, updates: Partial<PartInfo>): void {
+		const stream = this.streams.get(messageId);
+		if (!stream) return;
+
+		const part = stream.parts.get(index);
+		if (!part) return;
+
+		// Merge updates into part info
+		part.info = { ...part.info, ...updates };
+
+		// Re-broadcast the full part info so clients get the updated data
+		for (const client of stream.clients) {
+			try {
+				client.sendPart(index, part.info);
+			} catch (error) {
+				console.error(
+					`[StreamingManager] Error sending part update to subscriber:`,
 					error,
 				);
 			}
