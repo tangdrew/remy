@@ -9,6 +9,7 @@ import { FsPlugin } from './fs/index.js'
 import { ShellPlugin } from './shell/index.js'
 
 // Re-export plugin classes
+export { type BrowserConfig, BrowserPlugin } from './browser/index.js'
 export { FsPlugin } from './fs/index.js'
 export { type ObsidianConfig, ObsidianPlugin } from './obsidian/index.js'
 export { type ShellConfig, ShellPlugin } from './shell/index.js'
