@@ -43,6 +43,13 @@
       "when": 1769568303041,
       "tag": "0005_concerned_sasquatch",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1769803344014,
+      "tag": "0006_dapper_deadpool",
+      "breakpoints": true
     }
   ]
 }

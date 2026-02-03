@@ -254,6 +254,8 @@ export const approvals = pgTable(
 		decided_by: text("decided_by"),
 		decided_at: timestamp("decided_at", { mode: "string" }),
 		expires_at: timestamp("expires_at", { mode: "string" }),
+		requested_paths: jsonb("requested_paths"),
+		remember_scope: text("remember_scope"),
 		created_at: timestamp("created_at", { mode: "string" })
 			.notNull()
 			.defaultNow(),
