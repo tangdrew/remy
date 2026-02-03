@@ -16,7 +16,7 @@ import {
 	X,
 	XCircle,
 } from "lucide-react";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AskUserQuestionCard } from "@/components/chat/AskUserQuestionCard";
 import { InputRequestCard } from "@/components/chat/InputRequestCard";
 import { MessageBubble } from "@/components/chat/MessageBubble";
@@ -54,6 +54,12 @@ export function ThreadPanel({
 }: ThreadPanelProps) {
 	const zero = useZero();
 
+	// Track which message ID is ready for SSE streaming
+	// Set after triggerRun completes, confirming the message exists in the database
+	const [streamReadyMessageId, setStreamReadyMessageId] = useState<
+		string | null
+	>(null);
+
 	// Fetch messages for this thread
 	const [messageRows] = useQuery(
 		queries.messages.byThread({ threadId: thread.id }),
@@ -84,6 +90,16 @@ export function ThreadPanel({
 			(row) => row.role === "assistant" && row.status === "streaming",
 		);
 	}, [messageRows]);
+
+	// Clear streamReadyMessageId when the message is no longer streaming
+	useEffect(() => {
+		if (streamReadyMessageId) {
+			const message = messageRows.find((m) => m.id === streamReadyMessageId);
+			if (message && message.status !== "streaming") {
+				setStreamReadyMessageId(null);
+			}
+		}
+	}, [streamReadyMessageId, messageRows]);
 
 	const handleSendMessage = useCallback(
 		async (content: string) => {
@@ -116,6 +132,10 @@ export function ThreadPanel({
 					userContent: content,
 					timestamp,
 				});
+
+				// Now that triggerRun has confirmed the message exists in the database,
+				// mark it as ready for SSE streaming
+				setStreamReadyMessageId(assistantMessageId);
 			} catch (error) {
 				console.error("Failed to trigger AI run:", error);
 			}
@@ -378,6 +398,7 @@ export function ThreadPanel({
 									key={message.id}
 									message={message}
 									parts={partsByMessageId.get(message.id)}
+									streamReady={message.id === streamReadyMessageId}
 									toolCallRenderer={toolCallRenderer}
 									toolResultRenderer={toolResultRenderer}
 								/>

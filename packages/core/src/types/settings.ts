@@ -2,7 +2,7 @@
  * Settings entity - global application settings
  */
 
-import type { ToolConfig } from './tool'
+import type { PermissionConfig, ToolConfig } from './tool'
 
 export interface Setting {
   key: string
@@ -24,6 +24,7 @@ export interface UpdateSettingInput {
  */
 export const SETTING_KEYS = {
   TOOL_DEFAULTS: 'tool_defaults',
+  PERMISSION_CONFIG: 'permission_config',
 } as const
 
 export type SettingKey = (typeof SETTING_KEYS)[keyof typeof SETTING_KEYS]
@@ -33,4 +34,5 @@ export type SettingKey = (typeof SETTING_KEYS)[keyof typeof SETTING_KEYS]
  */
 export interface SettingValues {
   [SETTING_KEYS.TOOL_DEFAULTS]: ToolConfig
+  [SETTING_KEYS.PERMISSION_CONFIG]: PermissionConfig
 }

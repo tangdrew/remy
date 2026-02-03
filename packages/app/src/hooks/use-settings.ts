@@ -9,7 +9,7 @@ import { useCallback, useMemo } from "react";
 import { mutators, queries, useQuery, useZero } from "../store/zero";
 import type { Setting } from "../types/settings";
 import { SETTING_KEYS } from "../types/settings";
-import type { ToolConfig } from "../types/tool";
+import type { PermissionConfig, ToolConfig } from "../types/tool";
 
 interface UseSettingsReturn {
 	/**
@@ -25,6 +25,11 @@ interface UseSettingsReturn {
 	toolDefaults: ToolConfig | null;
 
 	/**
+	 * Get permission configuration (resource-level permissions)
+	 */
+	permissionConfig: PermissionConfig | null;
+
+	/**
 	 * Update a setting
 	 */
 	updateSetting: (key: string, value: unknown) => void;
@@ -33,6 +38,11 @@ interface UseSettingsReturn {
 	 * Update tool defaults configuration
 	 */
 	updateToolDefaults: (config: ToolConfig) => void;
+
+	/**
+	 * Update permission configuration
+	 */
+	updatePermissionConfig: (config: PermissionConfig) => void;
 
 	/**
 	 * Delete a setting
@@ -89,6 +99,12 @@ export function useSettings(): UseSettingsReturn {
 		return value ? (value as ToolConfig) : null;
 	}, [settingsMap]);
 
+	// Permission configuration
+	const permissionConfig = useMemo(() => {
+		const value = settingsMap.get(SETTING_KEYS.PERMISSION_CONFIG);
+		return value ? (value as PermissionConfig) : null;
+	}, [settingsMap]);
+
 	const updateSetting = useCallback(
 		(key: string, value: unknown) => {
 			const timestamp = Date.now();
@@ -111,6 +127,13 @@ export function useSettings(): UseSettingsReturn {
 		[updateSetting],
 	);
 
+	const updatePermissionConfig = useCallback(
+		(config: PermissionConfig) => {
+			updateSetting(SETTING_KEYS.PERMISSION_CONFIG, config);
+		},
+		[updateSetting],
+	);
+
 	const deleteSetting = useCallback(
 		(key: string) => {
 			zero.mutate(
@@ -125,8 +148,10 @@ export function useSettings(): UseSettingsReturn {
 	return {
 		getSetting,
 		toolDefaults,
+		permissionConfig,
 		updateSetting,
 		updateToolDefaults,
+		updatePermissionConfig,
 		deleteSetting,
 		settings,
 	};

@@ -213,6 +213,9 @@ export class BrowserPlugin implements ToolPlugin {
       const bridgePath = path.join(import.meta.dirname, 'node-bridge.mjs')
       const child = spawn('node', [bridgePath], {
         stdio: ['pipe', 'pipe', 'pipe'],
+        // Use '/' as cwd so playwriter's screenshotWithAccessibilityLabels
+        // writes to /tmp/ instead of creating a tmp folder in the project root
+        cwd: '/',
       })
 
       child.on('error', (err) => {
