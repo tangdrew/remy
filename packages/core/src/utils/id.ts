@@ -14,8 +14,6 @@ export const ID_PREFIXES = {
   worker: 'wk_',
   approval: 'ap_',
   schedule: 'sch_',
-  client: 'cl_',
-  sessionMapping: 'sm_',
 } as const
 
 export type IdPrefix = (typeof ID_PREFIXES)[keyof typeof ID_PREFIXES]
@@ -58,16 +56,6 @@ export const generateApprovalId = () => generateId(ID_PREFIXES.approval)
  * Convenience function to generate a schedule ID
  */
 export const generateScheduleId = () => generateId(ID_PREFIXES.schedule)
-
-/**
- * Convenience function to generate a client ID
- */
-export const generateClientId = () => generateId(ID_PREFIXES.client)
-
-/**
- * Convenience function to generate a session mapping ID
- */
-export const generateSessionMappingId = () => generateId(ID_PREFIXES.sessionMapping)
 
 /**
  * Extract the prefix from an ID string

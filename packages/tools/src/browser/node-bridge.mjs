@@ -12,6 +12,10 @@
  *   screenshotWithAccessibilityLabels, waitForPageLoad, etc.)
  * - Keeps a raw page reference for navigate/screenshot/extract convenience tools
  *
+ * Note: This process is spawned with cwd='/' so that playwriter's
+ * screenshotWithAccessibilityLabels writes to /tmp/ instead of
+ * creating a tmp folder in the project root.
+ *
  * Protocol: newline-delimited JSON on stdin/stdout.
  * Request:  { id, method, params }
  * Response: { id, result } | { id, error }

@@ -941,6 +941,7 @@ const approvalMutators = {
 			id: z.string(),
 			status: z.string(),
 			decided_by: z.string().optional(),
+			remember_scope: z.string().optional(),
 			timestamp: z.number(),
 		}),
 		async ({ tx, args }) => {
@@ -949,6 +950,7 @@ const approvalMutators = {
 				status: args.status,
 				decided_by: args.decided_by,
 				decided_at: args.timestamp,
+				remember_scope: args.remember_scope,
 			});
 		},
 	),

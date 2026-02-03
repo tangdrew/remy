@@ -2,26 +2,19 @@
 # ========================================
 #
 # This Makefile provides commands for running Remy in different environments:
-# - Development: Local isolated environment for coding/testing
-# - Production: 24/7 deployment on a server/VM
-# - Remote Worker: Connect a local worker to a remote hub
+# - Development: Local environment for coding/testing
+# - Production: Deployment on a server/VM with Tailscale access
 #
 # Run `make help` to see all available commands.
 
 #------------------------------------------------------------------------------
 # Port Configuration
 #------------------------------------------------------------------------------
-# Production ports (for VM/server deployment)
-PROD_HUB_PORT    ?= 7420
-PROD_STREAM_PORT ?= 7421
-PROD_WEB_PORT    ?= 7422
-PROD_APP_PORT    ?= 3000
+# App port (TanStack Start - serves UI + API)
+APP_PORT ?= 3000
 
-# Development ports (for local development, isolated from production)
-DEV_HUB_PORT    ?= 7430
-DEV_STREAM_PORT ?= 7431
-DEV_WEB_PORT    ?= 7432
-DEV_APP_PORT    ?= 3000
+# Zero Cache port (real-time sync for browser clients)
+ZERO_PORT ?= 4848
 
 #------------------------------------------------------------------------------
 # Tailscale Configuration
@@ -53,10 +46,10 @@ DEV_DATA_DIR  ?= .data-dev
 #------------------------------------------------------------------------------
 WORKER_SECRET ?= change-me-in-production
 
-.PHONY: help dev dev-web dev-all prod prod-web prod-all worker-remote \
+.PHONY: help dev prod prod-all worker-remote \
         status health logs ps stop clean \
-        restart-dev restart-prod restart \
-        ts-up ts-up-dev ts-down ts-status ts-info \
+        restart restart-prod \
+        ts-up ts-down ts-status ts-info \
         install build typecheck test validate
 
 #==============================================================================
@@ -64,29 +57,26 @@ WORKER_SECRET ?= change-me-in-production
 #==============================================================================
 help:
 	@echo ""
-	@echo "Remy - AI Agent Hub"
-	@echo "==================="
+	@echo "Remy - AI Agent"
+	@echo "==============="
 	@echo ""
 	@echo "QUICK START"
 	@echo "-----------"
 	@echo "  make install        Install dependencies"
-	@echo "  make dev-all        Start full dev stack (hub + web)"
+	@echo "  make dev            Start dev server (:$(APP_PORT))"
 	@echo ""
-	@echo "DEVELOPMENT (localhost, isolated database)"
-	@echo "-------------------------------------------"
-	@echo "  make dev            Start hub + streams + worker (:$(DEV_HUB_PORT))"
-	@echo "  make dev-web        Start web UI (:$(DEV_WEB_PORT))"
-	@echo "  make dev-all        Start both in background, show logs"
+	@echo "DEVELOPMENT (localhost)"
+	@echo "------------------------"
+	@echo "  make dev            Start app + worker (:$(APP_PORT))"
 	@echo ""
 	@echo "PRODUCTION (server deployment)"
 	@echo "------------------------------"
-	@echo "  make prod           Start hub + streams + worker (:$(PROD_HUB_PORT))"
-	@echo "  make prod-web       Start web UI (:$(PROD_WEB_PORT))"
-	@echo "  make prod-all       Start both in background"
+	@echo "  make prod           Start app + worker (foreground)"
+	@echo "  make prod-all       Start in background"
 	@echo ""
-	@echo "REMOTE WORKER (connect local machine to remote hub)"
+	@echo "REMOTE WORKER (connect local machine to remote app)"
 	@echo "----------------------------------------------------"
-	@echo "  make worker-remote  Connect worker to production hub"
+	@echo "  make worker-remote  Connect worker to production app"
 	@echo ""
 	@echo "SERVICE MANAGEMENT"
 	@echo "------------------"
@@ -95,18 +85,16 @@ help:
 	@echo "  make ps             Show running Remy processes"
 	@echo "  make logs           Tail all log files"
 	@echo "  make stop           Stop all Remy services"
-	@echo "  make restart        Restart dev stack (alias for restart-dev)"
-	@echo "  make restart-dev    Restart development services"
+	@echo "  make restart        Restart dev stack"
 	@echo "  make restart-prod   Restart production services"
 	@echo "  make clean          Stop services and clean temp files"
 	@echo ""
 	@echo "TAILSCALE (remote access via HTTPS)"
 	@echo "------------------------------------"
-	@echo "  make ts-up          Expose prod ports via Tailscale"
-	@echo "  make ts-up-dev      Expose dev ports via prod Tailscale URLs"
+	@echo "  make ts-up          Expose app + zero-cache via Tailscale"
 	@echo "  make ts-down        Stop Tailscale exposure"
 	@echo "  make ts-status      Show Tailscale serve status"
-	@echo "  make ts-info        Show Tailscale URLs and config"
+	@echo "  make ts-info        Show Tailscale URLs and required env vars"
 	@echo ""
 	@echo "  For custom socket (Linux VMs/containers):"
 	@echo "    TS_SOCKET=/tmp/tailscale/tailscaled.sock make ts-up"
@@ -120,14 +108,11 @@ help:
 	@echo ""
 	@echo "CONFIGURATION"
 	@echo "-------------"
-	@echo "  Production Hub:     http://localhost:$(PROD_HUB_PORT)"
-	@echo "  Production Web:     http://localhost:$(PROD_WEB_PORT)"
-	@echo "  Development Hub:    http://localhost:$(DEV_HUB_PORT)"
-	@echo "  Development Web:    http://localhost:$(DEV_WEB_PORT)"
+	@echo "  App:         http://localhost:$(APP_PORT)"
+	@echo "  Zero Cache:  http://localhost:$(ZERO_PORT)"
 	@echo ""
 	@echo "  Override ports with environment variables:"
-	@echo "    PROD_HUB_PORT=8080 make prod"
-	@echo "    DEV_WEB_PORT=8000 make dev-web"
+	@echo "    APP_PORT=8080 make dev"
 	@echo ""
 
 #==============================================================================
@@ -135,79 +120,29 @@ help:
 #==============================================================================
 dev:
 	@echo "Starting Remy in DEVELOPMENT mode..."
-	@echo "  Hub:     http://localhost:$(DEV_HUB_PORT)"
-	@echo "  Streams: http://localhost:$(DEV_STREAM_PORT)"
-	@echo "  Data:    $(DEV_DATA_DIR)/"
+	@echo "  App:        http://localhost:$(APP_PORT)"
+	@echo "  Zero Cache: http://localhost:$(ZERO_PORT)"
 	@echo ""
-	bun run dev --port $(DEV_HUB_PORT) --stream-port $(DEV_STREAM_PORT) --data-dir $(DEV_DATA_DIR)
-
-dev-web:
-	@echo "Starting Web UI in DEVELOPMENT mode..."
-	@echo "  Web:     http://localhost:$(DEV_WEB_PORT)"
-	@echo "  Hub:     http://localhost:$(DEV_HUB_PORT)"
-	@echo "  Zero:    http://localhost:4848"
-	@echo ""
-	@echo "  (Using .env.development for VITE_* variables)"
-	@echo ""
-	cd packages/web && bun vite dev --mode development --port $(DEV_WEB_PORT)
-
-dev-all:
-	@echo "Starting full DEVELOPMENT stack..."
-	@mkdir -p logs
-	@echo "Starting hub in background..."
-	@nohup $(MAKE) dev > logs/dev-hub.log 2>&1 & echo $$! > .pid-dev-hub
-	@sleep 2
-	@echo "Starting web in background..."
-	@nohup $(MAKE) dev-web > logs/dev-web.log 2>&1 & echo $$! > .pid-dev-web
-	@sleep 1
-	@echo ""
-	@echo "Development stack started!"
-	@echo "  Hub: http://localhost:$(DEV_HUB_PORT)"
-	@echo "  Web: http://localhost:$(DEV_WEB_PORT)"
-	@echo ""
-	@echo "Run 'make logs' to see output"
-	@echo "Run 'make stop' to stop all services"
+	bun run dev
 
 #==============================================================================
 # PRODUCTION
 #==============================================================================
 prod:
 	@echo "Starting Remy in PRODUCTION mode..."
-	@echo "  Hub:     http://0.0.0.0:$(PROD_HUB_PORT)"
-	@echo "  Streams: http://0.0.0.0:$(PROD_STREAM_PORT)"
-	@echo "  Data:    $(PROD_DATA_DIR)/"
+	@echo "  App: http://0.0.0.0:$(APP_PORT)"
 	@echo ""
-	bun run dev --port $(PROD_HUB_PORT) --stream-port $(PROD_STREAM_PORT) --data-dir $(PROD_DATA_DIR) --host 0.0.0.0
-
-prod-web:
-	@echo "Starting Web UI in PRODUCTION mode..."
-	@echo "  Web: http://0.0.0.0:$(PROD_WEB_PORT)"
-	@if [ -n "$(TS_HOSTNAME)" ]; then \
-		echo "  Tailscale: https://$(TS_HOSTNAME):$(PROD_WEB_PORT)"; \
-		echo ""; \
-		echo "  (Overriding VITE_HUB_URL for Tailscale)"; \
-		cd packages/web && \
-			VITE_HUB_URL=https://$(TS_HOSTNAME):$(PROD_HUB_PORT) \
-			bun vite dev --mode production --port $(PROD_WEB_PORT) --host 0.0.0.0; \
-	else \
-		echo "  (Tailscale not detected, using .env.production defaults)"; \
-		cd packages/web && \
-			bun vite dev --mode production --port $(PROD_WEB_PORT) --host 0.0.0.0; \
-	fi
+	bun run dev
 
 prod-all:
 	@echo "Starting full PRODUCTION stack..."
 	@mkdir -p logs
-	@echo "Starting hub in background..."
-	@nohup $(MAKE) prod > logs/prod-hub.log 2>&1 & echo $$! > .pid-prod-hub
+	@echo "Starting app in background..."
+	@nohup $(MAKE) prod > logs/prod-app.log 2>&1 & echo $$! > .pid-prod-app
 	@sleep 2
-	@echo "Starting web in background..."
-	@nohup $(MAKE) prod-web > logs/prod-web.log 2>&1 & echo $$! > .pid-prod-web
-	@sleep 1
 	@echo ""
 	@echo "Production stack started!"
-	@echo "  Hub: http://0.0.0.0:$(PROD_HUB_PORT)"
-	@echo "  Web: http://0.0.0.0:$(PROD_WEB_PORT)"
+	@echo "  App: http://0.0.0.0:$(APP_PORT)"
 	@echo ""
 	@echo "Run 'make logs' to see output"
 	@echo "Run 'make stop' to stop all services"
@@ -219,21 +154,16 @@ prod-all:
 worker-remote:
 	@if [ -z "$(REMY_HUB_URL)" ]; then \
 		if [ -n "$(TS_HOSTNAME)" ]; then \
-			echo "Connecting to: https://$(TS_HOSTNAME):$(PROD_HUB_PORT)"; \
-			REMY_HUB_URL=https://$(TS_HOSTNAME):$(PROD_HUB_PORT) \
+			echo "Connecting to: https://$(TS_HOSTNAME):$(APP_PORT)"; \
+			REMY_HUB_URL=https://$(TS_HOSTNAME):$(APP_PORT) \
 			REMY_WORKER_ID=$${REMY_WORKER_ID:-remote-worker-$$(hostname -s)} \
 			REMY_WORKER_SECRET=$(WORKER_SECRET) \
 			bun packages/cli/src/index.ts worker; \
 		else \
 			echo "Error: REMY_HUB_URL not set and Tailscale not available"; \
 			echo ""; \
-			echo "Set REMY_HUB_URL to your production hub:"; \
-			echo "  REMY_HUB_URL=https://your-server.ts.net:$(PROD_HUB_PORT) make worker-remote"; \
-			echo ""; \
-			echo "Or create ~/.config/remy/worker.yaml:"; \
-			echo "  hubUrl: https://your-server.ts.net:$(PROD_HUB_PORT)"; \
-			echo "  workerId: my-worker"; \
-			echo "  workerSecret: your-secret"; \
+			echo "Set REMY_HUB_URL to your production app:"; \
+			echo "  REMY_HUB_URL=https://your-server.ts.net:$(APP_PORT) make worker-remote"; \
 			exit 1; \
 		fi; \
 	else \
@@ -269,14 +199,11 @@ status:
 	done 2>/dev/null || echo "  No PID files found"
 	@echo ""
 	@echo "PORTS:"
-	@echo "  Development:"
-	@lsof -i :$(DEV_HUB_PORT) -sTCP:LISTEN 2>/dev/null | grep -v COMMAND | awk '{print "    Hub     :$(DEV_HUB_PORT) - " $$1 " (PID " $$2 ")"}' || echo "    Hub     :$(DEV_HUB_PORT) - not listening"
-	@lsof -i :$(DEV_STREAM_PORT) -sTCP:LISTEN 2>/dev/null | grep -v COMMAND | awk '{print "    Streams :$(DEV_STREAM_PORT) - " $$1 " (PID " $$2 ")"}' || echo "    Streams :$(DEV_STREAM_PORT) - not listening"
-	@lsof -i :$(DEV_WEB_PORT) -sTCP:LISTEN 2>/dev/null | grep -v COMMAND | awk '{print "    Web     :$(DEV_WEB_PORT) - " $$1 " (PID " $$2 ")"}' || echo "    Web     :$(DEV_WEB_PORT) - not listening"
-	@echo "  Production:"
-	@lsof -i :$(PROD_HUB_PORT) -sTCP:LISTEN 2>/dev/null | grep -v COMMAND | awk '{print "    Hub     :$(PROD_HUB_PORT) - " $$1 " (PID " $$2 ")"}' || echo "    Hub     :$(PROD_HUB_PORT) - not listening"
-	@lsof -i :$(PROD_STREAM_PORT) -sTCP:LISTEN 2>/dev/null | grep -v COMMAND | awk '{print "    Streams :$(PROD_STREAM_PORT) - " $$1 " (PID " $$2 ")"}' || echo "    Streams :$(PROD_STREAM_PORT) - not listening"
-	@lsof -i :$(PROD_WEB_PORT) -sTCP:LISTEN 2>/dev/null | grep -v COMMAND | awk '{print "    Web     :$(PROD_WEB_PORT) - " $$1 " (PID " $$2 ")"}' || echo "    Web     :$(PROD_WEB_PORT) - not listening"
+	@lsof -i :$(APP_PORT) -sTCP:LISTEN 2>/dev/null | grep -v COMMAND | awk '{print "  App        :$(APP_PORT) - " $$1 " (PID " $$2 ")"}' || echo "  App        :$(APP_PORT) - not listening"
+	@lsof -i :$(ZERO_PORT) -sTCP:LISTEN 2>/dev/null | grep -v COMMAND | awk '{print "  Zero Cache :$(ZERO_PORT) - " $$1 " (PID " $$2 ")"}' || echo "  Zero Cache :$(ZERO_PORT) - not listening"
+	@echo ""
+	@echo "DOCKER:"
+	@docker ps --filter "name=remy-zero-cache" --format "  Zero Cache: {{.Status}} ({{.Ports}})" 2>/dev/null || echo "  Docker not available"
 	@echo ""
 
 health:
@@ -284,15 +211,18 @@ health:
 	@echo "Health Checks"
 	@echo "============="
 	@echo ""
-	@echo "Development Hub (:$(DEV_HUB_PORT)):"
-	@curl -s -m 2 http://localhost:$(DEV_HUB_PORT)/health 2>/dev/null && echo "" || echo "  Not responding"
+	@echo "App (:$(APP_PORT)):"
+	@curl -s -m 2 http://localhost:$(APP_PORT)/ 2>/dev/null && echo " OK" || echo "  Not responding"
 	@echo ""
-	@echo "Production Hub (:$(PROD_HUB_PORT)):"
-	@curl -s -m 2 http://localhost:$(PROD_HUB_PORT)/health 2>/dev/null && echo "" || echo "  Not responding"
+	@echo "Zero Cache (:$(ZERO_PORT)):"
+	@curl -s -m 2 http://localhost:$(ZERO_PORT)/ 2>/dev/null && echo " OK" || echo "  Not responding"
 	@echo ""
 	@if [ -n "$(TS_HOSTNAME)" ]; then \
-		echo "Production Hub (Tailscale):"; \
-		curl -s -m 2 https://$(TS_HOSTNAME):$(PROD_HUB_PORT)/health 2>/dev/null && echo "" || echo "  Not responding"; \
+		echo "App (Tailscale):"; \
+		curl -s -m 2 https://$(TS_HOSTNAME):$(APP_PORT)/ 2>/dev/null && echo " OK" || echo "  Not responding"; \
+		echo ""; \
+		echo "Zero Cache (Tailscale):"; \
+		curl -s -m 2 https://$(TS_HOSTNAME):$(ZERO_PORT)/ 2>/dev/null && echo " OK" || echo "  Not responding"; \
 		echo ""; \
 	fi
 
@@ -311,7 +241,7 @@ logs:
 		tail -f logs/*.log; \
 	else \
 		echo "No log files found in logs/"; \
-		echo "Logs are created when running 'make dev-all' or 'make prod-all'"; \
+		echo "Logs are created when running 'make prod-all'"; \
 	fi
 
 stop:
@@ -329,21 +259,19 @@ stop:
 	done 2>/dev/null || true
 	@echo ""
 	@echo "Checking for orphaned processes..."
-	@pkill -f "bun.*packages/cli.*dev" 2>/dev/null && echo "  Stopped hub process" || true
-	@pkill -f "bun.*vite.*dev" 2>/dev/null && echo "  Stopped web process" || true
+	@pkill -f "bun.*scripts/dev" 2>/dev/null && echo "  Stopped dev process" || true
+	@pkill -f "bun.*packages/app" 2>/dev/null && echo "  Stopped app process" || true
 	@echo "Done."
 
-restart-dev: stop
+restart: stop
 	@echo ""
 	@sleep 1
-	@$(MAKE) dev-all
+	@$(MAKE) dev
 
 restart-prod: stop
 	@echo ""
 	@sleep 1
 	@$(MAKE) prod-all
-
-restart: restart-dev
 
 clean: stop ts-down
 	@echo "Cleaning up..."
@@ -369,28 +297,8 @@ ts-up:
 		echo "  TS_SOCKET=/tmp/tailscale/tailscaled.sock make ts-up"; \
 		exit 1; \
 	fi
-	$(TAILSCALE_CMD) serve --bg --https=$(PROD_HUB_PORT) http://localhost:$(PROD_HUB_PORT)
-	$(TAILSCALE_CMD) serve --bg --https=$(PROD_STREAM_PORT) http://localhost:$(PROD_STREAM_PORT)
-	$(TAILSCALE_CMD) serve --bg --https=$(PROD_WEB_PORT) http://localhost:$(PROD_WEB_PORT)
-	$(TAILSCALE_CMD) serve --bg --https=$(PROD_APP_PORT) http://localhost:$(PROD_APP_PORT)
-	@echo ""
-	@$(MAKE) --no-print-directory ts-info
-
-# Expose dev ports via prod Tailscale ports (for testing dev against Tailscale URLs)
-ts-up-dev:
-	@echo "Starting Tailscale HTTPS serves (mapping to DEV ports)..."
-	@if [ -z "$(TAILSCALE_CMD)" ]; then \
-		echo "Error: Tailscale not found"; \
-		exit 1; \
-	fi
-	@echo "  :$(PROD_HUB_PORT) -> localhost:$(DEV_HUB_PORT)"
-	@echo "  :$(PROD_STREAM_PORT) -> localhost:$(DEV_STREAM_PORT)"
-	@echo "  :$(PROD_WEB_PORT) -> localhost:$(DEV_WEB_PORT)"
-	@echo "  :$(PROD_APP_PORT) -> localhost:$(DEV_APP_PORT)"
-	$(TAILSCALE_CMD) serve --bg --https=$(PROD_HUB_PORT) http://localhost:$(DEV_HUB_PORT)
-	$(TAILSCALE_CMD) serve --bg --https=$(PROD_STREAM_PORT) http://localhost:$(DEV_STREAM_PORT)
-	$(TAILSCALE_CMD) serve --bg --https=$(PROD_WEB_PORT) http://localhost:$(DEV_WEB_PORT)
-	$(TAILSCALE_CMD) serve --bg --https=$(PROD_APP_PORT) http://localhost:$(DEV_APP_PORT)
+	$(TAILSCALE_CMD) serve --bg --https=$(APP_PORT) http://localhost:$(APP_PORT)
+	$(TAILSCALE_CMD) serve --bg --https=$(ZERO_PORT) http://localhost:$(ZERO_PORT)
 	@echo ""
 	@$(MAKE) --no-print-directory ts-info
 
@@ -424,21 +332,26 @@ ts-info:
 	@echo ""
 	@echo "Hostname: $(TS_HOSTNAME)"
 	@echo ""
-	@echo "Production URLs:"
-	@echo "  App:      https://$(TS_HOSTNAME):$(PROD_APP_PORT)/"
-	@echo "  Web UI:   https://$(TS_HOSTNAME):$(PROD_WEB_PORT)/"
-	@echo "  Hub API:  https://$(TS_HOSTNAME):$(PROD_HUB_PORT)/"
-	@echo "  Streams:  https://$(TS_HOSTNAME):$(PROD_STREAM_PORT)/"
+	@echo "URLs:"
+	@echo "  App:        https://$(TS_HOSTNAME):$(APP_PORT)/"
+	@echo "  Zero Cache: https://$(TS_HOSTNAME):$(ZERO_PORT)/"
 	@echo ""
-	@echo "Remote Worker Config (~/.config/remy/worker.yaml):"
-	@echo "  hubUrl: \"https://$(TS_HOSTNAME):$(PROD_HUB_PORT)\""
-	@echo "  workerId: \"my-remote-worker\""
-	@echo "  workerSecret: \"$(WORKER_SECRET)\""
+	@echo "REQUIRED ENV VARS for Tailscale access:"
+	@echo "----------------------------------------"
+	@echo "Set these in .env before starting the app:"
 	@echo ""
-	@echo "Or use environment variables:"
-	@echo "  export REMY_HUB_URL=https://$(TS_HOSTNAME):$(PROD_HUB_PORT)"
-	@echo "  export REMY_WORKER_ID=my-remote-worker"
-	@echo "  export REMY_WORKER_SECRET=$(WORKER_SECRET)"
+	@echo "  # Browser connects to Zero Cache over Tailscale"
+	@echo "  VITE_ZERO_CACHE_URL=https://$(TS_HOSTNAME):$(ZERO_PORT)"
+	@echo ""
+	@echo "  # Zero Cache calls back to app API over Tailscale"
+	@echo "  # (only needed if zero-cache runs on a different host)"
+	@echo "  # ZERO_QUERY_URL=https://$(TS_HOSTNAME):$(APP_PORT)/api/zero/query"
+	@echo "  # ZERO_MUTATE_URL=https://$(TS_HOSTNAME):$(APP_PORT)/api/zero/mutate"
+	@echo ""
+	@echo "Remote Worker:"
+	@echo "  REMY_HUB_URL=https://$(TS_HOSTNAME):$(APP_PORT)"
+	@echo "  REMY_WORKER_ID=my-remote-worker"
+	@echo "  REMY_WORKER_SECRET=$(WORKER_SECRET)"
 	@echo ""
 
 #==============================================================================

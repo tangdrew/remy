@@ -14,3 +14,30 @@ export type ToolAccessLevel = "disabled" | "approval" | "auto";
  * Tool configuration mapping tool names to access levels
  */
 export type ToolConfig = Record<string, ToolAccessLevel>;
+
+/**
+ * Resource-level permissions for specific tools
+ */
+export interface ResourcePermissions {
+	/** Filesystem: allowed directory paths */
+	allowedPaths?: string[];
+	/** Shell: allowed command prefixes */
+	allowedCommands?: string[];
+	/** Generic: allowed resource identifiers (domains, etc.) */
+	allowedResources?: string[];
+}
+
+/**
+ * Combined permission configuration
+ */
+export interface PermissionConfig {
+	/** Tool-level access controls */
+	tools: ToolConfig;
+	/** Resource-level permissions keyed by tool name */
+	resources: Record<string, ResourcePermissions>;
+}
+
+/**
+ * Scope for remembering approval decisions
+ */
+export type RememberScope = "once" | "thread" | "global";

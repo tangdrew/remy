@@ -28,6 +28,8 @@ function convertToAppApproval(row: any): Approval {
 		decidedBy: row.decided_by ?? undefined,
 		decidedAt: row.decided_at ? new Date(row.decided_at) : undefined,
 		expiresAt: row.expires_at ? new Date(row.expires_at) : undefined,
+		requestedPaths: row.requested_paths ?? undefined,
+		rememberScope: row.remember_scope ?? undefined,
 		createdAt: row.created_at ? new Date(row.created_at) : new Date(),
 	};
 }
