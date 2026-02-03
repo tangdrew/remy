@@ -5,7 +5,7 @@
  * This file defines the TypeScript types using camelCase for app layer.
  */
 
-import type { ToolConfig } from "./tool";
+import type { PermissionConfig, ToolConfig } from "./tool";
 
 /**
  * Setting entity (camelCase for app layer)
@@ -21,6 +21,7 @@ export interface Setting {
  */
 export const SETTING_KEYS = {
 	TOOL_DEFAULTS: "tool_defaults",
+	PERMISSION_CONFIG: "permission_config",
 } as const;
 
 export type SettingKey = (typeof SETTING_KEYS)[keyof typeof SETTING_KEYS];
@@ -30,4 +31,5 @@ export type SettingKey = (typeof SETTING_KEYS)[keyof typeof SETTING_KEYS];
  */
 export interface SettingValues {
 	[SETTING_KEYS.TOOL_DEFAULTS]: ToolConfig;
+	[SETTING_KEYS.PERMISSION_CONFIG]: PermissionConfig;
 }

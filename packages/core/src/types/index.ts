@@ -88,6 +88,9 @@ export type {
 export type {
   CreateToolCallInput,
   JsonSchema,
+  PermissionConfig,
+  RememberScope,
+  ResourcePermissions,
   ToolAccessLevel,
   ToolCall,
   ToolCallStatus,

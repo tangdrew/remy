@@ -49,6 +49,7 @@ import { Route as ApiWorkersIdHeartbeatRouteImport } from './routes/api/workers/
 import { Route as ApiThreadsThreadIdRunRouteImport } from './routes/api/threads/$threadId.run'
 import { Route as ApiThreadsThreadIdAnalyzeRouteImport } from './routes/api/threads/$threadId.analyze'
 import { Route as ApiMessagesMessageIdStreamRouteImport } from './routes/api/messages/$messageId.stream'
+import { Route as ApiApprovalsApprovalIdDecideRouteImport } from './routes/api/approvals/$approvalId.decide'
 
 const OrchestrateRoute = OrchestrateRouteImport.update({
   id: '/orchestrate',
@@ -253,6 +254,12 @@ const ApiMessagesMessageIdStreamRoute =
     path: '/api/messages/$messageId/stream',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiApprovalsApprovalIdDecideRoute =
+  ApiApprovalsApprovalIdDecideRouteImport.update({
+    id: '/api/approvals/$approvalId/decide',
+    path: '/api/approvals/$approvalId/decide',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -285,6 +292,7 @@ export interface FileRoutesByFullPath {
   '/demo/api/names': typeof DemoApiNamesRoute
   '/demo/start/api-request': typeof DemoStartApiRequestRoute
   '/demo/start/server-funcs': typeof DemoStartServerFuncsRoute
+  '/api/approvals/$approvalId/decide': typeof ApiApprovalsApprovalIdDecideRoute
   '/api/messages/$messageId/stream': typeof ApiMessagesMessageIdStreamRoute
   '/api/threads/$threadId/analyze': typeof ApiThreadsThreadIdAnalyzeRoute
   '/api/threads/$threadId/run': typeof ApiThreadsThreadIdRunRoute
@@ -327,6 +335,7 @@ export interface FileRoutesByTo {
   '/demo/api/names': typeof DemoApiNamesRoute
   '/demo/start/api-request': typeof DemoStartApiRequestRoute
   '/demo/start/server-funcs': typeof DemoStartServerFuncsRoute
+  '/api/approvals/$approvalId/decide': typeof ApiApprovalsApprovalIdDecideRoute
   '/api/messages/$messageId/stream': typeof ApiMessagesMessageIdStreamRoute
   '/api/threads/$threadId/analyze': typeof ApiThreadsThreadIdAnalyzeRoute
   '/api/threads/$threadId/run': typeof ApiThreadsThreadIdRunRoute
@@ -370,6 +379,7 @@ export interface FileRoutesById {
   '/demo/api/names': typeof DemoApiNamesRoute
   '/demo/start/api-request': typeof DemoStartApiRequestRoute
   '/demo/start/server-funcs': typeof DemoStartServerFuncsRoute
+  '/api/approvals/$approvalId/decide': typeof ApiApprovalsApprovalIdDecideRoute
   '/api/messages/$messageId/stream': typeof ApiMessagesMessageIdStreamRoute
   '/api/threads/$threadId/analyze': typeof ApiThreadsThreadIdAnalyzeRoute
   '/api/threads/$threadId/run': typeof ApiThreadsThreadIdRunRoute
@@ -414,6 +424,7 @@ export interface FileRouteTypes {
     | '/demo/api/names'
     | '/demo/start/api-request'
     | '/demo/start/server-funcs'
+    | '/api/approvals/$approvalId/decide'
     | '/api/messages/$messageId/stream'
     | '/api/threads/$threadId/analyze'
     | '/api/threads/$threadId/run'
@@ -456,6 +467,7 @@ export interface FileRouteTypes {
     | '/demo/api/names'
     | '/demo/start/api-request'
     | '/demo/start/server-funcs'
+    | '/api/approvals/$approvalId/decide'
     | '/api/messages/$messageId/stream'
     | '/api/threads/$threadId/analyze'
     | '/api/threads/$threadId/run'
@@ -498,6 +510,7 @@ export interface FileRouteTypes {
     | '/demo/api/names'
     | '/demo/start/api-request'
     | '/demo/start/server-funcs'
+    | '/api/approvals/$approvalId/decide'
     | '/api/messages/$messageId/stream'
     | '/api/threads/$threadId/analyze'
     | '/api/threads/$threadId/run'
@@ -541,6 +554,7 @@ export interface RootRouteChildren {
   DemoApiNamesRoute: typeof DemoApiNamesRoute
   DemoStartApiRequestRoute: typeof DemoStartApiRequestRoute
   DemoStartServerFuncsRoute: typeof DemoStartServerFuncsRoute
+  ApiApprovalsApprovalIdDecideRoute: typeof ApiApprovalsApprovalIdDecideRoute
   ApiMessagesMessageIdStreamRoute: typeof ApiMessagesMessageIdStreamRoute
   ApiThreadsThreadIdAnalyzeRoute: typeof ApiThreadsThreadIdAnalyzeRoute
   ApiThreadsThreadIdRunRoute: typeof ApiThreadsThreadIdRunRoute
@@ -835,6 +849,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMessagesMessageIdStreamRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/approvals/$approvalId/decide': {
+      id: '/api/approvals/$approvalId/decide'
+      path: '/api/approvals/$approvalId/decide'
+      fullPath: '/api/approvals/$approvalId/decide'
+      preLoaderRoute: typeof ApiApprovalsApprovalIdDecideRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -869,6 +890,7 @@ const rootRouteChildren: RootRouteChildren = {
   DemoApiNamesRoute: DemoApiNamesRoute,
   DemoStartApiRequestRoute: DemoStartApiRequestRoute,
   DemoStartServerFuncsRoute: DemoStartServerFuncsRoute,
+  ApiApprovalsApprovalIdDecideRoute: ApiApprovalsApprovalIdDecideRoute,
   ApiMessagesMessageIdStreamRoute: ApiMessagesMessageIdStreamRoute,
   ApiThreadsThreadIdAnalyzeRoute: ApiThreadsThreadIdAnalyzeRoute,
   ApiThreadsThreadIdRunRoute: ApiThreadsThreadIdRunRoute,

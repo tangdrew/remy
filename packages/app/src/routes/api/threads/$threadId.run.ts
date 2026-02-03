@@ -19,6 +19,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { eq } from "drizzle-orm";
 import { createAgent, runAgentWithHarness } from "@/agent";
 import type { HarnessType } from "@/agent/harness";
+import { loadProjectSkills, formatSkillsForPrompt } from "@/agent/skills";
 import { generateThreadTitle } from "@/agent/title-generator";
 import { createWorkerTools } from "@/agent/worker-tools";
 import { getDb } from "@/db/instance";
@@ -131,7 +132,20 @@ export const Route = createFileRoute("/api/threads/$threadId/run")({
 						.where(eq(threads.id, threadId))
 						.limit(1);
 
-					let agentConfig = createAgent();
+					// Load agent skills from .agents/skills/
+					const skills = await loadProjectSkills();
+					const skillsPromptSection = formatSkillsForPrompt(skills);
+					if (skills.length > 0) {
+						console.log(
+							`[thread.run] Loaded ${skills.length} agent skill(s): ${skills.map((s) => s.name).join(", ")}`,
+						);
+					}
+
+					let agentConfig = createAgent(
+						skillsPromptSection
+							? { systemPrompt: createAgent().systemPrompt + skillsPromptSection }
+							: undefined,
+					);
 
 					// Check if thread has an approved plan (plan field exists and plan_approved_at is set)
 					if (threadRow?.plan && threadRow.plan_approved_at) {
@@ -200,7 +214,7 @@ ${plan.questions ? `\nQuestions that were asked during planning: ${plan.question
 `;
 
 						agentConfig = createAgent({
-							systemPrompt: planPrompt,
+							systemPrompt: planPrompt + skillsPromptSection,
 						});
 					}
 

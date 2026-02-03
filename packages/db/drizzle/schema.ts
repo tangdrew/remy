@@ -21,13 +21,6 @@ export const workers = pgTable("workers", {
 	createdAt: timestamp("created_at", { mode: 'string' }).defaultNow().notNull(),
 });
 
-export const clients = pgTable("clients", {
-	id: text().primaryKey().notNull(),
-	name: text(),
-	secretHash: text("secret_hash").notNull(),
-	createdAt: timestamp("created_at", { mode: 'string' }).defaultNow().notNull(),
-});
-
 export const scheduleRuns = pgTable("schedule_runs", {
 	id: text().primaryKey().notNull(),
 	scheduleId: text("schedule_id").notNull(),
@@ -88,8 +81,8 @@ export const tasks = pgTable("tasks", {
 	sourceId: text("source_id"),
 	title: text().notNull(),
 	description: text(),
-	status: text().default('inbox').notNull(),
-	priority: integer().default(0),
+	status: text().default('pending'),
+	priority: integer(),
 	dueAt: timestamp("due_at", { mode: 'string' }),
 	scheduledAt: timestamp("scheduled_at", { mode: 'string' }),
 	project: text(),
@@ -99,43 +92,14 @@ export const tasks = pgTable("tasks", {
 	obsidianChecksum: text("obsidian_checksum"),
 	obsidianSyncedAt: timestamp("obsidian_synced_at", { mode: 'string' }),
 	threadId: text("thread_id"),
-	agentActionable: integer("agent_actionable").default(0),
+	agentActionable: integer("agent_actionable"),
 	sortOrder: text("sort_order"),
 	completedAt: timestamp("completed_at", { mode: 'string' }),
 	createdAt: timestamp("created_at", { mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
-	index("idx_tasks_due").using("btree", table.dueAt.asc().nullsLast().op("timestamp_ops")),
-	index("idx_tasks_sort_order").using("btree", table.sortOrder.asc().nullsLast().op("text_ops")),
-	index("idx_tasks_source").using("btree", table.source.asc().nullsLast().op("text_ops"), table.sourceId.asc().nullsLast().op("text_ops")),
+	index("idx_tasks_obsidian_file").using("btree", table.obsidianFile.asc().nullsLast().op("int4_ops"), table.obsidianLine.asc().nullsLast().op("int4_ops")),
 	index("idx_tasks_status").using("btree", table.status.asc().nullsLast().op("text_ops")),
-	foreignKey({
-			columns: [table.threadId],
-			foreignColumns: [threads.id],
-			name: "tasks_thread_id_threads_id_fk"
-		}).onDelete("set null"),
-]);
-
-export const toolCalls = pgTable("tool_calls", {
-	id: text().primaryKey().notNull(),
-	threadId: text("thread_id").notNull(),
-	tool: text().notNull(),
-	arguments: jsonb().notNull(),
-	workerId: text("worker_id"),
-	status: text().default('pending').notNull(),
-	result: jsonb(),
-	error: jsonb(),
-	startedAt: timestamp("started_at", { mode: 'string' }),
-	completedAt: timestamp("completed_at", { mode: 'string' }),
-	createdAt: timestamp("created_at", { mode: 'string' }).defaultNow().notNull(),
-}, (table) => [
-	index("idx_tool_calls_status").using("btree", table.status.asc().nullsLast().op("text_ops")),
-	index("idx_tool_calls_thread").using("btree", table.threadId.asc().nullsLast().op("text_ops")),
-	foreignKey({
-			columns: [table.threadId],
-			foreignColumns: [threads.id],
-			name: "tool_calls_thread_id_threads_id_fk"
-		}).onDelete("cascade"),
 ]);
 
 export const messageParts = pgTable("message_parts", {
@@ -184,72 +148,6 @@ export const messages = pgTable("messages", {
 		}).onDelete("cascade"),
 ]);
 
-export const threads = pgTable("threads", {
-	id: text().primaryKey().notNull(),
-	title: text(),
-	status: text().default('active').notNull(),
-	sourceType: text("source_type").notNull(),
-	sourceId: text("source_id"),
-	isTitleGenerated: boolean("is_title_generated").default(false),
-	toolConfig: jsonb("tool_config"),
-	createdAt: timestamp("created_at", { mode: 'string' }).defaultNow().notNull(),
-	updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().notNull(),
-}, (table) => [
-	index("idx_threads_status").using("btree", table.status.asc().nullsLast().op("text_ops")),
-]);
-
-export const approvals = pgTable("approvals", {
-	id: text().primaryKey().notNull(),
-	threadId: text("thread_id").notNull(),
-	partId: text("part_id").notNull(),
-	tool: text().notNull(),
-	arguments: jsonb().notNull(),
-	summary: text(),
-	status: text().default('pending').notNull(),
-	decidedBy: text("decided_by"),
-	decidedAt: timestamp("decided_at", { mode: 'string' }),
-	expiresAt: timestamp("expires_at", { mode: 'string' }),
-	createdAt: timestamp("created_at", { mode: 'string' }).defaultNow().notNull(),
-}, (table) => [
-	index("idx_approvals_status").using("btree", table.status.asc().nullsLast().op("text_ops")),
-	foreignKey({
-			columns: [table.threadId],
-			foreignColumns: [threads.id],
-			name: "approvals_thread_id_threads_id_fk"
-		}).onDelete("cascade"),
-]);
-
-export const clientSubscriptions = pgTable("client_subscriptions", {
-	clientId: text("client_id").primaryKey().notNull(),
-	threadId: text("thread_id").notNull(),
-	subscribedAt: timestamp("subscribed_at", { mode: 'string' }).defaultNow().notNull(),
-}, (table) => [
-	foreignKey({
-			columns: [table.clientId],
-			foreignColumns: [clients.id],
-			name: "client_subscriptions_client_id_clients_id_fk"
-		}).onDelete("cascade"),
-	foreignKey({
-			columns: [table.threadId],
-			foreignColumns: [threads.id],
-			name: "client_subscriptions_thread_id_threads_id_fk"
-		}).onDelete("cascade"),
-]);
-
-export const sessionMappings = pgTable("session_mappings", {
-	id: text().primaryKey().notNull(),
-	threadId: text("thread_id").notNull(),
-	opencodeSessionId: text("opencode_session_id").notNull(),
-	createdAt: timestamp("created_at", { mode: 'string' }).defaultNow().notNull(),
-	updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().notNull(),
-}, (table) => [
-	foreignKey({
-			columns: [table.threadId],
-			foreignColumns: [threads.id],
-			name: "session_mappings_thread_id_threads_id_fk"
-		}).onDelete("cascade"),
-]);
-
 export const habits = pgTable("habits", {
 	id: text().primaryKey().notNull(),
 	name: text().notNull(),
@@ -287,4 +185,51 @@ export const habitEntries = pgTable("habit_entries", {
 			name: "habit_entries_habit_id_habits_id_fk"
 		}).onDelete("cascade"),
 	unique("uq_habit_entries_habit_date").on(table.habitId, table.date),
+]);
+
+export const threads = pgTable("threads", {
+	id: text().primaryKey().notNull(),
+	title: text(),
+	status: text().default('active').notNull(),
+	sourceType: text("source_type").notNull(),
+	sourceId: text("source_id"),
+	isTitleGenerated: boolean("is_title_generated").default(false),
+	toolConfig: jsonb("tool_config"),
+	createdAt: timestamp("created_at", { mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().notNull(),
+	taskId: text("task_id"),
+	waitingReason: text("waiting_reason"),
+	waitingSince: timestamp("waiting_since", { mode: 'string' }),
+	waitingType: text("waiting_type"),
+	plan: jsonb(),
+	planApprovedAt: timestamp("plan_approved_at", { mode: 'string' }),
+	assignedAt: timestamp("assigned_at", { mode: 'string' }),
+	assignedBy: text("assigned_by"),
+	claudeSessionId: text("claude_session_id"),
+}, (table) => [
+	index("idx_threads_status").using("btree", table.status.asc().nullsLast().op("text_ops")),
+	index("idx_threads_task_id").using("btree", table.taskId.asc().nullsLast().op("text_ops")),
+]);
+
+export const approvals = pgTable("approvals", {
+	id: text().primaryKey().notNull(),
+	threadId: text("thread_id").notNull(),
+	partId: text("part_id").notNull(),
+	tool: text().notNull(),
+	arguments: jsonb().notNull(),
+	summary: text(),
+	status: text().default('pending').notNull(),
+	decidedBy: text("decided_by"),
+	decidedAt: timestamp("decided_at", { mode: 'string' }),
+	expiresAt: timestamp("expires_at", { mode: 'string' }),
+	createdAt: timestamp("created_at", { mode: 'string' }).defaultNow().notNull(),
+	requestedPaths: jsonb("requested_paths"),
+	rememberScope: text("remember_scope"),
+}, (table) => [
+	index("idx_approvals_status").using("btree", table.status.asc().nullsLast().op("text_ops")),
+	foreignKey({
+			columns: [table.threadId],
+			foreignColumns: [threads.id],
+			name: "approvals_thread_id_threads_id_fk"
+		}).onDelete("cascade"),
 ]);
