@@ -28,6 +28,34 @@ export function serializeShortcut(shortcut: Shortcut): string {
 	return parts.join("+");
 }
 
+/**
+ * Reserved system shortcuts that should never be registered by commands.
+ * These are essential browser/OS shortcuts that users expect to work everywhere.
+ */
+const RESERVED_SYSTEM_SHORTCUTS = new Set([
+	// Clipboard operations
+	"meta+c", // Copy
+	"meta+v", // Paste
+	"meta+x", // Cut
+	// Selection
+	"meta+a", // Select all
+	// Undo/Redo
+	"meta+z", // Undo
+	"meta+shift+z", // Redo
+	"meta+y", // Redo (Windows)
+	// Find
+	"meta+f", // Find
+	"meta+g", // Find next
+	"meta+shift+g", // Find previous
+]);
+
+/**
+ * Check if a serialized shortcut conflicts with a reserved system shortcut
+ */
+function conflictsWithSystemShortcut(shortcutKey: string): boolean {
+	return RESERVED_SYSTEM_SHORTCUTS.has(shortcutKey);
+}
+
 // Validate commands on startup (dev only)
 if (process.env.NODE_ENV === "development") {
 	validateCommands(allCommands);
@@ -49,6 +77,15 @@ function validateCommands(commands: Command[]) {
 			if (cmd.shortcut) {
 				const shortcutKey = serializeShortcut(cmd.shortcut);
 				const contexts = cmd.contexts ?? ["global"];
+
+				// CRITICAL: Check for conflicts with reserved system shortcuts
+				if (conflictsWithSystemShortcut(shortcutKey)) {
+					console.error(
+						`[Commands] CRITICAL: Command "${cmd.id}" attempts to register ` +
+							`reserved system shortcut "${shortcutKey}". ` +
+							`This shortcut will be ignored to preserve system functionality.`,
+					);
+				}
 
 				for (const ctx of contexts) {
 					const key = `${ctx}:${shortcutKey}`;
