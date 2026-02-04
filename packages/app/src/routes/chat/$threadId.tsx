@@ -160,8 +160,15 @@ function RouteComponent() {
 	// 'e' = expand all tools
 	// 'c' = collapse all tools
 	// 'r' = retry last failed tool
+	// Note: These only activate without modifier keys to avoid hijacking system shortcuts
 	useEffect(() => {
 		const handleKeyDown = (event: KeyboardEvent) => {
+			// CRITICAL: Never intercept shortcuts with Cmd/Ctrl modifier
+			// This ensures system shortcuts like Cmd+C (copy) always work
+			if (event.metaKey || event.ctrlKey || event.altKey) {
+				return;
+			}
+
 			// Ignore if user is typing in an input element
 			const target = event.target as HTMLElement;
 			if (
