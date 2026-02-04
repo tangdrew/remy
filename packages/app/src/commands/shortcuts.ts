@@ -6,6 +6,51 @@ import type { Shortcut } from "./types";
 // Timeout for G-prefix sequences (ms)
 const SEQUENCE_TIMEOUT = 1500;
 
+/**
+ * System shortcuts that should NEVER be intercepted.
+ * These are essential browser/OS shortcuts that users expect to work everywhere.
+ * Format: "modifier+key" where modifier can be "meta", "meta+shift", etc.
+ */
+const RESERVED_SYSTEM_SHORTCUTS = new Set([
+	// Clipboard operations (Cmd/Ctrl+C, V, X)
+	"meta+c", // Copy
+	"meta+v", // Paste
+	"meta+x", // Cut
+	// Selection (Cmd/Ctrl+A)
+	"meta+a", // Select all
+	// Undo/Redo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z or Cmd/Ctrl+Y)
+	"meta+z", // Undo
+	"meta+shift+z", // Redo
+	"meta+y", // Redo (Windows style)
+	// Find (Cmd/Ctrl+F)
+	"meta+f", // Find
+	"meta+g", // Find next
+	"meta+shift+g", // Find previous
+	// Browser navigation
+	"meta+r", // Refresh (allow override in some contexts)
+	"meta+l", // Focus address bar
+	"meta+t", // New tab
+	"meta+w", // Close tab
+	"meta+shift+t", // Reopen closed tab
+	// Text editing
+	"meta+shift+arrowleft", // Select word left
+	"meta+shift+arrowright", // Select word right
+]);
+
+/**
+ * Check if a shortcut is a reserved system shortcut that should not be intercepted.
+ */
+function isReservedSystemShortcut(shortcut: Shortcut): boolean {
+	if (!shortcut.meta) return false; // Only check meta/ctrl shortcuts
+
+	const parts: string[] = ["meta"];
+	if (shortcut.shift) parts.push("shift");
+	if (shortcut.alt) parts.push("alt");
+	parts.push(shortcut.key.toLowerCase());
+
+	return RESERVED_SYSTEM_SHORTCUTS.has(parts.join("+"));
+}
+
 // Input types that are NOT text inputs (buttons, checkboxes, etc.)
 const NON_TEXT_INPUT_TYPES = new Set([
 	"button",
@@ -148,6 +193,13 @@ export function useKeyboardShortcuts() {
 
 			// Convert event to shortcut format
 			const shortcut = eventToShortcut(event);
+
+			// CRITICAL: Never intercept reserved system shortcuts (Cmd+C, Cmd+V, etc.)
+			// These must always be passed through to the browser/OS
+			if (isReservedSystemShortcut(shortcut)) {
+				clearPendingPrefix();
+				return;
+			}
 
 			// Skip shortcuts without command-level modifiers when in text input
 			// This allows typing normally (including Shift for capitals) while
