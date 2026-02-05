@@ -393,21 +393,42 @@ export class ClaudeCodeHarness implements AgentHarness {
 					// Check if it's an error result
 					if (resultMsg.subtype !== "success") {
 						const errorResult = resultMsg as SDKResultError;
-						console.error(
-							`[claude-code-harness] Error result:`,
+						console.log(
+							`[claude-code-harness] Result with subtype:`,
+							resultMsg.subtype,
 							errorResult.errors,
 						);
-						yield {
-							type: "error",
-							error: `Execution error: ${resultMsg.subtype}${errorResult.errors?.length ? ` - ${errorResult.errors.join(", ")}` : ""}`,
-							details: resultMsg,
-							timestamp: new Date(),
-						};
-						yield {
-							type: "done",
-							reason: "error",
-							timestamp: new Date(),
-						};
+
+						// Handle limit errors gracefully - emit a text message and let user continue
+						if (resultMsg.subtype === "error_max_turns") {
+							yield {
+								type: "text",
+								content: `\n\n---\n\n**Reached turn limit** (${resultMsg.num_turns} turns). I've made progress but haven't fully completed the task. You can send another message to continue where I left off.`,
+								timestamp: new Date(),
+							};
+							yield {
+								type: "done",
+								reason: "max_steps",
+								timestamp: new Date(),
+							};
+						} else {
+							// Other errors are actual errors
+							console.error(
+								`[claude-code-harness] Error result:`,
+								errorResult.errors,
+							);
+							yield {
+								type: "error",
+								error: `Execution error: ${resultMsg.subtype}${errorResult.errors?.length ? ` - ${errorResult.errors.join(", ")}` : ""}`,
+								details: resultMsg,
+								timestamp: new Date(),
+							};
+							yield {
+								type: "done",
+								reason: "error",
+								timestamp: new Date(),
+							};
+						}
 					} else {
 						// Success - determine stop reason
 						let reason: "max_steps" | "stop" = "stop";

@@ -81,7 +81,7 @@ export function createAgent(config?: {
 }): AgentConfig {
 	return {
 		model: createModel(getDefaultModelConfig()),
-		maxSteps: config?.maxSteps ?? 20,
+		maxSteps: config?.maxSteps ?? 100,
 		systemPrompt: config?.systemPrompt ?? DEFAULT_SYSTEM_PROMPT,
 	};
 }
@@ -422,7 +422,7 @@ export async function runAgentWithHarness(
 			systemPrompt: systemPrompt || DEFAULT_SYSTEM_PROMPT,
 			tools: harnessTools,
 			messages: conversationMessages,
-			maxSteps: 20,
+			maxSteps: 100,
 			sessionId: existingSessionId ?? undefined,
 		})) {
 			// Handle session_init event to capture and save the session ID
