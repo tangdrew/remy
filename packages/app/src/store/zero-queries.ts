@@ -380,6 +380,61 @@ const habitEntryQueries = {
 	),
 };
 
+// Extension Queries
+const extensionQueries = {
+	/**
+	 * Get all extensions
+	 */
+	all: defineQuery(() => zql.extensions.orderBy("created_at", "desc")),
+
+	/**
+	 * Get enabled extensions
+	 */
+	enabled: defineQuery(() =>
+		zql.extensions.where("enabled", true).orderBy("name", "asc"),
+	),
+
+	/**
+	 * Get a single extension by ID
+	 */
+	byId: defineQuery(z.object({ id: z.string() }), ({ args: { id } }) =>
+		zql.extensions.where("id", id).limit(1),
+	),
+};
+
+// Tool Registry Queries
+const toolRegistryQueries = {
+	/**
+	 * Get all tools in the registry
+	 */
+	all: defineQuery(() => zql.toolRegistry.orderBy("name", "asc")),
+
+	/**
+	 * Get tools by source type
+	 */
+	bySource: defineQuery(
+		z.object({ source: z.string() }),
+		({ args: { source } }) =>
+			zql.toolRegistry.where("source", source).orderBy("name", "asc"),
+	),
+
+	/**
+	 * Get a single tool by name
+	 */
+	byName: defineQuery(
+		z.object({ name: z.string() }),
+		({ args: { name } }) =>
+			zql.toolRegistry.where("name", name).limit(1),
+	),
+
+	/**
+	 * Get enabled tools only
+	 */
+	enabled: defineQuery(() =>
+		zql.toolRegistry.where("enabled_default", true).orderBy("name", "asc"),
+	),
+};
+
 // Approval Queries
 const approvalQueries = {
 	/**
@@ -494,6 +549,8 @@ export const queries = defineQueries({
 	tasks: taskQueries,
 	habits: habitQueries,
 	habitEntries: habitEntryQueries,
+	extensions: extensionQueries,
+	toolRegistry: toolRegistryQueries,
 	approvals: approvalQueries,
 	settings: settingsQueries,
 	schedules: scheduleQueries,
@@ -509,6 +566,8 @@ export {
 	taskQueries,
 	habitQueries,
 	habitEntryQueries,
+	extensionQueries,
+	toolRegistryQueries,
 	approvalQueries,
 	settingsQueries,
 	scheduleQueries,

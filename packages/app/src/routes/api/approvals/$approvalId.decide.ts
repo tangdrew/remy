@@ -6,15 +6,26 @@
  * Handles user decisions on tool call approvals.
  * Accepts a decision (approved/denied) and a remember scope (once/thread/global).
  * Updates the approval record and persists the permission based on scope.
- * Resumes the thread from waiting state if approved.
+ * Resumes the thread from waiting state.
+ * If approved: triggers a new agent run so the agent can retry the tool.
+ * If denied: triggers a new agent run with a denial message so the agent can respond.
  */
 
 import { createFileRoute } from "@tanstack/react-router";
 import { eq } from "drizzle-orm";
+import { createAgent, runAgent } from "@/agent";
+import { loadProjectSkills, formatSkillsForPrompt } from "@/agent/skills";
 import { getDb } from "@/db/instance";
+import { createMessage } from "@/db/queries/messages";
+import { createPart } from "@/db/queries/message-parts";
 import { approvals, threads } from "@/db/schema";
 import { saveApprovalDecision } from "@/services/permissions";
+import { streamingManager } from "@/streaming/manager";
 import type { RememberScope } from "@/types/tool";
+
+function generateId(prefix: string): string {
+	return `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 21)}`;
+}
 
 export const Route = createFileRoute("/api/approvals/$approvalId/decide")({
 	ssr: false,
@@ -93,6 +104,20 @@ export const Route = createFileRoute("/api/approvals/$approvalId/decide")({
 						`[approvals] Decision: ${decision} (scope: ${rememberScope}) for approval ${approvalId}, tool: ${approval.tool}`,
 					);
 
+					// Trigger agent resume in background (fire-and-forget)
+					// Both approved and denied get a resume so the agent can react
+					const resumeReason =
+						decision === "approved"
+							? `User approved tool: ${approval.tool}. Please retry the tool call and continue.`
+							: `User denied tool: ${approval.tool}. The tool will not be executed. Please continue without it and inform the user.`;
+
+					resumeAgent(approval.thread_id, resumeReason).catch((err) => {
+						console.error(
+							`[approvals] Failed to trigger resume for thread ${approval.thread_id}:`,
+							err,
+						);
+					});
+
 					return Response.json({
 						ok: true,
 						decision,
@@ -114,3 +139,67 @@ export const Route = createFileRoute("/api/approvals/$approvalId/decide")({
 		},
 	},
 });
+
+/**
+ * Resume agent after approval decision.
+ * Creates a synthetic user message and starts a new agent run.
+ */
+async function resumeAgent(threadId: string, reason: string): Promise<void> {
+	console.log(
+		`[approvals] Resuming agent for thread ${threadId}: ${reason}`,
+	);
+
+	// Create synthetic user message with resume context
+	const userMessageId = generateId("msg");
+	await createMessage({
+		id: userMessageId,
+		threadId,
+		role: "user",
+		content: "",
+		status: "completed",
+	});
+
+	await createPart({
+		messageId: userMessageId,
+		partIndex: 0,
+		type: "text",
+		status: "completed",
+		content: reason,
+	});
+
+	// Create assistant placeholder
+	const assistantMessageId = generateId("msg");
+	await createMessage({
+		id: assistantMessageId,
+		threadId,
+		role: "assistant",
+		content: "",
+		status: "streaming",
+	});
+
+	// Initialize streaming
+	streamingManager.startStream(assistantMessageId);
+
+	// Load agent skills
+	const skills = await loadProjectSkills();
+	const skillsPromptSection = formatSkillsForPrompt(skills);
+
+	const agentConfig = createAgent(
+		skillsPromptSection
+			? { systemPrompt: createAgent().systemPrompt + skillsPromptSection }
+			: undefined,
+	);
+
+	// Run agent (fire-and-forget)
+	runAgent(
+		threadId,
+		assistantMessageId,
+		undefined,
+		agentConfig.systemPrompt,
+	).catch((err: unknown) => {
+		console.error(
+			`[approvals] Agent run failed for message ${assistantMessageId}:`,
+			err,
+		);
+	});
+}

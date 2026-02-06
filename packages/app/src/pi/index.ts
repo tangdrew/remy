@@ -1,0 +1,574 @@
+/**
+ * Pi Integration Layer
+ *
+ * Provides the main runAgent function using Pi as the agent runtime.
+ * Translates Pi events to AgentEvents for Zero persistence and SSE streaming.
+ *
+ * Key concepts:
+ * - Pi handles LLM calls, tool execution, and agent logic
+ * - Zero handles state persistence (messages, parts)
+ * - StreamingManager handles real-time SSE updates
+ * - Conversation history is injected via system prompt context
+ */
+
+import {
+	createAgentSession,
+	AuthStorage,
+	ModelRegistry,
+	DefaultResourceLoader,
+} from "@mariozechner/pi-coding-agent";
+import { getModel } from "@mariozechner/pi-ai";
+import type {
+	UserMessage,
+	AssistantMessage,
+	ToolResultMessage,
+	Usage,
+} from "@mariozechner/pi-ai";
+import { eq } from "drizzle-orm";
+import type { AgentEvent } from "@/agent/types";
+import { getDb } from "@/db/instance";
+import { settings } from "@/db/schema";
+import type { MessageWithParts } from "@/db/queries/messages";
+
+// Singleton instances for Pi runtime
+let authStorage: AuthStorage | null = null;
+let modelRegistry: ModelRegistry | null = null;
+let currentResourceLoader: DefaultResourceLoader | null = null;
+
+/**
+ * Get or create the shared AuthStorage instance
+ */
+export function getAuthStorage(): AuthStorage {
+	if (!authStorage) {
+		authStorage = new AuthStorage();
+	}
+	return authStorage;
+}
+
+/**
+ * Get or create the shared ModelRegistry instance
+ */
+export function getModelRegistry(): ModelRegistry {
+	if (!modelRegistry) {
+		modelRegistry = new ModelRegistry(getAuthStorage());
+	}
+	return modelRegistry;
+}
+
+/**
+ * Get the configured Pi model
+ *
+ * Priority:
+ * 1. Database settings (from UI) - llm_config setting
+ * 2. Environment variables - PI_DEFAULT_PROVIDER / PI_DEFAULT_MODEL
+ * 3. Defaults - anthropic / claude-sonnet-4-20250514
+ */
+export async function getPiModel() {
+	let provider = process.env.PI_DEFAULT_PROVIDER || "anthropic";
+	let modelId =
+		process.env.PI_DEFAULT_MODEL ||
+		process.env.MODEL_ID ||
+		"claude-sonnet-4-5-20250929";
+
+	// Try to read from database settings (takes priority over env vars)
+	try {
+		const db = getDb();
+		const [row] = await db
+			.select()
+			.from(settings)
+			.where(eq(settings.key, "llm_config"))
+			.limit(1);
+
+		if (row?.value) {
+			const config = row.value as { provider?: string; model?: string };
+			if (config.provider) provider = config.provider;
+			if (config.model) modelId = config.model;
+		}
+	} catch {
+		// Database may not be initialized yet; fall through to env/defaults
+	}
+
+	return getModel(provider as any, modelId as any);
+}
+
+/**
+ * Translate Pi agent events to our AgentEvent format
+ *
+ * Maps Pi's event types to the AgentEvent discriminated union:
+ * - message_update (text_delta) → text
+ * - message_update (thinking_delta) → reasoning
+ * - tool_execution_start → tool_call
+ * - tool_execution_end → tool_result
+ * - agent_end → done
+ */
+export function translatePiEvent(piEvent: any): AgentEvent | null {
+	const timestamp = new Date();
+
+	switch (piEvent.type) {
+		case "message_update": {
+			const evt = piEvent.assistantMessageEvent;
+			if (!evt) return null;
+
+			if (evt.type === "text_delta") {
+				return {
+					type: "text",
+					content: evt.delta,
+					timestamp,
+				};
+			}
+
+			if (evt.type === "thinking_delta") {
+				return {
+					type: "reasoning",
+					content: evt.delta,
+					timestamp,
+				};
+			}
+
+			return null;
+		}
+
+		case "tool_execution_start":
+			return {
+				type: "tool_call",
+				toolCallId: piEvent.toolCallId,
+				toolName: piEvent.toolName,
+				arguments: piEvent.args || {},
+				timestamp,
+			};
+
+		case "tool_execution_end":
+			return {
+				type: "tool_result",
+				toolCallId: piEvent.toolCallId,
+				toolName: piEvent.toolName,
+				result: piEvent.isError
+					? undefined
+					: piEvent.result?.content?.[0]?.text,
+				error: piEvent.isError
+					? piEvent.result?.content?.[0]?.text
+					: undefined,
+				timestamp,
+			};
+
+		case "message_end": {
+			const msg = piEvent.message;
+			if (msg?.stopReason === "error") {
+				// Log full message for debugging
+				console.error(`[pi] LLM API error (message_end):`, JSON.stringify(msg, null, 2));
+
+				// Try to extract actual error details from the message
+				let errorMessage = "LLM API error";
+				if (msg.content && msg.content.length > 0) {
+					const textContent = msg.content
+						.filter((c: any) => c.type === "text")
+						.map((c: any) => c.text)
+						.join("\n");
+					if (textContent) {
+						errorMessage = `LLM API error: ${textContent}`;
+					}
+				}
+
+				if (errorMessage === "LLM API error") {
+					errorMessage = `LLM API error: The model returned an error (provider: ${msg.provider || "unknown"}, model: ${msg.model || "unknown"}). Check server logs for details.`;
+				}
+
+				return {
+					type: "error",
+					error: errorMessage,
+					details: { provider: msg.provider, model: msg.model, usage: msg.usage },
+					timestamp,
+				};
+			}
+			return null;
+		}
+
+		case "agent_end":
+			return {
+				type: "done",
+				reason: piEvent.messages?.some((m: any) => m.stopReason === "error") ? "error" : "stop",
+				timestamp,
+			};
+
+		default:
+			return null;
+	}
+}
+
+/**
+ * Create an async iterable from Pi session events
+ *
+ * Bridges Pi's callback-based event subscription to an async iterator
+ * that can be consumed with for-await-of.
+ */
+export async function* piEventStream(
+	session: any,
+	promptPromise: Promise<void>,
+): AsyncIterable<AgentEvent> {
+	const queue: AgentEvent[] = [];
+	let resolveWaiting: ((value: AgentEvent | null) => void) | null = null;
+	let done = false;
+
+	const unsubscribe = session.subscribe((piEvent: any) => {
+		const translated = translatePiEvent(piEvent);
+		if (!translated) return;
+
+		if (translated.type === "done") {
+			done = true;
+		}
+
+		if (resolveWaiting) {
+			resolveWaiting(translated);
+			resolveWaiting = null;
+		} else {
+			queue.push(translated);
+		}
+	});
+
+	// Handle prompt completion (agent might end without an agent_end event in some cases)
+	promptPromise
+		.then(() => {
+			if (!done) {
+				done = true;
+				const doneEvent: AgentEvent = {
+					type: "done",
+					reason: "stop",
+					timestamp: new Date(),
+				};
+				if (resolveWaiting) {
+					resolveWaiting(doneEvent);
+					resolveWaiting = null;
+				} else {
+					queue.push(doneEvent);
+				}
+			}
+		})
+		.catch((error) => {
+			done = true;
+			const errorEvent: AgentEvent = {
+				type: "error",
+				error:
+					error instanceof Error ? error.message : String(error),
+				details: error,
+				timestamp: new Date(),
+			};
+			const doneEvent: AgentEvent = {
+				type: "done",
+				reason: "error",
+				timestamp: new Date(),
+			};
+			if (resolveWaiting) {
+				resolveWaiting(errorEvent);
+				resolveWaiting = null;
+			} else {
+				queue.push(errorEvent);
+				queue.push(doneEvent);
+			}
+		});
+
+	try {
+		while (true) {
+			if (queue.length > 0) {
+				const event = queue.shift()!;
+				yield event;
+				if (event.type === "done") break;
+			} else if (done && queue.length === 0) {
+				break;
+			} else {
+				const event = await new Promise<AgentEvent | null>(
+					(resolve) => {
+						resolveWaiting = resolve;
+					},
+				);
+				if (!event) break;
+				yield event;
+				if (event.type === "done") break;
+			}
+		}
+	} finally {
+		unsubscribe();
+	}
+}
+
+/**
+ * Zero-value usage for historical messages where we don't track token counts
+ */
+const ZERO_USAGE: Usage = {
+	input: 0,
+	output: 0,
+	cacheRead: 0,
+	cacheWrite: 0,
+	totalTokens: 0,
+	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+};
+
+/**
+ * Inject conversation history into a Pi Agent's internal message state.
+ *
+ * Uses agent.appendMessage() to add real structured message turns
+ * (user, assistant, toolResult) to the agent's state.messages list,
+ * which is what gets sent to the LLM on the next prompt() call.
+ *
+ * This provides 100% lossless context: full text, complete tool arguments,
+ * full tool results, and reasoning content.
+ *
+ * Note: This must be called BEFORE session.prompt(). The agent's internal
+ * state.messages is separate from the SessionManager (which is just for
+ * file persistence).
+ *
+ * @returns Number of messages injected
+ */
+export function injectConversationHistory(
+	agent: { appendMessage: (m: any) => void; state: { messages: any[] } },
+	messages: MessageWithParts[],
+): number {
+	if (messages.length <= 1) return 0;
+
+	// Remove the last message (assistant placeholder being streamed)
+	let history = messages.slice(0, -1);
+
+	// Remove the last user message (will be sent via session.prompt())
+	if (history.length > 0 && history[history.length - 1].role === "user") {
+		history = history.slice(0, -1);
+	}
+
+	if (history.length === 0) return 0;
+
+	console.log(
+		`[history] Injecting ${history.length} messages into agent state`,
+	);
+
+	let count = 0;
+
+	for (const msg of history) {
+		if (msg.role === "user") {
+			const content = getMessageTextContent(msg);
+			if (!content) continue;
+
+			agent.appendMessage({
+				role: "user",
+				content,
+				timestamp: new Date(msg.createdAt).getTime(),
+			} as UserMessage);
+			count++;
+		} else if (msg.role === "assistant") {
+			// Include error messages too — skipping them can cause consecutive
+			// user messages which violates the alternating-turns requirement.
+			const piMessages = convertAssistantToPiMessages(msg);
+			if (piMessages.length > 0) {
+				for (const piMsg of piMessages) {
+					agent.appendMessage(piMsg);
+					count++;
+				}
+			} else if (msg.status === "error") {
+				// Error message with no usable content — inject a minimal
+				// placeholder to maintain turn alternation.
+				agent.appendMessage({
+					role: "assistant",
+					content: [{ type: "text", text: "[Error during processing]" }],
+					api: "anthropic-messages",
+					provider: "anthropic",
+					model: "unknown",
+					usage: ZERO_USAGE,
+					stopReason: "stop",
+					timestamp: new Date(msg.createdAt).getTime(),
+				} as AssistantMessage);
+				count++;
+			}
+		}
+	}
+
+	console.log(
+		`[history] Injected ${count} messages, agent now has ${agent.state.messages.length} total`,
+	);
+
+	return count;
+}
+
+/**
+ * Extract text content from a message (checking parts first, then content field)
+ */
+function getMessageTextContent(msg: MessageWithParts): string {
+	if (msg.parts && msg.parts.length > 0) {
+		const textParts = msg.parts
+			.filter((p) => p.type === "text" && p.content)
+			.map((p) => p.content!);
+		if (textParts.length > 0) return textParts.join("\n");
+	}
+	return msg.content || "";
+}
+
+/**
+ * Convert a single assistant DB message (with interleaved parts) into
+ * properly ordered Pi messages: AssistantMessage(s) + ToolResultMessage(s).
+ *
+ * The LLM expects alternating turns:
+ *   Assistant: [text, toolCall1, toolCall2]
+ *   ToolResult: {toolCallId1, result}
+ *   ToolResult: {toolCallId2, result}
+ *   Assistant: [more text, toolCall3]
+ *   ToolResult: {toolCallId3, result}
+ *   Assistant: [final text]
+ */
+function convertAssistantToPiMessages(
+	msg: MessageWithParts,
+): (AssistantMessage | ToolResultMessage)[] {
+	const result: (AssistantMessage | ToolResultMessage)[] = [];
+	const timestamp = new Date(msg.createdAt).getTime();
+
+	type AssistantContentItem =
+		| { type: "text"; text: string }
+		| { type: "thinking"; thinking: string }
+		| {
+				type: "toolCall";
+				id: string;
+				name: string;
+				arguments: Record<string, any>;
+			};
+
+	let accumulator: AssistantContentItem[] = [];
+	let pendingResults: ToolResultMessage[] = [];
+
+	const flushAccumulator = () => {
+		if (accumulator.length > 0) {
+			const hasToolCalls = accumulator.some((c) => c.type === "toolCall");
+			result.push({
+				role: "assistant",
+				content: [...accumulator],
+				api: "anthropic-messages",
+				provider: "anthropic",
+				model: "unknown",
+				usage: ZERO_USAGE,
+				stopReason: hasToolCalls ? "toolUse" : "stop",
+				timestamp,
+			} as AssistantMessage);
+			accumulator = [];
+		}
+		if (pendingResults.length > 0) {
+			result.push(...pendingResults);
+			pendingResults = [];
+		}
+	};
+
+	for (const part of msg.parts) {
+		if (
+			part.type === "text" ||
+			part.type === "reasoning" ||
+			part.type === "tool_call"
+		) {
+			// Flush if we have pending tool results (a new assistant turn starts)
+			if (pendingResults.length > 0) {
+				flushAccumulator();
+			}
+
+			if (part.type === "text" && part.content) {
+				accumulator.push({ type: "text", text: part.content });
+			} else if (part.type === "reasoning" && part.content) {
+				accumulator.push({ type: "thinking", thinking: part.content });
+			} else if (part.type === "tool_call") {
+				accumulator.push({
+					type: "toolCall",
+					id: part.tool_call_id || "",
+					name: part.tool_name || "",
+					arguments:
+						(part.tool_arguments as Record<string, any>) || {},
+				});
+
+				// Worker tools store the result on the same tool_call part
+				// (no separate tool_result part exists). Extract it here.
+				if (part.tool_result != null || part.tool_error != null) {
+					const resultText = part.tool_result
+						? typeof part.tool_result === "string"
+							? part.tool_result
+							: JSON.stringify(part.tool_result)
+						: part.tool_error
+							? typeof part.tool_error === "object"
+								? JSON.stringify(part.tool_error)
+								: String(part.tool_error)
+							: "";
+
+					pendingResults.push({
+						role: "toolResult",
+						toolCallId: part.tool_call_id || "",
+						toolName: part.tool_name || "",
+						content: [{ type: "text", text: resultText }],
+						isError: !!part.tool_error,
+						timestamp,
+					} as ToolResultMessage);
+				}
+			}
+		} else if (part.type === "tool_result") {
+			const resultText = part.tool_result
+				? typeof part.tool_result === "string"
+					? part.tool_result
+					: JSON.stringify(part.tool_result)
+				: part.tool_error
+					? String(part.tool_error)
+					: "";
+
+			pendingResults.push({
+				role: "toolResult",
+				toolCallId: part.tool_call_id || "",
+				toolName: part.tool_name || "",
+				content: [{ type: "text", text: resultText }],
+				isError: !!part.tool_error,
+				timestamp,
+			} as ToolResultMessage);
+		}
+	}
+
+	// Flush remaining accumulated content
+	flushAccumulator();
+
+	// If no content was produced (e.g., all empty text parts), fall back to msg.content
+	if (result.length === 0 && msg.content) {
+		result.push({
+			role: "assistant",
+			content: [{ type: "text", text: msg.content }],
+			api: "anthropic-messages",
+			provider: "anthropic",
+			model: "unknown",
+			usage: ZERO_USAGE,
+			stopReason: "stop",
+			timestamp,
+		} as AssistantMessage);
+	}
+
+	return result;
+}
+
+/**
+ * Create a Pi agent session with custom tools
+ */
+export async function createPiSession(
+	customTools: any[],
+	systemPrompt?: string,
+) {
+	const model = await getPiModel();
+
+	const resourceLoader = new DefaultResourceLoader({
+		noSkills: true,
+		noPromptTemplates: true,
+		noThemes: true,
+		additionalExtensionPaths: [`${process.env.HOME}/.remy/extensions`],
+		...(systemPrompt ? { systemPrompt } : {}),
+	});
+	currentResourceLoader = resourceLoader;
+
+	const { session } = await createAgentSession({
+		authStorage: getAuthStorage(),
+		modelRegistry: getModelRegistry(),
+		model,
+		customTools,
+		tools: [], // Don't use Pi's built-in coding tools (read, edit, etc.)
+		resourceLoader,
+	});
+	return session;
+}
+
+/**
+ * Get the current resource loader instance (for extension reload)
+ */
+export function getResourceLoader(): DefaultResourceLoader | null {
+	return currentResourceLoader;
+}
