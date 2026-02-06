@@ -67,13 +67,25 @@ export function getMessageStreamUrl(messageId: string): string {
 
 /**
  * Resolve an approval request
- * TODO: Implement local approval handling
+ *
+ * Calls the approval decision endpoint and returns the thread ID
+ * so the caller can track which thread to watch for resumption.
  */
 export async function resolveApproval(
-	_approvalId: string,
-	_decision: "approved" | "denied",
-): Promise<void> {
-	throw new Error("Approval handling not yet implemented in local app");
+	approvalId: string,
+	decision: "approved" | "denied",
+	rememberScope: "once" | "thread" | "global" = "once",
+): Promise<{ threadId: string }> {
+	const response = await fetch(`/api/approvals/${approvalId}/decide`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ decision, rememberScope }),
+	});
+	if (!response.ok) {
+		const err = await response.json();
+		throw new Error(err.error || "Failed to resolve approval");
+	}
+	return response.json();
 }
 
 /**

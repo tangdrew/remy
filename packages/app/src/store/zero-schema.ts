@@ -75,6 +75,57 @@ const approvalsTable = {
   },
   primaryKey: ["id"],
 } as const;
+const extensionsTable = {
+  name: "extensions",
+  columns: {
+    id: {
+      type: "string",
+      optional: false,
+      customType: null as unknown as string,
+    },
+    name: {
+      type: "string",
+      optional: false,
+      customType: null as unknown as string,
+    },
+    description: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
+    code: {
+      type: "string",
+      optional: false,
+      customType: null as unknown as string,
+    },
+    enabled: {
+      type: "boolean",
+      optional: true,
+      customType: null as unknown as boolean,
+    },
+    created_by: {
+      type: "string",
+      optional: false,
+      customType: null as unknown as string,
+    },
+    created_at: {
+      type: "number",
+      optional: true,
+      customType: null as unknown as number,
+    },
+    updated_at: {
+      type: "number",
+      optional: true,
+      customType: null as unknown as number,
+    },
+    version: {
+      type: "number",
+      optional: true,
+      customType: null as unknown as number,
+    },
+  },
+  primaryKey: ["id"],
+} as const;
 const habitEntriesTable = {
   name: "habitEntries",
   columns: {
@@ -739,6 +790,16 @@ const threadsTable = {
       optional: true,
       customType: null as unknown as string,
     },
+    forked_from_thread_id: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
+    forked_at_message_id: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
     created_at: {
       type: "number",
       optional: true,
@@ -751,6 +812,53 @@ const threadsTable = {
     },
   },
   primaryKey: ["id"],
+} as const;
+const toolRegistryTable = {
+  name: "toolRegistry",
+  columns: {
+    name: {
+      type: "string",
+      optional: false,
+      customType: null as unknown as string,
+    },
+    label: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
+    description: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
+    parameters_json: {
+      type: "json",
+      optional: true,
+      customType: null as unknown as ReadonlyJSONValue,
+    },
+    source: {
+      type: "string",
+      optional: false,
+      customType: null as unknown as string,
+    },
+    annotations: {
+      type: "json",
+      optional: true,
+      customType: null as unknown as ReadonlyJSONValue,
+    },
+    enabled_default: {
+      type: "boolean",
+      optional: true,
+      customType: null as unknown as boolean,
+    },
+    updated_at: {
+      type: "number",
+      optional: true,
+      customType: null as unknown as number,
+    },
+  },
+  primaryKey: ["name"],
+  serverName: "tool_registry",
 } as const;
 const workersTable = {
   name: "workers",
@@ -810,6 +918,7 @@ const workersTable = {
 export const schema = {
   tables: {
     approvals: approvalsTable,
+    extensions: extensionsTable,
     habitEntries: habitEntriesTable,
     habits: habitsTable,
     messageParts: messagePartsTable,
@@ -819,6 +928,7 @@ export const schema = {
     settings: settingsTable,
     tasks: tasksTable,
     threads: threadsTable,
+    toolRegistry: toolRegistryTable,
     workers: workersTable,
   },
   relationships: {},
@@ -838,6 +948,13 @@ export type Schema = typeof schema;
  * @deprecated Use Row["approvals"] instead from "@rocicorp/zero".
  */
 export type Approval = Row["approvals"];
+/**
+ * Represents a row from the "extensions" table.
+ * This type is auto-generated from your Drizzle schema definition.
+ *
+ * @deprecated Use Row["extensions"] instead from "@rocicorp/zero".
+ */
+export type Extension = Row["extensions"];
 /**
  * Represents a row from the "habitEntries" table.
  * This type is auto-generated from your Drizzle schema definition.
@@ -901,6 +1018,13 @@ export type Task = Row["tasks"];
  * @deprecated Use Row["threads"] instead from "@rocicorp/zero".
  */
 export type Thread = Row["threads"];
+/**
+ * Represents a row from the "toolRegistry" table.
+ * This type is auto-generated from your Drizzle schema definition.
+ *
+ * @deprecated Use Row["toolRegistry"] instead from "@rocicorp/zero".
+ */
+export type ToolRegistry = Row["toolRegistry"];
 /**
  * Represents a row from the "workers" table.
  * This type is auto-generated from your Drizzle schema definition.

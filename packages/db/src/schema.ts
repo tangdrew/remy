@@ -43,6 +43,9 @@ export const threads = pgTable(
 		assigned_by: text("assigned_by"),
 		// Claude Code SDK session ID for conversation continuity
 		claude_session_id: text("claude_session_id"),
+		// Conversation branching: track forked threads
+		forked_from_thread_id: text("forked_from_thread_id"),
+		forked_at_message_id: text("forked_at_message_id"),
 		created_at: timestamp("created_at", { mode: "string" })
 			.notNull()
 			.defaultNow(),
@@ -329,6 +332,33 @@ export const habitEntries = pgTable(
 	}),
 );
 
+export const toolRegistry = pgTable("tool_registry", {
+	name: text("name").primaryKey(),
+	label: text("label"),
+	description: text("description"),
+	parameters_json: jsonb("parameters_json"),
+	source: text("source").notNull(), // "worker" | "extension" | "core"
+	annotations: jsonb("annotations"),
+	enabled_default: boolean("enabled_default").default(true).notNull(),
+	updated_at: timestamp("updated_at", { mode: "string" })
+		.notNull()
+		.defaultNow(),
+});
+
+export const extensions = pgTable("extensions", {
+	id: text("id").primaryKey(),
+	name: text("name").notNull().unique(),
+	description: text("description"),
+	code: text("code").notNull(),
+	enabled: boolean("enabled").default(true).notNull(),
+	created_by: text("created_by").notNull(), // "user" | "agent"
+	created_at: timestamp("created_at", { mode: "string" })
+		.notNull()
+		.defaultNow(),
+	updated_at: timestamp("updated_at", { mode: "string" }),
+	version: integer("version").default(1).notNull(),
+});
+
 // ============================================================================
 // TYPE EXPORTS
 // ============================================================================
@@ -365,6 +395,12 @@ export type NewHabit = typeof habits.$inferInsert;
 
 export type HabitEntry = typeof habitEntries.$inferSelect;
 export type NewHabitEntry = typeof habitEntries.$inferInsert;
+
+export type ToolRegistryEntry = typeof toolRegistry.$inferSelect;
+export type NewToolRegistryEntry = typeof toolRegistry.$inferInsert;
+
+export type Extension = typeof extensions.$inferSelect;
+export type NewExtension = typeof extensions.$inferInsert;
 
 // Alias for MessagePart row type
 export type MessagePartRow = MessagePart;

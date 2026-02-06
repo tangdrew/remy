@@ -208,36 +208,3 @@ export async function updateThreadStatus(
 	return updateThread(id, { status });
 }
 
-/**
- * Get Claude Code SDK session ID for a thread
- * Used for resuming conversations with the Claude Code SDK
- */
-export async function getClaudeSessionId(
-	threadId: string,
-): Promise<string | null> {
-	const db = getDb();
-	const [row] = await db
-		.select({ claude_session_id: threads.claude_session_id })
-		.from(threads)
-		.where(eq(threads.id, threadId))
-		.limit(1);
-	return row?.claude_session_id ?? null;
-}
-
-/**
- * Update Claude Code SDK session ID for a thread
- * Called after receiving session_init event from the SDK
- */
-export async function updateClaudeSessionId(
-	threadId: string,
-	sessionId: string,
-): Promise<void> {
-	const db = getDb();
-	await db
-		.update(threads)
-		.set({
-			claude_session_id: sessionId,
-			updated_at: new Date().toISOString(),
-		})
-		.where(eq(threads.id, threadId));
-}

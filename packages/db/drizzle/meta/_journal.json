@@ -50,6 +50,13 @@
       "when": 1769803344014,
       "tag": "0006_dapper_deadpool",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1770405368689,
+      "tag": "0007_cheerful_jane_foster",
+      "breakpoints": true
     }
   ]
 }
