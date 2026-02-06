@@ -7,7 +7,7 @@
 
 import { useCallback, useMemo } from "react";
 import { mutators, queries, useQuery, useZero } from "../store/zero";
-import type { Setting } from "../types/settings";
+import type { LLMConfig, Setting } from "../types/settings";
 import { SETTING_KEYS } from "../types/settings";
 import type { PermissionConfig, ToolConfig } from "../types/tool";
 
@@ -30,6 +30,11 @@ interface UseSettingsReturn {
 	permissionConfig: PermissionConfig | null;
 
 	/**
+	 * Get LLM provider/model configuration
+	 */
+	llmConfig: LLMConfig | null;
+
+	/**
 	 * Update a setting
 	 */
 	updateSetting: (key: string, value: unknown) => void;
@@ -43,6 +48,11 @@ interface UseSettingsReturn {
 	 * Update permission configuration
 	 */
 	updatePermissionConfig: (config: PermissionConfig) => void;
+
+	/**
+	 * Update LLM provider/model configuration
+	 */
+	updateLLMConfig: (config: LLMConfig) => void;
 
 	/**
 	 * Delete a setting
@@ -105,6 +115,12 @@ export function useSettings(): UseSettingsReturn {
 		return value ? (value as PermissionConfig) : null;
 	}, [settingsMap]);
 
+	// LLM provider/model configuration
+	const llmConfig = useMemo(() => {
+		const value = settingsMap.get(SETTING_KEYS.LLM_CONFIG);
+		return value ? (value as LLMConfig) : null;
+	}, [settingsMap]);
+
 	const updateSetting = useCallback(
 		(key: string, value: unknown) => {
 			const timestamp = Date.now();
@@ -134,6 +150,13 @@ export function useSettings(): UseSettingsReturn {
 		[updateSetting],
 	);
 
+	const updateLLMConfig = useCallback(
+		(config: LLMConfig) => {
+			updateSetting(SETTING_KEYS.LLM_CONFIG, config);
+		},
+		[updateSetting],
+	);
+
 	const deleteSetting = useCallback(
 		(key: string) => {
 			zero.mutate(
@@ -149,9 +172,11 @@ export function useSettings(): UseSettingsReturn {
 		getSetting,
 		toolDefaults,
 		permissionConfig,
+		llmConfig,
 		updateSetting,
 		updateToolDefaults,
 		updatePermissionConfig,
+		updateLLMConfig,
 		deleteSetting,
 		settings,
 	};

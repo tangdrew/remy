@@ -8,25 +8,24 @@
  * clarification, decisions, or additional context before proceeding.
  */
 
-import type { Tool } from "ai";
-import { jsonSchema } from "ai";
+import { Type } from "@sinclair/typebox";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db/instance";
 import { threads } from "@/db/schema";
-
-// biome-ignore lint/suspicious/noExplicitAny: Required for AI SDK Tool type compatibility
-type AnyTool = Tool<any, any>;
+import type { PiToolDefinition } from "./worker-tools";
 
 /**
  * Create thread control tools for agents
  *
  * @param threadId - Thread ID for state updates
- * @returns Record of AI SDK compatible tools
+ * @returns Array of Pi ToolDefinition objects
  */
 export function createThreadControlTools(
 	threadId: string,
-): Record<string, AnyTool> {
-	const requestUserInputTool: AnyTool = {
+): PiToolDefinition[] {
+	const requestUserInputTool: PiToolDefinition = {
+		name: "request_user_input",
+		label: "Request User Input",
 		description: `Request information or clarification from the user. Use this tool when you need:
 - Missing details required to proceed (dates, names, preferences, etc.)
 - A decision or choice from the user
@@ -35,47 +34,50 @@ export function createThreadControlTools(
 
 IMPORTANT: After calling this tool, you should stop and wait. Do not continue with other actions.
 The thread will be paused until the user responds. Include clear questions in your response message.`,
-		inputSchema: jsonSchema({
-			type: "object",
-			properties: {
-				reason: {
-					type: "string",
-					description:
-						"Brief description of what you need from the user (shown in UI as waiting reason). Keep concise but informative, e.g., 'Need ceremony date and guest count' or 'Awaiting approval for file changes'.",
-				},
-				questions: {
-					type: "array",
-					items: { type: "string" },
+		parameters: Type.Object({
+			reason: Type.String({
+				description:
+					"Brief description of what you need from the user (shown in UI as waiting reason). Keep concise but informative.",
+			}),
+			questions: Type.Optional(
+				Type.Array(Type.String(), {
 					description:
 						"Optional list of specific questions. Helps structure your request clearly.",
-				},
-			},
-			required: ["reason"],
+				}),
+			),
 		}),
-		execute: async (args: { reason: string; questions?: string[] }) => {
+		execute: async (_toolCallId, params) => {
 			try {
-				const { reason, questions } = args;
+				const { reason, questions } = params as {
+					reason: string;
+					questions?: string[];
+				};
 
 				console.log(
 					`[thread-control] Setting thread ${threadId} to waiting state: ${reason}`,
 				);
 
-				// Build full reason with questions if provided
 				let fullReason = reason;
 				if (questions && questions.length > 0) {
 					fullReason = `${reason}\n\nQuestions:\n${questions.map((q, i) => `${i + 1}. ${q}`).join("\n")}`;
 				}
 
-				// Update thread to waiting state
 				await setThreadWaiting(threadId, fullReason, "question");
 
 				return {
-					success: true,
-					threadId,
-					waitingType: "question",
-					reason: fullReason,
-					message:
-						"Thread paused. Waiting for user input. The user will see your message and can respond when ready. Do not continue with other actions - wait for their response.",
+					content: [
+						{
+							type: "text",
+							text: JSON.stringify({
+								success: true,
+								threadId,
+								waitingType: "question",
+								reason: fullReason,
+								message:
+									"Thread paused. Waiting for user input. The user will see your message and can respond when ready. Do not continue with other actions - wait for their response.",
+							}),
+						},
+					],
 				};
 			} catch (error) {
 				const errorMessage =
@@ -86,24 +88,26 @@ The thread will be paused until the user responds. Include clear questions in yo
 				);
 
 				return {
-					success: false,
-					error: `Failed to set waiting state: ${errorMessage}`,
+					content: [
+						{
+							type: "text",
+							text: JSON.stringify({
+								success: false,
+								error: `Failed to set waiting state: ${errorMessage}`,
+							}),
+						},
+					],
+					isError: true,
 				};
 			}
 		},
 	};
 
-	return {
-		request_user_input: requestUserInputTool,
-	};
+	return [requestUserInputTool];
 }
 
 /**
  * Set thread to waiting state in the database
- *
- * @param threadId - Thread ID to update
- * @param reason - Human-readable description of what's needed
- * @param waitingType - Classification: 'question' | 'approval' | 'manual'
  */
 async function setThreadWaiting(
 	threadId: string,
@@ -112,7 +116,6 @@ async function setThreadWaiting(
 ): Promise<void> {
 	const db = getDb();
 
-	// Verify thread exists
 	const [thread] = await db
 		.select()
 		.from(threads)
@@ -123,7 +126,6 @@ async function setThreadWaiting(
 		throw new Error(`Thread ${threadId} not found`);
 	}
 
-	// Update thread to waiting state
 	await db
 		.update(threads)
 		.set({

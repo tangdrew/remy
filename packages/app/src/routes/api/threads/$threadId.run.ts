@@ -6,9 +6,8 @@
  * Triggers an agent run for a thread with streaming support.
  * - Accepts message IDs in body (user message + assistant placeholder created by Zero)
  * - Waits for messages to sync from Zero before proceeding
- * - Gets worker tools via createWorkerTools()
  * - Creates agent config via createAgent()
- * - Runs runAgentWithStreaming() in background (non-blocking)
+ * - Runs runAgent() in background (tools built internally via tool runtime service)
  * - Returns { ok: true } immediately
  *
  * The agent run happens asynchronously and streams results via streamingManager.
@@ -17,11 +16,9 @@
 
 import { createFileRoute } from "@tanstack/react-router";
 import { eq } from "drizzle-orm";
-import { createAgent, runAgentWithHarness } from "@/agent";
-import type { HarnessType } from "@/agent/harness";
+import { createAgent, runAgent } from "@/agent";
 import { loadProjectSkills, formatSkillsForPrompt } from "@/agent/skills";
 import { generateThreadTitle } from "@/agent/title-generator";
-import { createWorkerTools } from "@/agent/worker-tools";
 import { getDb } from "@/db/instance";
 import { getMessage } from "@/db/queries/messages";
 import { getThread, updateThread } from "@/db/queries/threads";
@@ -39,16 +36,15 @@ async function waitForMessage(
 	maxWaitMs = 5000,
 ): Promise<boolean> {
 	const startTime = Date.now();
-	let delay = 10; // Start with 10ms delay
+	let delay = 10;
 
 	while (Date.now() - startTime < maxWaitMs) {
 		const message = await getMessage(messageId);
 		if (message) {
 			return true;
 		}
-		// Wait with exponential backoff (10ms, 20ms, 40ms, 80ms, etc.)
 		await new Promise((resolve) => setTimeout(resolve, delay));
-		delay = Math.min(delay * 2, 500); // Cap at 500ms between polls
+		delay = Math.min(delay * 2, 500);
 	}
 	return false;
 }
@@ -85,8 +81,6 @@ export const Route = createFileRoute("/api/threads/$threadId/run")({
 					);
 
 					// Wait for messages to be synced from Zero
-					// Zero mutations create the messages on the client, which sync to the server
-					// We need to wait for that sync to complete before proceeding
 					const [userMessageExists, assistantMessageExists] = await Promise.all(
 						[waitForMessage(userMessageId), waitForMessage(assistantMessageId)],
 					);
@@ -121,9 +115,6 @@ export const Route = createFileRoute("/api/threads/$threadId/run")({
 				// Initialize streaming state for the assistant message
 				streamingManager.startStream(assistantMessageId);
 
-					// Get worker tools from online workers
-					const workerTools = await createWorkerTools();
-
 					// Check if thread has an approved plan by querying the database directly
 					const db = getDb();
 					const [threadRow] = await db
@@ -155,7 +146,6 @@ export const Route = createFileRoute("/api/threads/$threadId/run")({
 
 						const plan = threadRow.plan as ThreadPlan;
 
-						// Build a system prompt that includes the plan with step IDs
 						const planSteps = plan.steps
 							.map(
 								(
@@ -176,18 +166,13 @@ You are executing an approved plan for this task. The plan consists of the follo
 
 ${planSteps}
 
-## ⚠️ MANDATORY: Progress Tracking with update_plan_step
+## MANDATORY: Progress Tracking with update_plan_step
 
 You MUST call the update_plan_step tool to track your progress. This is NOT optional:
 
 1. **Before starting each step**: Call update_plan_step(stepId="step-X", status="running")
-   Example: update_plan_step(stepId="step-1", status="running")
-
 2. **After completing each step**: Call update_plan_step(stepId="step-X", status="completed")
-   Example: update_plan_step(stepId="step-1", status="completed")
-
 3. **If a step fails**: Call update_plan_step(stepId="step-X", status="failed")
-   Example: update_plan_step(stepId="step-1", status="failed")
 
 The user is watching real-time progress updates in the UI. Without these calls, they won't see which step you're working on.
 
@@ -219,26 +204,20 @@ ${plan.questions ? `\nQuestions that were asked during planning: ${plan.question
 					}
 
 					// Run agent in background (non-blocking)
-					// The agent will stream results via streamingManager
-					// Default to claude-code harness, can override with AGENT_HARNESS env var
-					const harnessType = (process.env.AGENT_HARNESS ||
-						"claude-code") as HarnessType;
-					runAgentWithHarness(
+					// Tool building is now handled internally by runAgent via the tool runtime service
+					runAgent(
 						threadId,
 						assistantMessageId,
-						workerTools,
-						harnessType,
+						undefined,
 						agentConfig.systemPrompt,
 					).catch((err: unknown) => {
 						console.error(
 							`[thread.run] Agent run failed for message ${assistantMessageId}:`,
 							err,
 						);
-						// Error handling is done inside runAgentWithHarness
 					});
 
 					// Trigger async title generation for threads without titles
-					// This is fire-and-forget to avoid blocking the run
 					getThread(threadId)
 						.then(async (thread) => {
 							if (thread && !thread.title) {

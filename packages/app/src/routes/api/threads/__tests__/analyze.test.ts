@@ -70,18 +70,19 @@ describe("Plan Tracker", () => {
 	});
 
 	describe("createPlanStepTool", () => {
-		test("returns an object with update_plan_step tool", () => {
+		test("returns an array with update_plan_step tool", () => {
 			const tools = createPlanStepTool(testThreadId);
 			expect(tools).toBeDefined();
-			expect(tools.update_plan_step).toBeDefined();
-			expect(tools.update_plan_step.description).toBeDefined();
-			expect(tools.update_plan_step.inputSchema).toBeDefined();
-			expect(tools.update_plan_step.execute).toBeDefined();
+			expect(tools.length).toBe(1);
+			expect(tools[0].name).toBe("update_plan_step");
+			expect(tools[0].description).toBeDefined();
+			expect(tools[0].parameters).toBeDefined();
+			expect(tools[0].execute).toBeDefined();
 		});
 
 		test("tool description mentions plan step tracking", () => {
 			const tools = createPlanStepTool(testThreadId);
-			const description = tools.update_plan_step.description;
+			const description = tools[0].description;
 
 			expect(description).toContain("plan");
 			expect(description).toContain("step");
@@ -104,6 +105,11 @@ describe("Plan Tracker", () => {
 			confidence: "high" as const,
 		});
 
+		// Helper to parse tool result
+		const parseToolResult = (toolResult: { content: Array<{ type: string; text: string }>; isError?: boolean }) => {
+			return JSON.parse(toolResult.content[0].text);
+		};
+
 		test("successfully updates step status when step exists", async () => {
 			const mockPlan = createMockPlan();
 			const mockThread = createMockThread(mockPlan);
@@ -112,10 +118,11 @@ describe("Plan Tracker", () => {
 			mockLimitResponse = [mockThread];
 
 			const tools = createPlanStepTool(testThreadId);
-			const result = await tools.update_plan_step.execute({
+			const toolResult = await tools[0].execute("test-call-id", {
 				stepId: "step-1",
 				status: "running",
 			});
+			const result = parseToolResult(toolResult);
 
 			expect(result.success).toBe(true);
 			expect(result.stepId).toBe("step-1");
@@ -134,10 +141,11 @@ describe("Plan Tracker", () => {
 			mockLimitResponse = [mockThread];
 
 			const tools = createPlanStepTool(testThreadId);
-			const result = await tools.update_plan_step.execute({
+			const toolResult = await tools[0].execute("test-call-id", {
 				stepId: "step-2",
 				status: "completed",
 			});
+			const result = parseToolResult(toolResult);
 
 			expect(result.success).toBe(true);
 			expect(result.stepId).toBe("step-2");
@@ -151,10 +159,11 @@ describe("Plan Tracker", () => {
 			mockLimitResponse = [mockThread];
 
 			const tools = createPlanStepTool(testThreadId);
-			const result = await tools.update_plan_step.execute({
+			const toolResult = await tools[0].execute("test-call-id", {
 				stepId: "step-3",
 				status: "failed",
 			});
+			const result = parseToolResult(toolResult);
 
 			expect(result.success).toBe(true);
 			expect(result.stepId).toBe("step-3");
@@ -166,10 +175,11 @@ describe("Plan Tracker", () => {
 			mockLimitResponse = [];
 
 			const tools = createPlanStepTool(testThreadId);
-			const result = await tools.update_plan_step.execute({
+			const toolResult = await tools[0].execute("test-call-id", {
 				stepId: "step-1",
 				status: "running",
 			});
+			const result = parseToolResult(toolResult);
 
 			expect(result.success).toBe(false);
 			expect(result.error).toContain("Thread thread-123 not found");
@@ -181,10 +191,11 @@ describe("Plan Tracker", () => {
 			mockLimitResponse = [mockThread];
 
 			const tools = createPlanStepTool(testThreadId);
-			const result = await tools.update_plan_step.execute({
+			const toolResult = await tools[0].execute("test-call-id", {
 				stepId: "step-1",
 				status: "running",
 			});
+			const result = parseToolResult(toolResult);
 
 			expect(result.success).toBe(false);
 			expect(result.error).toContain("Thread thread-123 has no plan");
@@ -197,10 +208,11 @@ describe("Plan Tracker", () => {
 			mockLimitResponse = [mockThread];
 
 			const tools = createPlanStepTool(testThreadId);
-			const result = await tools.update_plan_step.execute({
+			const toolResult = await tools[0].execute("test-call-id", {
 				stepId: "step-99",
 				status: "running",
 			});
+			const result = parseToolResult(toolResult);
 
 			expect(result.success).toBe(false);
 			expect(result.error).toContain("Step step-99 not found in plan");
@@ -214,10 +226,11 @@ describe("Plan Tracker", () => {
 			mockLimitResponse = [mockThread];
 
 			const tools = createPlanStepTool(testThreadId);
-			const result = await tools.update_plan_step.execute({
+			const toolResult = await tools[0].execute("test-call-id", {
 				stepId: "step-1",
 				status: "invalid-status",
 			});
+			const result = parseToolResult(toolResult);
 
 			expect(result.success).toBe(false);
 			expect(result.error).toContain("Invalid status 'invalid-status'");
@@ -234,13 +247,14 @@ describe("Plan Tracker", () => {
 					Promise.reject(new Error("Database connection failed")),
 				),
 			};
-			mockGetDb.mockReturnValueOnce(failingChain);
+			mockGetDb.mockReturnValueOnce(failingChain as any);
 
 			const tools = createPlanStepTool(testThreadId);
-			const result = await tools.update_plan_step.execute({
+			const toolResult = await tools[0].execute("test-call-id", {
 				stepId: "step-1",
 				status: "running",
 			});
+			const result = parseToolResult(toolResult);
 
 			expect(result.success).toBe(false);
 			expect(result.error).toContain("Database connection failed");
@@ -256,10 +270,11 @@ describe("Plan Tracker", () => {
 			mockLimitResponse = [mockThread];
 
 			const tools = createPlanStepTool(testThreadId);
-			const result = await tools.update_plan_step.execute({
+			const toolResult = await tools[0].execute("test-call-id", {
 				stepId: "step-1",
 				status: "completed",
 			});
+			const result = parseToolResult(toolResult);
 
 			expect(result.success).toBe(true);
 		});
@@ -278,10 +293,11 @@ describe("Plan Tracker", () => {
 			mockLimitResponse = [mockThread];
 
 			const tools = createPlanStepTool(testThreadId);
-			const result = await tools.update_plan_step.execute({
+			const toolResult = await tools[0].execute("test-call-id", {
 				stepId: "step-7",
 				status: "running",
 			});
+			const result = parseToolResult(toolResult);
 
 			expect(result.success).toBe(true);
 			expect(result.stepId).toBe("step-7");
@@ -304,10 +320,11 @@ describe("Plan Tracker", () => {
 			mockLimitResponse = [mockThread];
 
 			const tools = createPlanStepTool(testThreadId);
-			const result = await tools.update_plan_step.execute({
+			const toolResult = await tools[0].execute("test-call-id", {
 				stepId: "step-1",
 				status: "running",
 			});
+			const result = parseToolResult(toolResult);
 
 			expect(result.success).toBe(true);
 		});
@@ -325,10 +342,11 @@ describe("Plan Tracker", () => {
 			mockLimitResponse = [mockThread];
 
 			const tools = createPlanStepTool(testThreadId);
-			const result = await tools.update_plan_step.execute({
+			const toolResult = await tools[0].execute("test-call-id", {
 				stepId: "step-1",
 				status: "running",
 			});
+			const result = parseToolResult(toolResult);
 
 			expect(result.success).toBe(true);
 		});
@@ -345,10 +363,11 @@ describe("Plan Tracker", () => {
 			mockLimitResponse = [mockThread];
 
 			const tools = createPlanStepTool(testThreadId);
-			const result = await tools.update_plan_step.execute({
+			const toolResult = await tools[0].execute("test-call-id", {
 				stepId: "step-2",
 				status: "completed",
 			});
+			const result = parseToolResult(toolResult);
 
 			expect(result.success).toBe(true);
 

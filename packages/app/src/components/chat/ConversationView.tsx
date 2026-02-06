@@ -7,8 +7,10 @@
 
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
+import { ApprovalBanner } from "@/components/chat/ApprovalBanner";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useApprovals } from "@/hooks/use-approvals";
 import type { MessagePart } from "@/store/zero-schema";
 import type { Thread } from "@/types/thread";
 import { MessageBubble } from "./MessageBubble";
@@ -45,6 +47,12 @@ export function ConversationView({
 	isStreaming = false,
 	streamReadyMessageId,
 }: ConversationViewProps) {
+	// Check for pending approvals for this thread
+	const { pendingApprovals } = useApprovals();
+	const hasPendingApprovals = pendingApprovals.some(
+		(a) => a.threadId === thread.id,
+	);
+
 	return (
 		<div className="flex flex-col h-[calc(100svh-3.5rem)] md:h-[calc(100svh-3rem)] bg-background">
 			{/* Header */}
@@ -72,7 +80,7 @@ export function ConversationView({
 			{/* Messages */}
 			<ScrollArea className="flex-1 p-0 w-full">
 				<div className="max-w-3xl mx-auto p-4 pb-4">
-					{/* 
+					{/*
             Render messages in natural order (oldest first).
             Parts are passed down from parent to avoid N+1 queries.
           */}
@@ -85,6 +93,11 @@ export function ConversationView({
 								streamReady={message.id === streamReadyMessageId}
 							/>
 						))}
+
+						{/* Approval banner - shown when there are pending approvals for this thread */}
+						{hasPendingApprovals && (
+							<ApprovalBanner threadId={thread.id} />
+						)}
 					</div>
 				</div>
 			</ScrollArea>

@@ -12,7 +12,7 @@
  */
 
 import { formatDistanceToNow } from "date-fns";
-import { Bot, User } from "lucide-react";
+import { AlertCircle, Bot, User } from "lucide-react";
 import { memo, useMemo } from "react";
 import { useMessageStream } from "@/hooks";
 import type { MessagePart as ZeroMessagePart } from "@/store/zero-schema";
@@ -256,6 +256,14 @@ export const MessageBubble = memo(function MessageBubble({
 									/>
 								);
 							})}
+						</div>
+					)}
+
+					{/* Message-level error display */}
+					{messageStatus === "error" && message.error && (
+						<div className="flex items-start gap-2 rounded-md border border-red-500/20 bg-red-500/5 px-3 py-2 text-sm text-red-700 dark:text-red-400">
+							<AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+							<span>{message.error}</span>
 						</div>
 					)}
 
