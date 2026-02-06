@@ -4,15 +4,13 @@
  * Handles:
  * - Creating threads for agent schedule runs
  * - Expanding template variables in prompts
- * - Running agent conversations
+ * - Running agent conversations via Pi
  * - Executing registered functions for function schedules
  * - Updating run status on completion/failure
  */
 
 import { eq } from "drizzle-orm";
-import { createAgent, runAgentWithHarness } from "@/agent";
-import type { HarnessType } from "@/agent/harness";
-import { createWorkerTools } from "@/agent/worker-tools";
+import { createAgent, runAgent } from "@/agent";
 import { getDb } from "@/db/instance";
 import { createPart } from "@/db/queries/message-parts";
 import { createMessage } from "@/db/queries/messages";
@@ -22,10 +20,6 @@ import { functionRegistry } from "@/scheduler/functions/registry";
 import { ensureServerInitialized } from "@/server/init";
 import { streamingManager } from "@/streaming/manager";
 
-/**
- * Expand template variables in a string
- * Supports: {{date}}, {{time}}, {{datetime}}, {{schedule.name}}
- */
 /**
  * Get a schedule by ID using drizzle
  */
@@ -106,9 +100,6 @@ function expandTemplate(template: string, schedule: Schedule): string {
 
 /**
  * Execute a function schedule
- *
- * Looks up the function in the registry and executes it with the
- * configured parameters. Stores the result in the schedule run.
  */
 async function executeFunctionSchedule(
 	schedule: Schedule,
@@ -151,15 +142,12 @@ async function executeFunctionSchedule(
 
 /**
  * Execute an agent schedule
- *
- * Creates a thread, user message, and runs the agent with streaming.
  */
 async function executeAgentSchedule(
 	schedule: Schedule,
 	runId: string,
 	startTime: number,
 ): Promise<void> {
-	// Create thread for the run
 	const threadTitle = schedule.thread_title_template
 		? expandTemplate(schedule.thread_title_template, schedule)
 		: `Scheduled: ${schedule.name} - ${new Date().toISOString()}`;
@@ -170,10 +158,8 @@ async function executeAgentSchedule(
 		sourceId: schedule.id,
 	});
 
-	// Update run with threadId
 	await updateScheduleRun(runId, { threadId: thread.id });
 
-	// Create user message with expanded prompt
 	const expandedPrompt = expandTemplate(schedule.prompt, schedule);
 	const userMessageId = crypto.randomUUID();
 	const userPartId = crypto.randomUUID();
@@ -195,7 +181,6 @@ async function executeAgentSchedule(
 		content: expandedPrompt,
 	});
 
-	// Create assistant message placeholder
 	const assistantMessageId = crypto.randomUUID();
 	await createMessage({
 		id: assistantMessageId,
@@ -205,32 +190,22 @@ async function executeAgentSchedule(
 		status: "streaming",
 	});
 
-	// Initialize streaming state
 	streamingManager.startStream(assistantMessageId);
 
-	// Get tools and run agent
-	const workerTools = await createWorkerTools();
 	const agentConfig = createAgent();
 
 	console.log(
 		`[scheduler] Running agent for schedule ${schedule.name} in thread ${thread.id}`,
 	);
 
-	// Default to claude-code harness, can override with AGENT_HARNESS env var
-	const harnessType = (process.env.AGENT_HARNESS ||
-		"claude-code") as HarnessType;
-	console.log(
-		`[scheduler] Using harness: ${harnessType} (AGENT_HARNESS env: ${process.env.AGENT_HARNESS || "not set"})`,
-	);
-	await runAgentWithHarness(
+	// Tool building is now handled internally by runAgent via the tool runtime service
+	await runAgent(
 		thread.id,
 		assistantMessageId,
-		workerTools,
-		harnessType,
+		undefined,
 		agentConfig.systemPrompt,
 	);
 
-	// Mark run as completed
 	const durationMs = Date.now() - startTime;
 	await updateScheduleRun(runId, {
 		status: "completed",
@@ -245,20 +220,11 @@ async function executeAgentSchedule(
 
 /**
  * Execute a schedule run
- *
- * This function:
- * 1. Fetches the schedule by ID
- * 2. Routes to either function or agent execution based on schedule type
- * 3. Updates the run record with success/failure status
- *
- * @param scheduleId - The schedule to execute
- * @param runId - The run record ID (already created optimistically)
  */
 export async function executeScheduleRun(
 	scheduleId: string,
 	runId: string,
 ): Promise<void> {
-	// Ensure functions are registered before executing
 	await ensureServerInitialized();
 
 	const startTime = Date.now();
@@ -268,20 +234,17 @@ export async function executeScheduleRun(
 	);
 
 	try {
-		// Get the schedule
 		const schedule = await getSchedule(scheduleId);
 		if (!schedule) {
 			throw new Error(`Schedule not found: ${scheduleId}`);
 		}
 
-		// Route to appropriate execution handler
 		if (schedule.execution === "function") {
 			await executeFunctionSchedule(schedule, runId, startTime);
 		} else {
 			await executeAgentSchedule(schedule, runId, startTime);
 		}
 	} catch (error) {
-		// Mark run as failed
 		const durationMs = Date.now() - startTime;
 		const errorMessage =
 			error instanceof Error ? error.message : "Unknown error";

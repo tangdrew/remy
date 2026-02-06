@@ -7,8 +7,8 @@
  */
 
 import { createFileRoute } from "@tanstack/react-router";
-import { Moon, Sun } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { Bot, Moon, Puzzle, Sun, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { ToolWithAccessLevel } from "@/components/settings/ToolConfigPanel";
 import { ToolConfigPanel } from "@/components/settings/ToolConfigPanel";
 import { useTheme } from "@/components/ThemeProvider";
@@ -28,8 +28,9 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { useSettings } from "@/hooks/use-settings";
-import { queries, useQuery } from "@/store/zero";
+import { queries, useQuery, useZero } from "@/store/zero";
 import type { ToolConfig } from "@/types/tool";
 
 export const Route = createFileRoute("/settings/")({
@@ -41,7 +42,76 @@ export const Route = createFileRoute("/settings/")({
 function SettingsPage() {
 	const { theme, setTheme } = useTheme();
 	const themeId = useId();
-	const { toolDefaults, updateToolDefaults } = useSettings();
+	const { toolDefaults, updateToolDefaults, llmConfig, updateLLMConfig } =
+		useSettings();
+	const zero = useZero();
+
+	// Query extensions from Zero
+	const [extensionsList] = useQuery(queries.extensions.all());
+
+	// LLM provider selection state
+	const [providers, setProviders] = useState<string[]>([]);
+	const [models, setModels] = useState<string[]>([]);
+	const [selectedProvider, setSelectedProvider] = useState(
+		llmConfig?.provider || "anthropic",
+	);
+	const [selectedModel, setSelectedModel] = useState(
+		llmConfig?.model || "claude-sonnet-4-20250514",
+	);
+	const [llmHasChanges, setLlmHasChanges] = useState(false);
+
+	// Load providers on mount
+	useEffect(() => {
+		fetch("/api/providers")
+			.then((r) => r.json())
+			.then((data) => setProviders(data.providers || []))
+			.catch(console.error);
+	}, []);
+
+	// Load models when provider changes
+	useEffect(() => {
+		if (selectedProvider) {
+			fetch(`/api/providers?provider=${selectedProvider}`)
+				.then((r) => r.json())
+				.then((data) => setModels(data.models || []))
+				.catch(console.error);
+		}
+	}, [selectedProvider]);
+
+	// Sync with persisted settings
+	useEffect(() => {
+		if (llmConfig) {
+			setSelectedProvider(llmConfig.provider);
+			setSelectedModel(llmConfig.model);
+		}
+	}, [llmConfig]);
+
+	const handleProviderChange = useCallback(
+		(provider: string) => {
+			setSelectedProvider(provider);
+			setSelectedModel(""); // Reset model when provider changes
+			setLlmHasChanges(true);
+		},
+		[],
+	);
+
+	const handleModelChange = useCallback(
+		(model: string) => {
+			setSelectedModel(model);
+			setLlmHasChanges(true);
+		},
+		[],
+	);
+
+	const handleSaveLLM = useCallback(() => {
+		if (selectedProvider && selectedModel) {
+			updateLLMConfig({
+				provider: selectedProvider,
+				model: selectedModel,
+			});
+			setLlmHasChanges(false);
+		}
+	}, [selectedProvider, selectedModel, updateLLMConfig]);
 
 	// Local state for tool config changes
 	const [localConfig, setLocalConfig] = useState<ToolConfig>(
@@ -157,6 +227,76 @@ function SettingsPage() {
 					</CardContent>
 				</Card>
 
+				{/* LLM Provider */}
+				<Card>
+					<CardHeader>
+						<CardTitle className="flex items-center gap-2">
+							<Bot className="h-5 w-5" />
+							LLM Provider
+						</CardTitle>
+						<CardDescription>
+							Choose which AI provider and model to use for agent conversations
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="space-y-4">
+						<div className="flex items-center justify-between">
+							<div className="space-y-0.5">
+								<Label>Provider</Label>
+								<p className="text-muted-foreground text-sm">
+									AI provider for agent conversations
+								</p>
+							</div>
+							<Select
+								value={selectedProvider}
+								onValueChange={handleProviderChange}
+							>
+								<SelectTrigger className="w-[200px]">
+									<SelectValue placeholder="Select provider" />
+								</SelectTrigger>
+								<SelectContent>
+									{providers.map((p) => (
+										<SelectItem key={p} value={p}>
+											{p}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
+
+						<div className="flex items-center justify-between">
+							<div className="space-y-0.5">
+								<Label>Model</Label>
+								<p className="text-muted-foreground text-sm">
+									Model ID for the selected provider
+								</p>
+							</div>
+							<Select
+								value={selectedModel}
+								onValueChange={handleModelChange}
+							>
+								<SelectTrigger className="w-[280px]">
+									<SelectValue placeholder="Select model" />
+								</SelectTrigger>
+								<SelectContent>
+									{models.map((m) => (
+										<SelectItem key={m} value={m}>
+											{m}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
+
+						{llmHasChanges && (
+							<div className="flex justify-end pt-4 border-t">
+								<Button onClick={handleSaveLLM} size="default">
+									Save LLM Settings
+								</Button>
+							</div>
+						)}
+					</CardContent>
+				</Card>
+
 				{/* Tool Configuration */}
 				<Card>
 					<CardHeader>
@@ -184,6 +324,88 @@ function SettingsPage() {
 								{isSaving ? "Saving..." : "Save Changes"}
 							</Button>
 						</div>
+					</CardContent>
+				</Card>
+
+				{/* Extensions */}
+				<Card>
+					<CardHeader>
+						<CardTitle className="flex items-center gap-2">
+							<Puzzle className="h-5 w-5" />
+							Extensions
+						</CardTitle>
+						<CardDescription>
+							Manage extensions that add capabilities to the agent. Extensions
+							can be created by the agent or added manually.
+						</CardDescription>
+					</CardHeader>
+					<CardContent>
+						{extensionsList.length === 0 ? (
+							<p className="text-muted-foreground text-sm">
+								No extensions installed. The agent can create extensions using
+								the create_extension tool.
+							</p>
+						) : (
+							<div className="space-y-3">
+								{extensionsList.map((ext) => (
+									<div
+										key={ext.id}
+										className="flex items-center justify-between rounded-lg border p-3"
+									>
+										<div className="space-y-0.5">
+											<div className="flex items-center gap-2">
+												<span className="font-medium text-sm">
+													{ext.name}
+												</span>
+												<span className="text-muted-foreground text-xs">
+													v{ext.version}
+												</span>
+												<span className="text-muted-foreground text-xs rounded bg-muted px-1.5 py-0.5">
+													{ext.created_by}
+												</span>
+											</div>
+											{ext.description && (
+												<p className="text-muted-foreground text-xs">
+													{ext.description}
+												</p>
+											)}
+										</div>
+										<div className="flex items-center gap-2">
+											<Switch
+												checked={ext.enabled ?? false}
+												onCheckedChange={(enabled) => {
+													zero.mutate.extensions.toggleEnabled({
+														id: ext.id,
+														enabled,
+														timestamp: Date.now(),
+													});
+												}}
+											/>
+											<Button
+												variant="ghost"
+												size="icon"
+												className="h-8 w-8 text-muted-foreground hover:text-destructive"
+												onClick={async () => {
+													try {
+														await fetch(
+															`/api/extensions/${ext.id}`,
+															{ method: "DELETE" },
+														);
+													} catch (err) {
+														console.error(
+															"Failed to delete extension:",
+															err,
+														);
+													}
+												}}
+											>
+												<Trash2 className="h-4 w-4" />
+											</Button>
+										</div>
+									</div>
+								))}
+							</div>
+						)}
 					</CardContent>
 				</Card>
 

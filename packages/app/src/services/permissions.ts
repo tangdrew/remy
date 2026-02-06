@@ -84,19 +84,51 @@ async function getThreadToolConfig(
 }
 
 /**
- * Determine smart default access level based on tool annotations
+ * Core tool names that should always auto-approve (no user approval needed).
+ * These are internal tools used for plan tracking, thread control, etc.
  */
-function getSmartDefault(toolDefinition?: ToolDefinition): ToolAccessLevel {
+const CORE_AUTO_TOOLS = new Set([
+	"update_plan_step",
+	"request_user_input",
+	"spawn_thread",
+	"resolve_thread",
+	"install_extension",
+]);
+
+/**
+ * Determine smart default access level based on tool annotations.
+ *
+ * Cascade:
+ * 1. Core tools → always auto
+ * 2. readOnlyHint: true → auto
+ * 3. destructiveHint: true → approval
+ * 4. Has annotations but neither → auto (not destructive, so safe)
+ * 5. No annotations (unknown tools) → approval (conservative default)
+ */
+function getSmartDefault(
+	toolDefinition?: ToolDefinition,
+	toolName?: string,
+): ToolAccessLevel {
+	// Core tools always auto-approve
+	if (toolName && CORE_AUTO_TOOLS.has(toolName)) {
+		return "auto";
+	}
+
 	if (!toolDefinition?.annotations) {
+		// Unknown tools with no annotations → require approval (conservative)
 		return "approval";
 	}
+
 	if (toolDefinition.annotations.readOnlyHint === true) {
 		return "auto";
 	}
+
 	if (toolDefinition.annotations.destructiveHint === true) {
 		return "approval";
 	}
-	return "approval";
+
+	// Tool has annotations but is neither readOnly nor destructive → auto
+	return "auto";
 }
 
 /**
@@ -127,7 +159,7 @@ export async function getToolAccessLevel(
 	}
 
 	// 4. Smart defaults based on annotations
-	return getSmartDefault(toolDefinition);
+	return getSmartDefault(toolDefinition, toolName);
 }
 
 /**

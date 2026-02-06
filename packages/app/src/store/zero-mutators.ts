@@ -269,6 +269,32 @@ const threadMutators = {
 	),
 
 	/**
+	 * Fork a thread (optimistic - actual fork happens via API)
+	 */
+	fork: defineMutator(
+		z.object({
+			id: z.string(),
+			sourceThreadId: z.string(),
+			atMessageId: z.string(),
+			title: z.string().optional(),
+			source_type: z.string(),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.threads.insert({
+				id: args.id,
+				title: args.title,
+				status: "active",
+				source_type: args.source_type,
+				forked_from_thread_id: args.sourceThreadId,
+				forked_at_message_id: args.atMessageId,
+				created_at: args.timestamp,
+				updated_at: args.timestamp,
+			});
+		},
+	),
+
+	/**
 	 * Pause thread (set to waiting with manual type)
 	 */
 	pause: defineMutator(
@@ -930,6 +956,141 @@ const workerMutators = {
 };
 
 /**
+ * Extension mutators
+ */
+const extensionMutators = {
+	/**
+	 * Create a new extension
+	 */
+	create: defineMutator(
+		z.object({
+			id: z.string(),
+			name: z.string(),
+			description: z.string().optional(),
+			code: z.string(),
+			enabled: z.boolean().optional(),
+			created_by: z.string(),
+			version: z.number().optional(),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.extensions.insert({
+				id: args.id,
+				name: args.name,
+				description: args.description,
+				code: args.code,
+				enabled: args.enabled ?? true,
+				created_by: args.created_by,
+				version: args.version ?? 1,
+				created_at: args.timestamp,
+			});
+		},
+	),
+
+	/**
+	 * Update an existing extension
+	 */
+	update: defineMutator(
+		z.object({
+			id: z.string(),
+			name: z.string().optional(),
+			description: z.string().optional(),
+			code: z.string().optional(),
+			enabled: z.boolean().optional(),
+			version: z.number().optional(),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.extensions.update({
+				id: args.id,
+				name: args.name,
+				description: args.description,
+				code: args.code,
+				enabled: args.enabled,
+				version: args.version,
+				updated_at: args.timestamp,
+			});
+		},
+	),
+
+	/**
+	 * Delete an extension
+	 */
+	delete: defineMutator(
+		z.object({
+			id: z.string(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.extensions.delete({ id: args.id });
+		},
+	),
+
+	/**
+	 * Toggle extension enabled state
+	 */
+	toggleEnabled: defineMutator(
+		z.object({
+			id: z.string(),
+			enabled: z.boolean(),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.extensions.update({
+				id: args.id,
+				enabled: args.enabled,
+				updated_at: args.timestamp,
+			});
+		},
+	),
+};
+
+/**
+ * Tool registry mutators
+ */
+const toolRegistryMutators = {
+	/**
+	 * Upsert a tool registry entry (create or update by name)
+	 */
+	upsert: defineMutator(
+		z.object({
+			name: z.string(),
+			label: z.string().optional(),
+			description: z.string().optional(),
+			parameters_json: z.any().optional(),
+			source: z.string(),
+			annotations: z.any().optional(),
+			enabled_default: z.boolean().optional(),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.toolRegistry.delete({ name: args.name });
+			await tx.mutate.toolRegistry.insert({
+				name: args.name,
+				label: args.label,
+				description: args.description,
+				parameters_json: args.parameters_json,
+				source: args.source,
+				annotations: args.annotations,
+				enabled_default: args.enabled_default ?? true,
+				updated_at: args.timestamp,
+			});
+		},
+	),
+
+	/**
+	 * Delete a tool registry entry
+	 */
+	delete: defineMutator(
+		z.object({
+			name: z.string(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.toolRegistry.delete({ name: args.name });
+		},
+	),
+};
+
+/**
  * Approval mutators
  */
 const approvalMutators = {
@@ -965,6 +1126,8 @@ export const mutators = defineMutators({
 	habits: habitMutators,
 	habitEntries: habitEntryMutators,
 	tasks: taskMutators,
+	extensions: extensionMutators,
+	toolRegistry: toolRegistryMutators,
 	settings: settingsMutators,
 	schedules: scheduleMutators,
 	scheduleRuns: scheduleRunMutators,

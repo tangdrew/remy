@@ -17,6 +17,7 @@ import {
 	XCircle,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ApprovalBanner } from "@/components/chat/ApprovalBanner";
 import { AskUserQuestionCard } from "@/components/chat/AskUserQuestionCard";
 import { InputRequestCard } from "@/components/chat/InputRequestCard";
 import { MessageBubble } from "@/components/chat/MessageBubble";
@@ -290,10 +291,11 @@ export function ThreadPanel({
 				</div>
 			</div>
 
-			{/* Waiting reason banner - only for non-question types (questions are shown inline via InputRequestCard) */}
+			{/* Waiting reason banner - only for manual/other types (questions shown inline, approvals shown via ApprovalBanner) */}
 			{thread.status === "waiting" &&
 				thread.waitingReason &&
-				thread.waitingType !== "question" && (
+				thread.waitingType !== "question" &&
+				thread.waitingType !== "approval" && (
 					<WaitingBanner
 						reason={thread.waitingReason}
 						waitingType={thread.waitingType}
@@ -403,6 +405,12 @@ export function ThreadPanel({
 									toolResultRenderer={toolResultRenderer}
 								/>
 							))}
+
+							{/* Approval banner - shown inline at bottom of messages when waiting for approval */}
+							{thread.status === "waiting" &&
+								thread.waitingType === "approval" && (
+									<ApprovalBanner threadId={thread.id} />
+								)}
 						</div>
 					</div>
 				</div>
