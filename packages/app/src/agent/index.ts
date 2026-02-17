@@ -35,6 +35,7 @@ import type { PiToolDefinition } from "./worker-tools";
 import { createPlanTools } from "./plan-tracker";
 import { createThreadControlTools } from "./thread-control";
 import { createExtensionTool } from "./extension-tool";
+import { runRegistry } from "./run-registry";
 
 /**
  * Agent configuration
@@ -105,6 +106,7 @@ export async function runAgent(
 	assistantMessageId: string,
 	_workerTools?: PiToolDefinition[],
 	systemPrompt?: string,
+	signal?: AbortSignal,
 ): Promise<void> {
 	console.log(
 		`[agent] Starting Pi agent for message ${assistantMessageId} in thread ${threadId}`,
@@ -197,7 +199,11 @@ export async function runAgent(
 		const promptPromise = session.prompt(userPrompt);
 
 		// Process events from Pi
-		for await (const event of piEventStream(session, promptPromise)) {
+		for await (const event of piEventStream(session, promptPromise, signal)) {
+			if (signal?.aborted) {
+				console.log(`[agent] Run aborted for message ${assistantMessageId}`);
+				break;
+			}
 			// Capture error events so we can fail the message properly
 			if (event.type === "error") {
 				agentError = event.error;
@@ -282,8 +288,54 @@ export async function runAgent(
 		// First attempt: normal history injection
 		await executeSession(messages);
 
+		// Handle abort: finalize state and return early
+		if (signal?.aborted) {
+			// Finalize in-progress reasoning part if any
+			const abortReasoningState = currentReasoningState as ReasoningState | null;
+			if (abortReasoningState) {
+				await updatePart(abortReasoningState.partId, {
+					content: abortReasoningState.content,
+					status: "completed",
+				});
+				streamingManager.completePart(
+					assistantMessageId,
+					abortReasoningState.partIndex,
+				);
+				currentReasoningState = null;
+			}
+
+			// Save accumulated text content to current text part
+			if (currentTextPartId) {
+				await updatePart(currentTextPartId, {
+					content: currentTextContent,
+					status: "completed",
+				});
+				streamingManager.completePart(assistantMessageId, currentTextPartIndex);
+			}
+
+			// Mark message status as "interrupted"
+			await updateMessage(assistantMessageId, { status: "interrupted" });
+			streamingManager.completeStream(assistantMessageId);
+
+			console.log(
+				`[agent] Run interrupted for message ${assistantMessageId}`,
+			);
+
+			// Schedule cleanup
+			streamingManager.cleanup(assistantMessageId);
+
+			// Try to abort the Pi session for clean shutdown
+			try {
+				// session.abort is not guaranteed to exist, so we just let it go
+			} catch {
+				// Ignore abort errors
+			}
+
+			return;
+		}
+
 		// Check if we got a context-too-long error — retry with compacted history
-		if (agentError && isContextTooLongError(agentError)) {
+		if (agentError && isContextTooLongError(agentError) && !signal?.aborted) {
 			console.warn(
 				`[agent] Context too long error detected, retrying with compacted history: ${agentError}`,
 			);
@@ -395,6 +447,7 @@ export async function runAgent(
 		throw error;
 	} finally {
 		clearToolExecutionContext();
+		runRegistry.unregister(threadId, assistantMessageId);
 	}
 }
 

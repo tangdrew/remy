@@ -398,11 +398,11 @@ export function ThreadPanel({
 					)}
 					<MessageInput
 						onSend={handleSendMessage}
-						disabled={isStreaming}
+						isStreaming={isStreaming}
 						placeholder={
 							thread.status === "waiting" && thread.waitingType === "question"
 								? "Type your response..."
-								: "Message Remy..."
+								: undefined
 						}
 					/>
 				</div>

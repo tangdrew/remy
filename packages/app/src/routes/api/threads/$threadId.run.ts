@@ -17,6 +17,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { eq } from "drizzle-orm";
 import { createAgent, runAgent } from "@/agent";
+import { runRegistry } from "@/agent/run-registry";
 import { loadProjectSkills, formatSkillsForPrompt } from "@/agent/skills";
 import { generateThreadTitle } from "@/agent/title-generator";
 import { getDb } from "@/db/instance";
@@ -113,6 +114,17 @@ export const Route = createFileRoute("/api/threads/$threadId/run")({
 					`[thread.run] Messages synced, proceeding with agent run`,
 				);
 
+				// Cancel any active run for this thread
+				const cancelledMessageId = runRegistry.cancel(threadId);
+				if (cancelledMessageId) {
+					console.log(`[thread.run] Cancelled active run (message ${cancelledMessageId})`);
+					// Brief delay to let cancellation finalize
+					await new Promise(resolve => setTimeout(resolve, 50));
+				}
+
+				// Register this run and get abort signal
+				const signal = runRegistry.register(threadId, assistantMessageId);
+
 				// Initialize streaming state for the assistant message
 				streamingManager.startStream(assistantMessageId);
 
@@ -188,6 +200,7 @@ IMPORTANT: After calling request_user_input, STOP and wait. Do not continue with
 						assistantMessageId,
 						undefined,
 						agentConfig.systemPrompt,
+						signal,
 					).catch((err: unknown) => {
 						console.error(
 							`[thread.run] Agent run failed for message ${assistantMessageId}:`,
