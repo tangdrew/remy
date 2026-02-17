@@ -295,6 +295,148 @@ const threadMutators = {
 };
 
 /**
+ * Goal mutators
+ */
+const goalMutators = {
+	/**
+	 * Create a new goal
+	 */
+	create: defineMutator(
+		z.object({
+			id: z.string(),
+			name: z.string(),
+			description: z.string().optional(),
+			identity_statement: z.string().optional(),
+			category: z.string().optional(),
+			outcome_metric: z.string().optional(),
+			outcome_target: z.number().optional(),
+			outcome_unit: z.string().optional(),
+			target_date: z.number().optional(),
+			color: z.string().optional(),
+			icon: z.string().optional(),
+			sort_order: z.string().optional(),
+			archived: z.boolean().optional(),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.goals.insert({
+				id: args.id,
+				name: args.name,
+				description: args.description,
+				identity_statement: args.identity_statement,
+				category: args.category,
+				outcome_metric: args.outcome_metric,
+				outcome_target: args.outcome_target,
+				outcome_unit: args.outcome_unit,
+				target_date: args.target_date,
+				color: args.color,
+				icon: args.icon,
+				sort_order: args.sort_order,
+				archived: args.archived ?? false,
+				created_at: args.timestamp,
+				updated_at: args.timestamp,
+			});
+		},
+	),
+
+	/**
+	 * Update an existing goal
+	 */
+	update: defineMutator(
+		z.object({
+			id: z.string(),
+			name: z.string().optional(),
+			description: z.string().optional(),
+			identity_statement: z.string().optional(),
+			category: z.string().optional(),
+			outcome_metric: z.string().optional(),
+			outcome_target: z.number().optional(),
+			outcome_unit: z.string().optional(),
+			target_date: z.number().optional(),
+			color: z.string().optional(),
+			icon: z.string().optional(),
+			sort_order: z.string().optional(),
+			archived: z.boolean().optional(),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.goals.update({
+				id: args.id,
+				name: args.name,
+				description: args.description,
+				identity_statement: args.identity_statement,
+				category: args.category,
+				outcome_metric: args.outcome_metric,
+				outcome_target: args.outcome_target,
+				outcome_unit: args.outcome_unit,
+				target_date: args.target_date,
+				color: args.color,
+				icon: args.icon,
+				sort_order: args.sort_order,
+				archived: args.archived,
+				updated_at: args.timestamp,
+			});
+		},
+	),
+
+	/**
+	 * Delete a goal
+	 */
+	delete: defineMutator(
+		z.object({
+			id: z.string(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.goals.delete({ id: args.id });
+		},
+	),
+};
+
+/**
+ * Goal check-in mutators
+ */
+const goalCheckInMutators = {
+	/**
+	 * Upsert a goal check-in (create or update by goal+date)
+	 */
+	upsert: defineMutator(
+		z.object({
+			id: z.string(),
+			goal_id: z.string(),
+			date: z.string(),
+			value: z.number(),
+			notes: z.string().optional(),
+			source: z.string().optional(),
+			timestamp: z.number(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.goalCheckIns.delete({ id: args.id });
+			await tx.mutate.goalCheckIns.insert({
+				id: args.id,
+				goal_id: args.goal_id,
+				date: args.date,
+				value: args.value,
+				notes: args.notes,
+				source: args.source ?? "manual",
+				created_at: args.timestamp,
+			});
+		},
+	),
+
+	/**
+	 * Delete a goal check-in
+	 */
+	delete: defineMutator(
+		z.object({
+			id: z.string(),
+		}),
+		async ({ tx, args }) => {
+			await tx.mutate.goalCheckIns.delete({ id: args.id });
+		},
+	),
+};
+
+/**
  * Habit mutators
  */
 const habitMutators = {
@@ -316,6 +458,7 @@ const habitMutators = {
 			icon: z.string().optional(),
 			enabled: z.boolean().optional(),
 			sort_order: z.string().optional(),
+			goal_id: z.string().optional(),
 			timestamp: z.number(),
 		}),
 		async ({ tx, args }) => {
@@ -333,6 +476,7 @@ const habitMutators = {
 				icon: args.icon,
 				enabled: args.enabled,
 				sort_order: args.sort_order,
+				goal_id: args.goal_id,
 				created_at: args.timestamp,
 				updated_at: args.timestamp,
 			});
@@ -357,6 +501,7 @@ const habitMutators = {
 			icon: z.string().optional(),
 			enabled: z.boolean().optional(),
 			sort_order: z.string().optional(),
+			goal_id: z.string().optional(),
 			timestamp: z.number(),
 		}),
 		async ({ tx, args }) => {
@@ -374,6 +519,7 @@ const habitMutators = {
 				icon: args.icon,
 				enabled: args.enabled,
 				sort_order: args.sort_order,
+				goal_id: args.goal_id,
 				updated_at: args.timestamp,
 			});
 		},
@@ -1102,6 +1248,8 @@ const approvalMutators = {
 export const mutators = defineMutators({
 	threads: threadMutators,
 	messages: messageMutators,
+	goals: goalMutators,
+	goalCheckIns: goalCheckInMutators,
 	habits: habitMutators,
 	habitEntries: habitEntryMutators,
 	tasks: taskMutators,

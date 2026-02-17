@@ -3,6 +3,7 @@
  */
 
 import { useId, useState } from "react";
+import type { Goal } from "../../types/goal";
 import type { HabitType } from "../../types/habit";
 import { Button } from "../ui/button";
 import {
@@ -35,13 +36,18 @@ interface NewHabitDialogProps {
 		unit?: string;
 		frequency?: string;
 		color?: string;
+		goalId?: string;
 	}) => void;
+	goals?: Goal[];
+	defaultGoalId?: string;
 }
 
 export function NewHabitDialog({
 	open,
 	onOpenChange,
 	onCreateHabit,
+	goals,
+	defaultGoalId,
 }: NewHabitDialogProps) {
 	// Generate unique IDs
 	const nameId = useId();
@@ -52,6 +58,7 @@ export function NewHabitDialog({
 	const unitId = useId();
 	const frequencyId = useId();
 	const colorId = useId();
+	const goalId = useId();
 
 	// Form state
 	const [name, setName] = useState("");
@@ -61,6 +68,7 @@ export function NewHabitDialog({
 	const [unit, setUnit] = useState("");
 	const [frequency, setFrequency] = useState("daily");
 	const [color, setColor] = useState("#3b82f6");
+	const [selectedGoalId, setSelectedGoalId] = useState(defaultGoalId || "");
 
 	const handleSubmit = (e: React.FormEvent) => {
 		e.preventDefault();
@@ -80,6 +88,7 @@ export function NewHabitDialog({
 			unit: trackingType === "quantity" ? unit.trim() || undefined : undefined,
 			frequency,
 			color,
+			goalId: selectedGoalId || undefined,
 		});
 
 		// Reset form
@@ -90,6 +99,7 @@ export function NewHabitDialog({
 		setUnit("");
 		setFrequency("daily");
 		setColor("#3b82f6");
+		setSelectedGoalId(defaultGoalId || "");
 
 		onOpenChange(false);
 	};
@@ -103,6 +113,7 @@ export function NewHabitDialog({
 		setUnit("");
 		setFrequency("daily");
 		setColor("#3b82f6");
+		setSelectedGoalId(defaultGoalId || "");
 
 		onOpenChange(false);
 	};
@@ -209,6 +220,28 @@ export function NewHabitDialog({
 							</SelectContent>
 						</Select>
 					</div>
+
+					{/* Goal (optional) */}
+					{goals && goals.length > 0 && (
+						<div className="space-y-2">
+							<Label htmlFor={goalId}>Goal</Label>
+							<Select value={selectedGoalId} onValueChange={setSelectedGoalId}>
+								<SelectTrigger id={goalId} className="w-full">
+									<SelectValue placeholder="None" />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="">None</SelectItem>
+									{goals
+										.filter((g) => !g.archived)
+										.map((g) => (
+											<SelectItem key={g.id} value={g.id}>
+												{g.name}
+											</SelectItem>
+										))}
+								</SelectContent>
+							</Select>
+						</div>
+					)}
 
 					{/* Color Picker */}
 					<div className="space-y-2">

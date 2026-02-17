@@ -36,6 +36,7 @@ interface HabitCardProps {
 	habit: Habit;
 	entry?: HabitEntry;
 	streak: number;
+	goalName?: string;
 	onCheckIn: (completed: boolean | number) => void;
 	onClick?: () => void;
 	onEdit?: (habit: Habit) => void;
@@ -47,6 +48,7 @@ export function HabitCard({
 	habit,
 	entry,
 	streak,
+	goalName,
 	onCheckIn,
 	onClick,
 	onEdit,
@@ -113,6 +115,14 @@ export function HabitCard({
 					<div className="flex items-center justify-between">
 						<h3 className="font-semibold text-lg">{habit.name}</h3>
 						<div className="flex items-center gap-2">
+							{goalName && (
+								<Badge
+									variant="outline"
+									className="text-xs"
+								>
+									{goalName}
+								</Badge>
+							)}
 							{streak > 0 && (
 								<Badge variant="secondary" className="flex items-center gap-1">
 									🔥 {streak}
