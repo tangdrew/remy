@@ -17,6 +17,7 @@ import { Route as TasksIndexRouteImport } from './routes/tasks/index'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as SchedulesIndexRouteImport } from './routes/schedules/index'
 import { Route as HabitsIndexRouteImport } from './routes/habits/index'
+import { Route as GoalsIndexRouteImport } from './routes/goals/index'
 import { Route as FilesIndexRouteImport } from './routes/files/index'
 import { Route as ChatIndexRouteImport } from './routes/chat/index'
 import { Route as ApprovalsIndexRouteImport } from './routes/approvals/index'
@@ -96,6 +97,11 @@ const SchedulesIndexRoute = SchedulesIndexRouteImport.update({
 const HabitsIndexRoute = HabitsIndexRouteImport.update({
   id: '/habits/',
   path: '/habits/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GoalsIndexRoute = GoalsIndexRouteImport.update({
+  id: '/goals/',
+  path: '/goals/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FilesIndexRoute = FilesIndexRouteImport.update({
@@ -324,6 +330,7 @@ export interface FileRoutesByFullPath {
   '/approvals': typeof ApprovalsIndexRoute
   '/chat': typeof ChatIndexRoute
   '/files': typeof FilesIndexRoute
+  '/goals': typeof GoalsIndexRoute
   '/habits': typeof HabitsIndexRoute
   '/schedules': typeof SchedulesIndexRoute
   '/settings': typeof SettingsIndexRoute
@@ -374,6 +381,7 @@ export interface FileRoutesByTo {
   '/approvals': typeof ApprovalsIndexRoute
   '/chat': typeof ChatIndexRoute
   '/files': typeof FilesIndexRoute
+  '/goals': typeof GoalsIndexRoute
   '/habits': typeof HabitsIndexRoute
   '/schedules': typeof SchedulesIndexRoute
   '/settings': typeof SettingsIndexRoute
@@ -425,6 +433,7 @@ export interface FileRoutesById {
   '/approvals/': typeof ApprovalsIndexRoute
   '/chat/': typeof ChatIndexRoute
   '/files/': typeof FilesIndexRoute
+  '/goals/': typeof GoalsIndexRoute
   '/habits/': typeof HabitsIndexRoute
   '/schedules/': typeof SchedulesIndexRoute
   '/settings/': typeof SettingsIndexRoute
@@ -477,6 +486,7 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/chat'
     | '/files'
+    | '/goals'
     | '/habits'
     | '/schedules'
     | '/settings'
@@ -527,6 +537,7 @@ export interface FileRouteTypes {
     | '/approvals'
     | '/chat'
     | '/files'
+    | '/goals'
     | '/habits'
     | '/schedules'
     | '/settings'
@@ -577,6 +588,7 @@ export interface FileRouteTypes {
     | '/approvals/'
     | '/chat/'
     | '/files/'
+    | '/goals/'
     | '/habits/'
     | '/schedules/'
     | '/settings/'
@@ -628,6 +640,7 @@ export interface RootRouteChildren {
   ApprovalsIndexRoute: typeof ApprovalsIndexRoute
   ChatIndexRoute: typeof ChatIndexRoute
   FilesIndexRoute: typeof FilesIndexRoute
+  GoalsIndexRoute: typeof GoalsIndexRoute
   HabitsIndexRoute: typeof HabitsIndexRoute
   SchedulesIndexRoute: typeof SchedulesIndexRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
@@ -716,6 +729,13 @@ declare module '@tanstack/react-router' {
       path: '/habits'
       fullPath: '/habits'
       preLoaderRoute: typeof HabitsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/goals/': {
+      id: '/goals/'
+      path: '/goals'
+      fullPath: '/goals'
+      preLoaderRoute: typeof GoalsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/files/': {
@@ -1020,6 +1040,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApprovalsIndexRoute: ApprovalsIndexRoute,
   ChatIndexRoute: ChatIndexRoute,
   FilesIndexRoute: FilesIndexRoute,
+  GoalsIndexRoute: GoalsIndexRoute,
   HabitsIndexRoute: HabitsIndexRoute,
   SchedulesIndexRoute: SchedulesIndexRoute,
   SettingsIndexRoute: SettingsIndexRoute,

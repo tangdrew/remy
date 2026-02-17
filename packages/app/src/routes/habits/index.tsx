@@ -18,7 +18,7 @@ import {
 } from "@/components/habits/HabitFilters";
 import { HabitList } from "@/components/habits/HabitList";
 import { NewHabitDialog } from "@/components/habits/NewHabitDialog";
-import { useHabits } from "@/hooks";
+import { useGoals, useHabits } from "@/hooks";
 import { queries, useQuery } from "@/store/zero";
 import type { Habit } from "@/types/habit";
 
@@ -28,10 +28,9 @@ export const Route = createFileRoute("/habits/")({
 	ssr: false,
 	// Preload habits and entries when navigating
 	loader: async ({ context }) => {
-		// Preload all habits and entries for filtering
-		// Guard against Zero not being initialized yet (first render before ZeroInit runs)
 		context.zero?.run(queries.habits.all());
 		context.zero?.run(queries.habitEntries.all());
+		context.zero?.run(queries.goals.active());
 	},
 });
 
@@ -45,6 +44,7 @@ function RouteComponent() {
 		deleteHabit,
 		archiveHabit,
 	} = useHabits();
+	const { goals } = useGoals();
 	const [habitsRows] = useQuery(queries.habits.all());
 	const [selectedHabit, setSelectedHabit] = useState<Habit | null>(null);
 	const [detailModalOpen, setDetailModalOpen] = useState(false);
@@ -140,6 +140,7 @@ function RouteComponent() {
 			<HabitList
 				habits={filteredHabits}
 				entries={entries}
+				goals={goals}
 				onCheckIn={handleCheckIn}
 				onHabitClick={handleHabitClick}
 				onNewHabit={handleNewHabit}
@@ -162,6 +163,7 @@ function RouteComponent() {
 				open={newHabitOpen}
 				onOpenChange={setNewHabitOpen}
 				onCreateHabit={createHabit}
+				goals={goals}
 			/>
 
 			{/* Edit Habit Dialog */}
@@ -171,6 +173,7 @@ function RouteComponent() {
 					open={editHabitOpen}
 					onOpenChange={setEditHabitOpen}
 					onUpdateHabit={updateHabit}
+					goals={goals}
 				/>
 			)}
 		</div>

@@ -4,6 +4,7 @@
 
 export { Dashboard } from "./Dashboard";
 export { DashboardTasks } from "./DashboardTasks";
+export { GoalsProgress } from "./GoalsProgress";
 export { HabitsProgress } from "./HabitsProgress";
 export { QuickStats } from "./QuickStats";
 export { RecentThreads } from "./RecentThreads";

@@ -380,6 +380,45 @@ const habitEntryQueries = {
 	),
 };
 
+// Goal Queries
+const goalQueries = {
+	/**
+	 * Get all goals, ordered by sort order
+	 */
+	all: defineQuery(() => zql.goals.orderBy("sort_order", "asc")),
+
+	/**
+	 * Get active (non-archived) goals
+	 */
+	active: defineQuery(() =>
+		zql.goals.where("archived", false).orderBy("sort_order", "asc"),
+	),
+
+	/**
+	 * Get a single goal by ID
+	 */
+	byId: defineQuery(z.object({ id: z.string() }), ({ args: { id } }) =>
+		zql.goals.where("id", id).limit(1),
+	),
+};
+
+// Goal Check-In Queries
+const goalCheckInQueries = {
+	/**
+	 * Get all goal check-ins, ordered by date descending
+	 */
+	all: defineQuery(() => zql.goalCheckIns.orderBy("date", "desc")),
+
+	/**
+	 * Get check-ins for a specific goal
+	 */
+	byGoal: defineQuery(
+		z.object({ goalId: z.string() }),
+		({ args: { goalId } }) =>
+			zql.goalCheckIns.where("goal_id", goalId).orderBy("date", "desc"),
+	),
+};
+
 // Extension Queries
 const extensionQueries = {
 	/**
@@ -549,6 +588,8 @@ export const queries = defineQueries({
 	tasks: taskQueries,
 	habits: habitQueries,
 	habitEntries: habitEntryQueries,
+	goals: goalQueries,
+	goalCheckIns: goalCheckInQueries,
 	extensions: extensionQueries,
 	toolRegistry: toolRegistryQueries,
 	approvals: approvalQueries,
@@ -566,6 +607,8 @@ export {
 	taskQueries,
 	habitQueries,
 	habitEntryQueries,
+	goalQueries,
+	goalCheckInQueries,
 	extensionQueries,
 	toolRegistryQueries,
 	approvalQueries,

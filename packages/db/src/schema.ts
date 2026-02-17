@@ -276,6 +276,68 @@ export const settings = pgTable("settings", {
 		.defaultNow(),
 });
 
+export const goals = pgTable(
+	"goals",
+	{
+		id: text("id").primaryKey(),
+		name: text("name").notNull(),
+		description: text("description"),
+		identity_statement: text("identity_statement"),
+		category: text("category"),
+
+		// Outcome tracking (optional)
+		outcome_metric: text("outcome_metric"),
+		outcome_target: real("outcome_target"),
+		outcome_unit: text("outcome_unit"),
+
+		// Timeline
+		target_date: timestamp("target_date", { mode: "string" }),
+
+		// Organization
+		color: text("color"),
+		icon: text("icon"),
+		sort_order: text("sort_order"),
+		archived: boolean("archived").default(false).notNull(),
+
+		created_at: timestamp("created_at", { mode: "string" })
+			.notNull()
+			.defaultNow(),
+		updated_at: timestamp("updated_at", { mode: "string" })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => ({
+		archivedIdx: index("idx_goals_archived").on(table.archived),
+	}),
+);
+
+export const goalCheckIns = pgTable(
+	"goal_check_ins",
+	{
+		id: text("id").primaryKey(),
+		goal_id: text("goal_id")
+			.notNull()
+			.references(() => goals.id, { onDelete: "cascade" }),
+		date: text("date").notNull(),
+		value: real("value").notNull(),
+		notes: text("notes"),
+		source: text("source"),
+		created_at: timestamp("created_at", { mode: "string" })
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => ({
+		goalDateIdx: index("idx_goal_check_ins_goal_date").on(
+			table.goal_id,
+			table.date,
+		),
+		uniqueGoalDate: unique("uq_goal_check_ins_goal_date").on(
+			table.goal_id,
+			table.date,
+		),
+	}),
+);
+
 export const habits = pgTable(
 	"habits",
 	{
@@ -292,6 +354,9 @@ export const habits = pgTable(
 		icon: text("icon"),
 		enabled: boolean("enabled").default(true).notNull(),
 		sort_order: text("sort_order"),
+		goal_id: text("goal_id").references(() => goals.id, {
+			onDelete: "set null",
+		}),
 		created_at: timestamp("created_at", { mode: "string" })
 			.notNull()
 			.defaultNow(),
@@ -389,6 +454,12 @@ export type NewApproval = typeof approvals.$inferInsert;
 
 export type Setting = typeof settings.$inferSelect;
 export type NewSetting = typeof settings.$inferInsert;
+
+export type Goal = typeof goals.$inferSelect;
+export type NewGoal = typeof goals.$inferInsert;
+
+export type GoalCheckIn = typeof goalCheckIns.$inferSelect;
+export type NewGoalCheckIn = typeof goalCheckIns.$inferInsert;
 
 export type Habit = typeof habits.$inferSelect;
 export type NewHabit = typeof habits.$inferInsert;

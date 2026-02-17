@@ -21,6 +21,7 @@ interface CreateHabitInput {
 	type: HabitType;
 	target?: number;
 	unit?: string;
+	goalId?: string;
 }
 
 interface LogEntryInput {
@@ -70,6 +71,7 @@ function convertZeroHabitToApp(row: any): Habit {
 		type,
 		target: row.target_value ?? undefined,
 		unit: row.unit ?? undefined,
+		goalId: row.goal_id ?? undefined,
 		createdAt: row.created_at ? new Date(row.created_at) : new Date(),
 		archived: !row.enabled,
 	};
@@ -147,6 +149,7 @@ export function useHabits(): UseHabitsReturn {
 					target_value: input.target,
 					unit: input.unit,
 					enabled: true,
+					goal_id: input.goalId,
 					timestamp,
 				}),
 			);
@@ -158,6 +161,7 @@ export function useHabits(): UseHabitsReturn {
 				type: input.type,
 				target: input.target,
 				unit: input.unit,
+				goalId: input.goalId,
 				createdAt: new Date(timestamp),
 				archived: false,
 			};
@@ -185,6 +189,7 @@ export function useHabits(): UseHabitsReturn {
 			if (updates.unit !== undefined) coreUpdates.unit = updates.unit;
 			if (updates.archived !== undefined)
 				coreUpdates.enabled = !updates.archived;
+			if (updates.goalId !== undefined) coreUpdates.goal_id = updates.goalId;
 
 			zero.mutate(mutators.habits.update(coreUpdates));
 		},

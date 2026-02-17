@@ -3,6 +3,7 @@
  */
 
 export { useApprovals } from "./use-approvals";
+export { useGoals } from "./use-goals";
 export { useHabits } from "./use-habits";
 export { useMessageStream } from "./use-message-stream";
 export { useIsMobile } from "./use-mobile";

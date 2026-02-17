@@ -5,13 +5,14 @@
  * - DashboardHeader (inline): Greeting + date
  * - QuickStats: 3 stat cards row
  * - DashboardTasks: Today's focus task list
- * - Two-column grid: HabitsProgress + RecentThreads
- * - UpcomingSchedules: Next 3 enabled schedules
+ * - Two-column grid: GoalsProgress + HabitsProgress
+ * - Two-column grid: RecentThreads + UpcomingSchedules
  */
 
 import { format } from "date-fns";
 import { useMemo } from "react";
 import { DashboardTasks } from "./DashboardTasks";
+import { GoalsProgress } from "./GoalsProgress";
 import { HabitsProgress } from "./HabitsProgress";
 import { QuickStats } from "./QuickStats";
 import { RecentThreads } from "./RecentThreads";
@@ -59,12 +60,15 @@ export function Dashboard() {
 
 			{/* Two-column grid */}
 			<div className="grid gap-6 md:grid-cols-2">
+				<GoalsProgress />
 				<HabitsProgress />
-				<RecentThreads />
 			</div>
 
-			{/* Upcoming Schedules */}
-			<UpcomingSchedules />
+			{/* Second row */}
+			<div className="grid gap-6 md:grid-cols-2">
+				<RecentThreads />
+				<UpcomingSchedules />
+			</div>
 		</div>
 	);
 }
