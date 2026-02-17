@@ -41,7 +41,7 @@ function rowToMessage(row: MessageRow): Message {
  * TODO: Move to @remy/core once Message type is updated
  */
 export interface MessageWithStatus extends Message {
-	status: "streaming" | "completed" | "error";
+	status: "streaming" | "completed" | "error" | "interrupted";
 	error?: string;
 }
 
@@ -54,7 +54,7 @@ function rowToMessageWithStatus(row: MessageRow): MessageWithStatus {
 		threadId: row.thread_id,
 		role: row.role as MessageRole,
 		content: row.content,
-		status: row.status as "streaming" | "completed" | "error",
+		status: row.status as "streaming" | "completed" | "error" | "interrupted",
 		error: row.error ?? undefined,
 		createdAt: new Date(row.created_at),
 	};
@@ -95,7 +95,7 @@ export async function updateMessage(
 	id: string,
 	input: {
 		content?: string;
-		status?: "streaming" | "completed" | "error";
+		status?: "streaming" | "completed" | "error" | "interrupted";
 		error?: string;
 	},
 ): Promise<MessageWithStatus | null> {
