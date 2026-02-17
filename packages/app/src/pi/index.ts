@@ -244,6 +244,7 @@ export function translatePiEvent(piEvent: any): AgentEvent | null {
 export async function* piEventStream(
 	session: any,
 	promptPromise: Promise<void>,
+	signal?: AbortSignal,
 ): AsyncIterable<AgentEvent> {
 	const queue: AgentEvent[] = [];
 	let resolveWaiting: ((value: AgentEvent | null) => void) | null = null;
@@ -264,6 +265,16 @@ export async function* piEventStream(
 			queue.push(translated);
 		}
 	});
+
+	// Wire abort signal to unblock the waiting promise
+	const onAbort = () => {
+		done = true;
+		if (resolveWaiting) {
+			resolveWaiting({ type: "done", reason: "stop", timestamp: new Date() });
+			resolveWaiting = null;
+		}
+	};
+	signal?.addEventListener("abort", onAbort, { once: true });
 
 	// Handle prompt completion (agent might end without an agent_end event in some cases)
 	promptPromise
@@ -308,6 +319,7 @@ export async function* piEventStream(
 
 	try {
 		while (true) {
+			if (signal?.aborted) break;
 			if (queue.length > 0) {
 				const event = queue.shift()!;
 				yield event;
@@ -321,11 +333,13 @@ export async function* piEventStream(
 					},
 				);
 				if (!event) break;
+				if (signal?.aborted) break;
 				yield event;
 				if (event.type === "done") break;
 			}
 		}
 	} finally {
+		signal?.removeEventListener("abort", onAbort);
 		unsubscribe();
 	}
 }
@@ -410,7 +424,7 @@ export function injectConversationHistory(
 			} as UserMessage);
 			count++;
 		} else if (msg.role === "assistant") {
-			// Include error messages too — skipping them can cause consecutive
+			// Include error and interrupted messages too — skipping them can cause consecutive
 			// user messages which violates the alternating-turns requirement.
 			const piMessages = convertAssistantToPiMessages(msg, toolResultLimit);
 			if (piMessages.length > 0) {
@@ -424,6 +438,19 @@ export function injectConversationHistory(
 				agent.appendMessage({
 					role: "assistant",
 					content: [{ type: "text", text: "[Error during processing]" }],
+					api: "anthropic-messages",
+					provider: "anthropic",
+					model: "unknown",
+					usage: ZERO_USAGE,
+					stopReason: "stop",
+					timestamp: new Date(msg.createdAt).getTime(),
+				} as AssistantMessage);
+				count++;
+			} else if (msg.status === "interrupted") {
+				// Interrupted message with no content (interrupted before any text)
+				agent.appendMessage({
+					role: "assistant",
+					content: [{ type: "text", text: "[Response interrupted by user]" }],
 					api: "anthropic-messages",
 					provider: "anthropic",
 					model: "unknown",
@@ -582,6 +609,24 @@ function convertAssistantToPiMessages(
 				timestamp,
 			} as ToolResultMessage);
 		}
+	}
+
+	// Filter out orphaned tool calls (tool_call with no matching tool_result,
+	// which can happen when a run is interrupted mid-tool-execution).
+	// The LLM expects every toolCall to have a corresponding toolResult.
+	const toolCallIds = new Set(
+		accumulator
+			.filter((c) => c.type === "toolCall")
+			.map((c) => (c as { id: string }).id),
+	);
+	const pendingResultIds = new Set(
+		pendingResults.map((r) => r.toolCallId),
+	);
+	if (toolCallIds.size > pendingResultIds.size) {
+		// Some tool calls have no results — remove them from accumulator
+		accumulator = accumulator.filter(
+			(c) => c.type !== "toolCall" || pendingResultIds.has((c as { id: string }).id),
+		);
 	}
 
 	// Flush remaining accumulated content

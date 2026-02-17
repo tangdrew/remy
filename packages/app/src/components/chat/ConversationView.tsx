@@ -105,7 +105,7 @@ export function ConversationView({
 			{/* Input */}
 			<div className="p-4 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-t border-border/40 flex-shrink-0">
 				<div className="max-w-3xl mx-auto">
-					<MessageInput onSend={onSendMessage} disabled={isStreaming} />
+					<MessageInput onSend={onSendMessage} isStreaming={isStreaming} />
 				</div>
 			</div>
 		</div>

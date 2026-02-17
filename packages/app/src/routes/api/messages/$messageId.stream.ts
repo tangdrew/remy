@@ -45,8 +45,8 @@ export const Route = createFileRoute("/api/messages/$messageId/stream")({
 						);
 					}
 
-					// If message is already completed, return all parts immediately
-					if (message.status === "completed") {
+					// If message is already completed or interrupted, return all parts immediately
+					if (message.status === "completed" || message.status === "interrupted") {
 						console.log(
 							`[message.stream] Message ${messageId} already completed, sending all parts`,
 						);

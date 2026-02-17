@@ -10,16 +10,26 @@ import { Textarea } from "@/components/ui/textarea";
 interface MessageInputProps {
 	onSend: (message: string) => void;
 	disabled?: boolean;
+	isStreaming?: boolean;
 	placeholder?: string;
 }
 
 export function MessageInput({
 	onSend,
 	disabled = false,
-	placeholder = "Message Remy...",
+	isStreaming = false,
+	placeholder,
 }: MessageInputProps) {
 	const [message, setMessage] = useState("");
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+	// Input is only disabled when explicitly disabled AND not streaming
+	// During streaming, the input stays enabled for mid-turn steering
+	const inputDisabled = disabled && !isStreaming;
+
+	const defaultPlaceholder = isStreaming
+		? "Send a message to redirect..."
+		: "Message Remy...";
 
 	// Auto-resize textarea
 	useEffect(() => {
@@ -30,7 +40,7 @@ export function MessageInput({
 	}, [message]);
 
 	const handleSend = () => {
-		if (message.trim() && !disabled) {
+		if (message.trim() && !inputDisabled) {
 			onSend(message.trim());
 			setMessage("");
 		}
@@ -50,15 +60,15 @@ export function MessageInput({
 				value={message}
 				onChange={(e) => setMessage(e.target.value)}
 				onKeyDown={handleKeyDown}
-				placeholder={placeholder}
-				disabled={disabled}
+				placeholder={placeholder || defaultPlaceholder}
+				disabled={inputDisabled}
 				className="min-h-[44px] max-h-[200px] w-full resize-none border-none bg-transparent px-4 py-3 text-sm focus-visible:ring-0 placeholder:text-muted-foreground/50 shadow-none"
 				rows={1}
 			/>
 			<div className="absolute right-2 bottom-2">
 				<Button
 					onClick={handleSend}
-					disabled={disabled || !message.trim()}
+					disabled={inputDisabled || !message.trim()}
 					size="icon"
 					className="h-8 w-8 rounded-lg transition-all"
 				>
