@@ -20,7 +20,8 @@ import { getAllRegisteredTools, getWorkerForTool, getToolDefinition } from "@/pi
  * Core tool names (built-in tools that are not from workers or extensions)
  */
 const CORE_TOOL_NAMES = new Set([
-	"update_plan_step",
+	"read_plan",
+	"update_plan",
 	"request_user_input",
 	"create_thread",
 	"switch_thread",

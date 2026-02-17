@@ -88,7 +88,7 @@ export const Route = createFileRoute("/api/threads/$threadId/analyze")({
 					);
 
 					console.log(
-						`[thread.analyze] Plan generated with ${plan.steps.length} steps, confidence: ${plan.confidence}`,
+						`[thread.analyze] Plan generated (markdown, ${plan.markdown.length} chars)`,
 					);
 
 					// Update thread with plan and status

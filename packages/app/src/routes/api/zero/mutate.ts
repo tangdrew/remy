@@ -35,6 +35,7 @@ interface PendingPlanGeneration {
 	threadId: string;
 	title: string;
 	context?: string;
+	mode: "analyze" | "auto_approve";
 }
 
 // Create ZQL database adapter for server-side mutations
@@ -141,19 +142,20 @@ export const Route = createFileRoute("/api/zero/mutate")({
 										);
 									}
 
-									// Check if this is a threads.assignToAI mutation with analyze mode
-									// If so, queue plan generation for after the mutation completes
+									// Check if this is a threads.assignToAI mutation that needs plan generation
+									// Both "analyze" and "auto_approve" modes generate plans
 									if (
 										mutatorName === "threads.assignToAI" &&
-										args?.mode === "analyze"
+										(args?.mode === "analyze" || args?.mode === "auto_approve")
 									) {
 										pendingPlanGenerations.push({
 											threadId: args.id,
 											title: args.title,
 											context: args.context,
+											mode: args.mode,
 										});
 										console.log(
-											`[zero.mutate] Queued plan generation for thread: ${args.id}`,
+											`[zero.mutate] Queued plan generation for thread: ${args.id} (mode: ${args.mode})`,
 										);
 									}
 								} catch (err) {
@@ -186,10 +188,12 @@ export const Route = createFileRoute("/api/zero/mutate")({
 					}
 
 					// Fire off plan generation asynchronously (fire-and-forget)
-					// This generates the plan for threads created with assignToAI in analyze mode
+					// This generates the plan for threads created with assignToAI
+					// For "analyze" mode: generate plan and wait for user approval
+					// For "auto_approve" mode: generate plan, auto-approve, and trigger agent run
 					for (const planRequest of pendingPlanGenerations) {
 						console.log(
-							`[zero.mutate] Triggering plan generation for thread: ${planRequest.threadId}`,
+							`[zero.mutate] Triggering plan generation for thread: ${planRequest.threadId} (mode: ${planRequest.mode})`,
 						);
 						// Fire and forget - don't await
 						generateThreadPlan(
@@ -199,8 +203,7 @@ export const Route = createFileRoute("/api/zero/mutate")({
 						)
 							.then(async (plan) => {
 								console.log(
-									`[zero.mutate] Plan generated for thread ${planRequest.threadId}:`,
-									plan,
+									`[zero.mutate] Plan generated for thread ${planRequest.threadId} (markdown, ${plan.markdown.length} chars)`,
 								);
 								// Update the thread with the generated plan
 								const db = getDb();
@@ -211,6 +214,83 @@ export const Route = createFileRoute("/api/zero/mutate")({
 								console.log(
 									`[zero.mutate] Plan saved to thread ${planRequest.threadId}`,
 								);
+
+								// For auto_approve: immediately approve and trigger execution
+								if (planRequest.mode === "auto_approve") {
+									const now = new Date().toISOString();
+									await db
+										.update(threads)
+										.set({
+											status: "active",
+											plan_approved_at: now,
+											updated_at: now,
+										})
+										.where(eq(threads.id, planRequest.threadId));
+
+									console.log(
+										`[zero.mutate] Auto-approved plan for thread ${planRequest.threadId}, triggering agent run`,
+									);
+
+									// Create messages and trigger agent run
+									const { generateId } = await import("@/lib/hub-client");
+									const { createMessage } = await import("@/db/queries/messages");
+									const { createPart } = await import("@/db/queries/message-parts");
+
+									const userMessageId = generateId("msg");
+									const assistantMessageId = generateId("msg");
+									const userPartId = generateId("part");
+									const userContent = "Execute the approved plan.";
+
+									await createMessage({
+										id: userMessageId,
+										threadId: planRequest.threadId,
+										role: "user",
+										content: "",
+										status: "completed",
+									});
+									await createPart({
+										id: userPartId,
+										messageId: userMessageId,
+										partIndex: 0,
+										type: "text",
+										status: "completed",
+										content: userContent,
+									});
+									await createMessage({
+										id: assistantMessageId,
+										threadId: planRequest.threadId,
+										role: "assistant",
+										content: "",
+										status: "streaming",
+									});
+
+									// Trigger the run
+									const baseUrl = process.env.APP_URL || "http://localhost:3000";
+									try {
+										const runResponse = await fetch(
+											`${baseUrl}/api/threads/${planRequest.threadId}/run`,
+											{
+												method: "POST",
+												headers: { "Content-Type": "application/json" },
+												body: JSON.stringify({
+													assistantMessageId,
+													userMessageId,
+													userContent,
+												}),
+											},
+										);
+										if (!runResponse.ok) {
+											console.error(
+												`[zero.mutate] Failed to trigger run for auto-approved thread ${planRequest.threadId}: ${runResponse.status}`,
+											);
+										}
+									} catch (runErr) {
+										console.error(
+											`[zero.mutate] Failed to trigger run for auto-approved thread ${planRequest.threadId}:`,
+											runErr,
+										);
+									}
+								}
 							})
 							.catch((err) => {
 								console.error(

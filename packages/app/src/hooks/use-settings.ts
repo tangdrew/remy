@@ -7,7 +7,7 @@
 
 import { useCallback, useMemo } from "react";
 import { mutators, queries, useQuery, useZero } from "../store/zero";
-import type { LLMConfig, Setting } from "../types/settings";
+import type { AuthStatusInfo, LLMConfig, Setting } from "../types/settings";
 import { SETTING_KEYS } from "../types/settings";
 import type { PermissionConfig, ToolConfig } from "../types/tool";
 
@@ -33,6 +33,11 @@ interface UseSettingsReturn {
 	 * Get LLM provider/model configuration
 	 */
 	llmConfig: LLMConfig | null;
+
+	/**
+	 * Get auth status for the configured provider
+	 */
+	authStatus: AuthStatusInfo | null;
 
 	/**
 	 * Update a setting
@@ -121,6 +126,12 @@ export function useSettings(): UseSettingsReturn {
 		return value ? (value as LLMConfig) : null;
 	}, [settingsMap]);
 
+	// Auth status for configured provider
+	const authStatus = useMemo(() => {
+		const value = settingsMap.get(SETTING_KEYS.AUTH_STATUS);
+		return value ? (value as AuthStatusInfo) : null;
+	}, [settingsMap]);
+
 	const updateSetting = useCallback(
 		(key: string, value: unknown) => {
 			const timestamp = Date.now();
@@ -173,6 +184,7 @@ export function useSettings(): UseSettingsReturn {
 		toolDefaults,
 		permissionConfig,
 		llmConfig,
+		authStatus,
 		updateSetting,
 		updateToolDefaults,
 		updatePermissionConfig,
