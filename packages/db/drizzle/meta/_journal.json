@@ -57,6 +57,13 @@
       "when": 1770405368689,
       "tag": "0007_cheerful_jane_foster",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1771352136519,
+      "tag": "0008_solid_sentinels",
+      "breakpoints": true
     }
   ]
 }

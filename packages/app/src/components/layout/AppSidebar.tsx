@@ -20,6 +20,7 @@ import {
 	Settings,
 	ShieldCheck,
 	Sun,
+	Target,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -73,6 +74,12 @@ const navItems: NavItem[] = [
 		icon: Activity,
 		url: "/habits",
 		shortcut: { prefix: "G", key: "H" },
+	},
+	{
+		title: "Goals",
+		icon: Target,
+		url: "/goals",
+		shortcut: { prefix: "G", key: "G" },
 	},
 	{
 		title: "Schedules",

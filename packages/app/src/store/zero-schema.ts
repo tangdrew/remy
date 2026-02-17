@@ -126,6 +126,129 @@ const extensionsTable = {
   },
   primaryKey: ["id"],
 } as const;
+const goalCheckInsTable = {
+  name: "goalCheckIns",
+  columns: {
+    id: {
+      type: "string",
+      optional: false,
+      customType: null as unknown as string,
+    },
+    goal_id: {
+      type: "string",
+      optional: false,
+      customType: null as unknown as string,
+    },
+    date: {
+      type: "string",
+      optional: false,
+      customType: null as unknown as string,
+    },
+    value: {
+      type: "number",
+      optional: false,
+      customType: null as unknown as number,
+    },
+    notes: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
+    source: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
+    created_at: {
+      type: "number",
+      optional: true,
+      customType: null as unknown as number,
+    },
+  },
+  primaryKey: ["id"],
+  serverName: "goal_check_ins",
+} as const;
+const goalsTable = {
+  name: "goals",
+  columns: {
+    id: {
+      type: "string",
+      optional: false,
+      customType: null as unknown as string,
+    },
+    name: {
+      type: "string",
+      optional: false,
+      customType: null as unknown as string,
+    },
+    description: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
+    identity_statement: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
+    category: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
+    outcome_metric: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
+    outcome_target: {
+      type: "number",
+      optional: true,
+      customType: null as unknown as number,
+    },
+    outcome_unit: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
+    target_date: {
+      type: "number",
+      optional: true,
+      customType: null as unknown as number,
+    },
+    color: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
+    icon: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
+    sort_order: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
+    archived: {
+      type: "boolean",
+      optional: true,
+      customType: null as unknown as boolean,
+    },
+    created_at: {
+      type: "number",
+      optional: true,
+      customType: null as unknown as number,
+    },
+    updated_at: {
+      type: "number",
+      optional: true,
+      customType: null as unknown as number,
+    },
+  },
+  primaryKey: ["id"],
+} as const;
 const habitEntriesTable = {
   name: "habitEntries",
   columns: {
@@ -232,6 +355,11 @@ const habitsTable = {
       customType: null as unknown as boolean,
     },
     sort_order: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
+    goal_id: {
       type: "string",
       optional: true,
       customType: null as unknown as string,
@@ -919,6 +1047,8 @@ export const schema = {
   tables: {
     approvals: approvalsTable,
     extensions: extensionsTable,
+    goalCheckIns: goalCheckInsTable,
+    goals: goalsTable,
     habitEntries: habitEntriesTable,
     habits: habitsTable,
     messageParts: messagePartsTable,
@@ -955,6 +1085,20 @@ export type Approval = Row["approvals"];
  * @deprecated Use Row["extensions"] instead from "@rocicorp/zero".
  */
 export type Extension = Row["extensions"];
+/**
+ * Represents a row from the "goalCheckIns" table.
+ * This type is auto-generated from your Drizzle schema definition.
+ *
+ * @deprecated Use Row["goalCheckIns"] instead from "@rocicorp/zero".
+ */
+export type GoalCheckIn = Row["goalCheckIns"];
+/**
+ * Represents a row from the "goals" table.
+ * This type is auto-generated from your Drizzle schema definition.
+ *
+ * @deprecated Use Row["goals"] instead from "@rocicorp/zero".
+ */
+export type Goal = Row["goals"];
 /**
  * Represents a row from the "habitEntries" table.
  * This type is auto-generated from your Drizzle schema definition.

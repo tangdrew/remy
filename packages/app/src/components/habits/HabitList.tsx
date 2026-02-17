@@ -4,6 +4,7 @@
 
 import { format } from "date-fns";
 import { calculateStreak } from "../../lib/streak-utils";
+import type { Goal } from "../../types/goal";
 import type { Habit, HabitEntry } from "../../types/habit";
 import { Button } from "../ui/button";
 import { HabitCard } from "./HabitCard";
@@ -11,6 +12,7 @@ import { HabitCard } from "./HabitCard";
 interface HabitListProps {
 	habits: Habit[];
 	entries: HabitEntry[];
+	goals?: Goal[];
 	onCheckIn: (habitId: string, completed: boolean | number) => void;
 	onHabitClick: (habit: Habit) => void;
 	onNewHabit: () => void;
@@ -22,6 +24,7 @@ interface HabitListProps {
 export function HabitList({
 	habits,
 	entries,
+	goals,
 	onCheckIn,
 	onHabitClick,
 	onNewHabit,
@@ -31,6 +34,7 @@ export function HabitList({
 }: HabitListProps) {
 	const today = format(new Date(), "yyyy-MM-dd");
 	const activeHabits = habits.filter((h) => !h.archived);
+	const goalMap = new Map(goals?.map((g) => [g.id, g.name]) ?? []);
 
 	return (
 		<div className="space-y-4">
@@ -57,6 +61,7 @@ export function HabitList({
 								habit={habit}
 								entry={todayEntry}
 								streak={streak}
+								goalName={habit.goalId ? goalMap.get(habit.goalId) : undefined}
 								onCheckIn={(completed) => onCheckIn(habit.id, completed)}
 								onClick={() => onHabitClick(habit)}
 								onEdit={onEdit}

@@ -10,6 +10,7 @@ export interface Habit {
 	type: HabitType;
 	target?: number; // for quantity type
 	unit?: string; // e.g., 'minutes', 'miles', 'pages'
+	goalId?: string;
 	createdAt: Date;
 	archived: boolean;
 }

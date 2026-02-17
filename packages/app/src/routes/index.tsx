@@ -20,6 +20,8 @@ export const Route = createFileRoute("/")({
 		context.zero?.run(queries.threads.all());
 		context.zero?.run(queries.habits.all());
 		context.zero?.run(queries.habitEntries.all());
+		context.zero?.run(queries.goals.all());
+		context.zero?.run(queries.goalCheckIns.all());
 		context.zero?.run(queries.schedules.all());
 		context.zero?.run(queries.workers.all());
 		context.zero?.run(queries.approvals.pending());
