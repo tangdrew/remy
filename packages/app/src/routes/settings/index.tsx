@@ -12,6 +12,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { ToolWithAccessLevel } from "@/components/settings/ToolConfigPanel";
 import { ToolConfigPanel } from "@/components/settings/ToolConfigPanel";
 import { useTheme } from "@/components/ThemeProvider";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
@@ -42,8 +43,13 @@ export const Route = createFileRoute("/settings/")({
 function SettingsPage() {
 	const { theme, setTheme } = useTheme();
 	const themeId = useId();
-	const { toolDefaults, updateToolDefaults, llmConfig, updateLLMConfig } =
-		useSettings();
+	const {
+		toolDefaults,
+		updateToolDefaults,
+		llmConfig,
+		updateLLMConfig,
+		authStatus,
+	} = useSettings();
 	const zero = useZero();
 
 	// Query extensions from Zero
@@ -66,6 +72,11 @@ function SettingsPage() {
 			.then((r) => r.json())
 			.then((data) => setProviders(data.providers || []))
 			.catch(console.error);
+	}, []);
+
+	// Sync auth status on mount
+	useEffect(() => {
+		fetch("/api/auth/sync", { method: "POST" }).catch(console.error);
 	}, []);
 
 	// Load models when provider changes
@@ -233,9 +244,31 @@ function SettingsPage() {
 						<CardTitle className="flex items-center gap-2">
 							<Bot className="h-5 w-5" />
 							LLM Provider
+							{authStatus && (
+								<>
+									{authStatus.type === "oauth" && (
+										<Badge variant="default">Claude Max</Badge>
+									)}
+									{authStatus.type === "api_key" && (
+										<Badge variant="secondary">API Key</Badge>
+									)}
+									{authStatus.type === "env" && (
+										<Badge variant="secondary">Environment Variable</Badge>
+									)}
+									{authStatus.type === "none" && (
+										<Badge variant="destructive">Not Configured</Badge>
+									)}
+								</>
+							)}
 						</CardTitle>
 						<CardDescription>
 							Choose which AI provider and model to use for agent conversations
+							{authStatus?.type === "oauth" && authStatus.expires && (
+								<span className="text-muted-foreground block text-xs mt-1">
+									OAuth token expires{" "}
+									{new Date(authStatus.expires).toLocaleDateString()}
+								</span>
+							)}
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-4">

@@ -7,6 +7,7 @@
  * - View and respond to blocked threads
  */
 
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { format, formatDistanceToNow } from "date-fns";
 import {
@@ -35,8 +36,9 @@ import { Separator } from "@/components/ui/separator";
 import type { TaskWithExecution } from "@/hooks/use-orchestrator-data";
 import { cn } from "@/lib/utils";
 import { mutators, useZero } from "@/store/zero";
-import type { Thread } from "@/types/thread";
+import type { MarkdownPlan, PlanData, Thread } from "@/types/thread";
 import { PlanAnalysisCard } from "./PlanAnalysisCard";
+import { PlanEditor } from "./PlanEditor";
 
 interface OrchestratorTaskModalProps {
 	task: TaskWithExecution | null;
@@ -90,6 +92,7 @@ export function OrchestratorTaskModal({
 	onMarkComplete,
 }: OrchestratorTaskModalProps) {
 	const zero = useZero();
+	const [editingThreadId, setEditingThreadId] = useState<string | null>(null);
 
 	if (!task) return null;
 
@@ -138,11 +141,28 @@ export function OrchestratorTaskModal({
 	};
 
 	const handleEditPlan = (threadId: string) => {
-		// TODO: Open plan editor modal
-		console.log("Edit plan for thread:", threadId);
+		setEditingThreadId(threadId);
 	};
 
+	const handleSavePlan = async (threadId: string, plan: MarkdownPlan) => {
+		try {
+			await fetch(`/api/threads/${threadId}/plan`, {
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ plan }),
+			});
+		} catch (error) {
+			console.error("Failed to save plan:", error);
+		}
+		setEditingThreadId(null);
+	};
+
+	const editingThread = editingThreadId
+		? threads.find((t) => t.id === editingThreadId)
+		: null;
+
 	return (
+		<>
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
 				<DialogHeader>
@@ -348,6 +368,20 @@ export function OrchestratorTaskModal({
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>
+
+			{/* Plan Editor Modal */}
+			{editingThread?.plan && (
+				<PlanEditor
+					plan={editingThread.plan as PlanData}
+					open={!!editingThreadId}
+					onOpenChange={(isOpen) => {
+						if (!isOpen) setEditingThreadId(null);
+					}}
+					onSave={(plan) => handleSavePlan(editingThread.id, plan)}
+					onCancel={() => setEditingThreadId(null)}
+				/>
+			)}
+		</>
 	);
 }
 

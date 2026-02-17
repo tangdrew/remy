@@ -48,16 +48,17 @@ export function createServerMutators(asyncTasks: AsyncTask[]) {
 					taskId: z.string(),
 					title: z.string(),
 					context: z.string().optional(),
-					mode: z.enum(["analyze", "immediate"]),
+					mode: z.enum(["analyze", "immediate", "auto_approve"]),
 					timestamp: z.number(),
 				}),
 				async ({ tx, args }) => {
 					// First, run the base mutation to insert the thread
+					const needsPlan = args.mode === "analyze" || args.mode === "auto_approve";
 					await tx.mutate.threads.insert({
 						id: args.id,
 						task_id: args.taskId,
 						title: args.title,
-						status: args.mode === "analyze" ? "planning" : "active",
+						status: needsPlan ? "planning" : "active",
 						source_type: "orchestrator",
 						assigned_at: args.timestamp,
 						assigned_by: "user",
@@ -65,25 +66,23 @@ export function createServerMutators(asyncTasks: AsyncTask[]) {
 						updated_at: args.timestamp,
 					});
 
-					// If mode is "analyze", schedule async plan generation
-					if (args.mode === "analyze") {
+					// If mode needs plan generation, schedule it
+					if (needsPlan) {
 						asyncTasks.push(async () => {
 							console.log(
-								`[server-mutators] Generating plan for thread ${args.id}`,
+								`[server-mutators] Generating plan for thread ${args.id} (mode: ${args.mode})`,
 							);
 							try {
-								// Generate the plan using AI
 								const plan = await generateThreadPlan(
 									args.title,
-									undefined, // taskDescription - could be fetched from task
+									undefined,
 									args.context,
 								);
 
 								console.log(
-									`[server-mutators] Plan generated with ${plan.steps.length} steps, confidence: ${plan.confidence}`,
+									`[server-mutators] Plan generated (markdown, ${plan.markdown.length} chars)`,
 								);
 
-								// Update the thread with the generated plan
 								const db = getDb();
 								await db
 									.update(threads)
@@ -97,13 +96,88 @@ export function createServerMutators(asyncTasks: AsyncTask[]) {
 								console.log(
 									`[server-mutators] Thread ${args.id} updated with plan`,
 								);
+
+								// For auto_approve: immediately approve and trigger execution
+								if (args.mode === "auto_approve") {
+									const now = new Date().toISOString();
+									await db
+										.update(threads)
+										.set({
+											status: "active",
+											plan_approved_at: now,
+											updated_at: now,
+										})
+										.where(eq(threads.id, args.id));
+
+									console.log(
+										`[server-mutators] Auto-approved plan for thread ${args.id}, triggering agent run`,
+									);
+
+									// Trigger agent run via the API endpoint
+									const baseUrl = process.env.APP_URL || "http://localhost:3000";
+									const { generateId } = await import("@/lib/hub-client");
+									const userMessageId = generateId("msg");
+									const assistantMessageId = generateId("msg");
+									const userPartId = generateId("part");
+									const userContent = "Execute the approved plan.";
+
+									// Create messages via Zero mutate endpoint
+									const { createMessage } = await import("@/db/queries/messages");
+									const { createPart } = await import("@/db/queries/message-parts");
+									await createMessage({
+										id: userMessageId,
+										threadId: args.id,
+										role: "user",
+										content: "",
+										status: "completed",
+									});
+									await createPart({
+										id: userPartId,
+										messageId: userMessageId,
+										partIndex: 0,
+										type: "text",
+										status: "completed",
+										content: userContent,
+									});
+									await createMessage({
+										id: assistantMessageId,
+										threadId: args.id,
+										role: "assistant",
+										content: "",
+										status: "streaming",
+									});
+
+									// Trigger the run
+									try {
+										const response = await fetch(
+											`${baseUrl}/api/threads/${args.id}/run`,
+											{
+												method: "POST",
+												headers: { "Content-Type": "application/json" },
+												body: JSON.stringify({
+													assistantMessageId,
+													userMessageId,
+													userContent,
+												}),
+											},
+										);
+										if (!response.ok) {
+											console.error(
+												`[server-mutators] Failed to trigger run for auto-approved thread ${args.id}: ${response.status}`,
+											);
+										}
+									} catch (err) {
+										console.error(
+											`[server-mutators] Failed to trigger run for auto-approved thread ${args.id}:`,
+											err,
+										);
+									}
+								}
 							} catch (error) {
 								console.error(
 									`[server-mutators] Failed to generate plan for thread ${args.id}:`,
 									error instanceof Error ? error.message : error,
 								);
-								// Plan generation failed - thread stays in "planning" state
-								// but without a plan. User can see this and retry.
 							}
 						});
 					}

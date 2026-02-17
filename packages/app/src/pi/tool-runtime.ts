@@ -26,6 +26,9 @@ import { threads } from "@/db/schema";
 import { jsonSchemaToTypeBox } from "@/pi/tool-adapter";
 import type { PiToolDefinition } from "@/agent/worker-tools";
 
+/** Maximum characters for a single tool output before truncation */
+const MAX_TOOL_OUTPUT_CHARS = 30_000;
+
 // ============================================================================
 // ROUTING MAPS
 // ============================================================================
@@ -153,9 +156,16 @@ function createWorkerToolExecutor(toolName: string): PiToolDefinition["execute"]
 			}
 
 			console.log(`[tool-runtime] Tool ${toolName} completed in ${duration}ms`);
-			const resultStr = typeof result.result === "string"
+			let resultStr = typeof result.result === "string"
 				? result.result
 				: JSON.stringify(result.result);
+
+			if (resultStr.length > MAX_TOOL_OUTPUT_CHARS) {
+				const originalLength = resultStr.length;
+				resultStr = `${resultStr.slice(0, MAX_TOOL_OUTPUT_CHARS)}\n\n[Output truncated: ${originalLength} chars total, showing first ${MAX_TOOL_OUTPUT_CHARS}]`;
+				console.log(`[tool-runtime] Truncated ${toolName} output: ${originalLength} → ${MAX_TOOL_OUTPUT_CHARS} chars`);
+			}
+
 			return {
 				content: [{ type: "text", text: resultStr }],
 			};

@@ -102,6 +102,19 @@ function RouteComponent() {
 		);
 	}, [messageRows]);
 
+	// Auto-detect already-streaming messages (e.g., page refresh or navigating to active thread)
+	// and set streamReadyMessageId so the SSE connection is established
+	useEffect(() => {
+		if (!streamReadyMessageId) {
+			const streamingMessage = messageRows.find(
+				(m) => m.role === "assistant" && m.status === "streaming",
+			);
+			if (streamingMessage) {
+				setStreamReadyMessageId(streamingMessage.id);
+			}
+		}
+	}, [streamReadyMessageId, messageRows]);
+
 	// Clear streamReadyMessageId when the message is no longer streaming
 	// This happens when the agent completes and the status changes to "completed"
 	useEffect(() => {
