@@ -88,7 +88,8 @@ async function getThreadToolConfig(
  * These are internal tools used for plan tracking, thread control, etc.
  */
 const CORE_AUTO_TOOLS = new Set([
-	"update_plan_step",
+	"read_plan",
+	"update_plan",
 	"request_user_input",
 	"spawn_thread",
 	"resolve_thread",

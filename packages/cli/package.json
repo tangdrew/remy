@@ -17,6 +17,8 @@
     "typescript": "^5"
   },
   "dependencies": {
+    "@mariozechner/pi-ai": "0.52.10",
+    "@mariozechner/pi-coding-agent": "0.52.10",
     "@remy/core": "workspace:*",
     "@remy/db": "workspace:*",
     "@remy/worker": "workspace:*",

@@ -1,14 +1,15 @@
 import {
-	AlertCircle,
 	CheckCircle,
 	Loader2,
 	Sparkles,
 	XCircle,
 } from "lucide-react";
 import { useState } from "react";
+import { Markdown } from "@/components/chat/Markdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { generateId, triggerRun } from "@/lib/hub-client";
+import { getPlanMarkdown, parsePlanProgress } from "@/lib/plan-markdown";
 import { cn } from "@/lib/utils";
 import { mutators, useZero } from "@/store/zero";
 import type { Thread } from "@/types/thread";
@@ -49,12 +50,8 @@ export function PlanReviewCard({
 		);
 	}
 
-	const confidenceColors = {
-		high: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
-		medium:
-			"bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
-		low: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
-	};
+	const planMarkdown = getPlanMarkdown(plan);
+	const progress = parsePlanProgress(planMarkdown);
 
 	return (
 		<div
@@ -72,15 +69,14 @@ export function PlanReviewCard({
 					<div>
 						<div className="flex items-center gap-2">
 							<h3 className="font-medium text-sm">Proposed Plan</h3>
-							<Badge
-								variant="outline"
-								className={cn(
-									"text-[10px] h-5 px-1.5",
-									confidenceColors[plan.confidence],
-								)}
-							>
-								{plan.confidence} confidence
-							</Badge>
+							{progress.total > 0 && (
+								<Badge
+									variant="outline"
+									className="text-[10px] h-5 px-1.5"
+								>
+									{progress.total} steps
+								</Badge>
+							)}
 						</div>
 						<p className="text-xs text-muted-foreground">
 							Generated from thread{" "}
@@ -102,45 +98,10 @@ export function PlanReviewCard({
 				)}
 			</div>
 
-			{/* Plan Steps */}
-			<div className="px-4 py-3 space-y-3">
-				{plan.steps.map((step, index) => (
-					<div key={step.id} className="flex items-start gap-3 group">
-						<span className="flex-shrink-0 w-6 h-6 rounded-full bg-muted border flex items-center justify-center text-xs font-medium text-muted-foreground group-hover:border-primary/50 group-hover:text-primary transition-colors">
-							{index + 1}
-						</span>
-						<div className="flex-1 min-w-0 pt-0.5">
-							<p className="text-sm font-medium leading-none mb-1.5">
-								{step.title}
-							</p>
-							{step.description && (
-								<p className="text-xs text-muted-foreground leading-relaxed">
-									{step.description}
-								</p>
-							)}
-						</div>
-					</div>
-				))}
+			{/* Plan as markdown */}
+			<div className="px-4 py-3">
+				<Markdown>{planMarkdown}</Markdown>
 			</div>
-
-			{/* Questions from AI (if any) */}
-			{plan.questions && plan.questions.length > 0 && (
-				<div className="px-4 py-3 border-t bg-yellow-50/50 dark:bg-yellow-950/20">
-					<div className="flex items-start gap-2">
-						<AlertCircle className="h-4 w-4 text-yellow-600 flex-shrink-0 mt-0.5" />
-						<div>
-							<p className="text-xs font-medium text-yellow-700 dark:text-yellow-400 mb-1">
-								AI has questions:
-							</p>
-							<ul className="text-xs text-yellow-600 dark:text-yellow-500 space-y-1 list-disc pl-4">
-								{plan.questions.map((q, i) => (
-									<li key={i}>{q}</li>
-								))}
-							</ul>
-						</div>
-					</div>
-				</div>
-			)}
 
 			{/* Actions */}
 			<div className="px-4 py-3 border-t bg-muted/10 flex items-center justify-end gap-2">
@@ -171,21 +132,13 @@ export function PlanReviewCard({
 		</div>
 	);
 
-	/**
-	 * Handle approve and trigger AI execution
-	 * 1. Call the approve mutator to update thread status
-	 * 2. Create user message instructing AI to execute the plan
-	 * 3. Trigger the agent run
-	 */
 	async function handleApproveAndStart() {
 		if (isApproving) return;
 
 		setIsApproving(true);
 		try {
-			// Call the parent's onApprove (updates thread status to 'active')
 			await onApprove();
 
-			// Create messages and trigger AI execution
 			const userMessageId = generateId("msg");
 			const assistantMessageId = generateId("msg");
 			const userPartId = generateId("part");
@@ -193,7 +146,6 @@ export function PlanReviewCard({
 
 			const userContent = "Execute the approved plan.";
 
-			// Create user message and assistant placeholder
 			await zero.mutate(
 				mutators.messages.send({
 					threadId: thread.id,
@@ -205,7 +157,6 @@ export function PlanReviewCard({
 				}),
 			);
 
-			// Trigger the agent run
 			await triggerRun(thread.id, {
 				assistantMessageId,
 				userMessageId,
@@ -215,7 +166,6 @@ export function PlanReviewCard({
 			});
 		} catch (error) {
 			console.error("Failed to approve plan and trigger execution:", error);
-			// TODO: Show error to user
 		} finally {
 			setIsApproving(false);
 		}

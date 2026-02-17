@@ -26,12 +26,13 @@ import {
 	createPiSession,
 	piEventStream,
 	injectConversationHistory,
+	type InjectHistoryOptions,
 } from "@/pi";
 import { buildToolsForSession, filterToolsForThread } from "@/pi/tool-runtime";
 import { syncToolCatalog } from "@/services/tool-catalog";
 import type { AgentEvent, ReasoningState } from "./types";
 import type { PiToolDefinition } from "./worker-tools";
-import { createPlanStepTool } from "./plan-tracker";
+import { createPlanTools } from "./plan-tracker";
 import { createThreadControlTools } from "./thread-control";
 import { createExtensionTool } from "./extension-tool";
 
@@ -74,6 +75,19 @@ export function createAgent(config?: {
 }
 
 /**
+ * Check if an error message indicates the context/prompt is too long
+ */
+function isContextTooLongError(errorMsg: string): boolean {
+	const lower = errorMsg.toLowerCase();
+	return (
+		lower.includes("prompt is too long") ||
+		lower.includes("context_length_exceeded") ||
+		lower.includes("maximum context length") ||
+		lower.includes("token limit")
+	);
+}
+
+/**
  * Run agent with Pi runtime
  *
  * This function:
@@ -82,6 +96,9 @@ export function createAgent(config?: {
  * 3. Sends the user prompt
  * 4. Waits for completion
  * 5. Finalizes the message
+ *
+ * If the prompt exceeds the model's context limit, retries once with
+ * compacted history (aggressively truncated tool results + fewer messages).
  */
 export async function runAgent(
 	threadId: string,
@@ -93,12 +110,12 @@ export async function runAgent(
 		`[agent] Starting Pi agent for message ${assistantMessageId} in thread ${threadId}`,
 	);
 
-	// Build core tools (plan step, thread control, extension)
-	const planStepTools = createPlanStepTool(threadId);
+	// Build core tools (plan read/update, thread control, extension)
+	const planTools = createPlanTools(threadId);
 	const threadControlTools = createThreadControlTools(threadId);
 	const extensionTools = createExtensionTool();
 	const coreTools: PiToolDefinition[] = [
-		...planStepTools,
+		...planTools,
 		...threadControlTools,
 		...extensionTools,
 	];
@@ -119,7 +136,7 @@ export async function runAgent(
 	);
 
 	// Get conversation history
-	const messages = await getThreadMessagesWithParts(threadId);
+	let messages = await getThreadMessagesWithParts(threadId);
 
 	// Get the last user message as prompt
 	const lastUserMessage = messages.filter((m) => m.role === "user").pop();
@@ -153,37 +170,26 @@ export async function runAgent(
 	let currentReasoningState: ReasoningState | null = null;
 	let agentError: string | null = null;
 
-	try {
-		// Create initial text part (always part 0)
-		const textPart = await createPart({
-			messageId: assistantMessageId,
-			partIndex: 0,
-			type: "text",
-			status: "streaming",
-			content: "",
-		});
-		currentTextPartId = textPart.id;
-
-		// Add the initial text part to the stream
-		streamingManager.addPart(assistantMessageId, 0, {
-			type: "text",
-			status: "streaming",
-		});
-
+	/**
+	 * Execute a single session attempt (create session, inject history, prompt, process events).
+	 * Returns normally on success; sets agentError on streaming errors.
+	 */
+	const executeSession = async (
+		historyMessages: typeof messages,
+		historyOptions?: InjectHistoryOptions,
+	) => {
 		// Create Pi session with filtered active tools
 		const session = await createPiSession(activeTools, fullSystemPrompt);
 
 		// Inject conversation history into the agent's internal message state
-		// This uses agent.appendMessage() which directly adds to state.messages
-		// (the list that gets sent to the LLM), unlike sessionManager which is
-		// only for file persistence.
 		const historyCount = injectConversationHistory(
 			session.agent,
-			messages,
+			historyMessages,
+			historyOptions,
 		);
 		if (historyCount > 0) {
 			console.log(
-				`[agent] Injected ${historyCount} history messages into agent`,
+				`[agent] Injected ${historyCount} history messages into agent${historyOptions?.compact ? " (compact)" : ""}`,
 			);
 		}
 
@@ -253,6 +259,83 @@ export async function runAgent(
 					},
 				},
 			);
+		}
+	};
+
+	try {
+		// Create initial text part (always part 0)
+		const textPart = await createPart({
+			messageId: assistantMessageId,
+			partIndex: 0,
+			type: "text",
+			status: "streaming",
+			content: "",
+		});
+		currentTextPartId = textPart.id;
+
+		// Add the initial text part to the stream
+		streamingManager.addPart(assistantMessageId, 0, {
+			type: "text",
+			status: "streaming",
+		});
+
+		// First attempt: normal history injection
+		await executeSession(messages);
+
+		// Check if we got a context-too-long error — retry with compacted history
+		if (agentError && isContextTooLongError(agentError)) {
+			console.warn(
+				`[agent] Context too long error detected, retrying with compacted history: ${agentError}`,
+			);
+
+			// Complete the current text part with whatever content we have
+			if (currentTextPartId) {
+				await updatePart(currentTextPartId, {
+					content: currentTextContent,
+					status: "completed",
+				});
+				streamingManager.completePart(assistantMessageId, currentTextPartIndex);
+			}
+
+			// Finalize any in-progress reasoning part before retry
+			const preRetryReasoningState = currentReasoningState as ReasoningState | null;
+			if (preRetryReasoningState) {
+				await updatePart(preRetryReasoningState.partId, {
+					content: preRetryReasoningState.content,
+					status: "completed",
+				});
+				streamingManager.completePart(
+					assistantMessageId,
+					preRetryReasoningState.partIndex,
+				);
+				currentReasoningState = null;
+			}
+
+			// Reset for retry: create a new text part for the continuation
+			agentError = null;
+			const execContext = getToolExecutionContext();
+			if (execContext) {
+				currentTextPartIndex = execContext.nextPartIndex++;
+			}
+			currentTextContent = "";
+			const retryTextPart = await createPart({
+				messageId: assistantMessageId,
+				partIndex: currentTextPartIndex,
+				type: "text",
+				status: "streaming",
+				content: "",
+			});
+			currentTextPartId = retryTextPart.id;
+			streamingManager.addPart(assistantMessageId, currentTextPartIndex, {
+				type: "text",
+				status: "streaming",
+			});
+
+			// Re-fetch messages (may include parts from the failed attempt)
+			messages = await getThreadMessagesWithParts(threadId);
+
+			// Retry with compact mode
+			await executeSession(messages, { compact: true });
 		}
 
 		// Finalize any in-progress reasoning part

@@ -42,6 +42,7 @@ import { Route as ApiZeroMutateRouteImport } from './routes/api/zero/mutate'
 import { Route as ApiWorkersRegisterRouteImport } from './routes/api/workers/register'
 import { Route as ApiSchedulerFunctionsRouteImport } from './routes/api/scheduler/functions'
 import { Route as ApiExtensionsExtensionIdRouteImport } from './routes/api/extensions/$extensionId'
+import { Route as ApiAuthSyncRouteImport } from './routes/api/auth.sync'
 import { Route as DemoStartSsrIndexRouteImport } from './routes/demo/start.ssr.index'
 import { Route as DemoStartSsrSpaModeRouteImport } from './routes/demo/start.ssr.spa-mode'
 import { Route as DemoStartSsrFullSsrRouteImport } from './routes/demo/start.ssr.full-ssr'
@@ -51,6 +52,7 @@ import { Route as ApiWorkersIdPollTasksRouteImport } from './routes/api/workers/
 import { Route as ApiWorkersIdHeartbeatRouteImport } from './routes/api/workers/$id.heartbeat'
 import { Route as ApiThreadsThreadIdRunRouteImport } from './routes/api/threads/$threadId.run'
 import { Route as ApiThreadsThreadIdResumeRouteImport } from './routes/api/threads/$threadId.resume'
+import { Route as ApiThreadsThreadIdPlanRouteImport } from './routes/api/threads/$threadId.plan'
 import { Route as ApiThreadsThreadIdForkRouteImport } from './routes/api/threads/$threadId.fork'
 import { Route as ApiThreadsThreadIdAnalyzeRouteImport } from './routes/api/threads/$threadId.analyze'
 import { Route as ApiMessagesMessageIdStreamRouteImport } from './routes/api/messages/$messageId.stream'
@@ -222,6 +224,11 @@ const ApiExtensionsExtensionIdRoute =
     path: '/api/extensions/$extensionId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiAuthSyncRoute = ApiAuthSyncRouteImport.update({
+  id: '/api/auth/sync',
+  path: '/api/auth/sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DemoStartSsrIndexRoute = DemoStartSsrIndexRouteImport.update({
   id: '/demo/start/ssr/',
   path: '/demo/start/ssr/',
@@ -269,6 +276,11 @@ const ApiThreadsThreadIdResumeRoute =
     path: '/api/threads/$threadId/resume',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiThreadsThreadIdPlanRoute = ApiThreadsThreadIdPlanRouteImport.update({
+  id: '/api/threads/$threadId/plan',
+  path: '/api/threads/$threadId/plan',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiThreadsThreadIdForkRoute = ApiThreadsThreadIdForkRouteImport.update({
   id: '/api/threads/$threadId/fork',
   path: '/api/threads/$threadId/fork',
@@ -318,6 +330,7 @@ export interface FileRoutesByFullPath {
   '/tasks': typeof TasksIndexRoute
   '/topology': typeof TopologyIndexRoute
   '/workers': typeof WorkersIndexRoute
+  '/api/auth/sync': typeof ApiAuthSyncRoute
   '/api/extensions/$extensionId': typeof ApiExtensionsExtensionIdRoute
   '/api/scheduler/functions': typeof ApiSchedulerFunctionsRoute
   '/api/workers/register': typeof ApiWorkersRegisterRoute
@@ -331,6 +344,7 @@ export interface FileRoutesByFullPath {
   '/api/messages/$messageId/stream': typeof ApiMessagesMessageIdStreamRoute
   '/api/threads/$threadId/analyze': typeof ApiThreadsThreadIdAnalyzeRoute
   '/api/threads/$threadId/fork': typeof ApiThreadsThreadIdForkRoute
+  '/api/threads/$threadId/plan': typeof ApiThreadsThreadIdPlanRoute
   '/api/threads/$threadId/resume': typeof ApiThreadsThreadIdResumeRoute
   '/api/threads/$threadId/run': typeof ApiThreadsThreadIdRunRoute
   '/api/workers/$id/heartbeat': typeof ApiWorkersIdHeartbeatRoute
@@ -366,6 +380,7 @@ export interface FileRoutesByTo {
   '/tasks': typeof TasksIndexRoute
   '/topology': typeof TopologyIndexRoute
   '/workers': typeof WorkersIndexRoute
+  '/api/auth/sync': typeof ApiAuthSyncRoute
   '/api/extensions/$extensionId': typeof ApiExtensionsExtensionIdRoute
   '/api/scheduler/functions': typeof ApiSchedulerFunctionsRoute
   '/api/workers/register': typeof ApiWorkersRegisterRoute
@@ -379,6 +394,7 @@ export interface FileRoutesByTo {
   '/api/messages/$messageId/stream': typeof ApiMessagesMessageIdStreamRoute
   '/api/threads/$threadId/analyze': typeof ApiThreadsThreadIdAnalyzeRoute
   '/api/threads/$threadId/fork': typeof ApiThreadsThreadIdForkRoute
+  '/api/threads/$threadId/plan': typeof ApiThreadsThreadIdPlanRoute
   '/api/threads/$threadId/resume': typeof ApiThreadsThreadIdResumeRoute
   '/api/threads/$threadId/run': typeof ApiThreadsThreadIdRunRoute
   '/api/workers/$id/heartbeat': typeof ApiWorkersIdHeartbeatRoute
@@ -415,6 +431,7 @@ export interface FileRoutesById {
   '/tasks/': typeof TasksIndexRoute
   '/topology/': typeof TopologyIndexRoute
   '/workers/': typeof WorkersIndexRoute
+  '/api/auth/sync': typeof ApiAuthSyncRoute
   '/api/extensions/$extensionId': typeof ApiExtensionsExtensionIdRoute
   '/api/scheduler/functions': typeof ApiSchedulerFunctionsRoute
   '/api/workers/register': typeof ApiWorkersRegisterRoute
@@ -428,6 +445,7 @@ export interface FileRoutesById {
   '/api/messages/$messageId/stream': typeof ApiMessagesMessageIdStreamRoute
   '/api/threads/$threadId/analyze': typeof ApiThreadsThreadIdAnalyzeRoute
   '/api/threads/$threadId/fork': typeof ApiThreadsThreadIdForkRoute
+  '/api/threads/$threadId/plan': typeof ApiThreadsThreadIdPlanRoute
   '/api/threads/$threadId/resume': typeof ApiThreadsThreadIdResumeRoute
   '/api/threads/$threadId/run': typeof ApiThreadsThreadIdRunRoute
   '/api/workers/$id/heartbeat': typeof ApiWorkersIdHeartbeatRoute
@@ -465,6 +483,7 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/topology'
     | '/workers'
+    | '/api/auth/sync'
     | '/api/extensions/$extensionId'
     | '/api/scheduler/functions'
     | '/api/workers/register'
@@ -478,6 +497,7 @@ export interface FileRouteTypes {
     | '/api/messages/$messageId/stream'
     | '/api/threads/$threadId/analyze'
     | '/api/threads/$threadId/fork'
+    | '/api/threads/$threadId/plan'
     | '/api/threads/$threadId/resume'
     | '/api/threads/$threadId/run'
     | '/api/workers/$id/heartbeat'
@@ -513,6 +533,7 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/topology'
     | '/workers'
+    | '/api/auth/sync'
     | '/api/extensions/$extensionId'
     | '/api/scheduler/functions'
     | '/api/workers/register'
@@ -526,6 +547,7 @@ export interface FileRouteTypes {
     | '/api/messages/$messageId/stream'
     | '/api/threads/$threadId/analyze'
     | '/api/threads/$threadId/fork'
+    | '/api/threads/$threadId/plan'
     | '/api/threads/$threadId/resume'
     | '/api/threads/$threadId/run'
     | '/api/workers/$id/heartbeat'
@@ -561,6 +583,7 @@ export interface FileRouteTypes {
     | '/tasks/'
     | '/topology/'
     | '/workers/'
+    | '/api/auth/sync'
     | '/api/extensions/$extensionId'
     | '/api/scheduler/functions'
     | '/api/workers/register'
@@ -574,6 +597,7 @@ export interface FileRouteTypes {
     | '/api/messages/$messageId/stream'
     | '/api/threads/$threadId/analyze'
     | '/api/threads/$threadId/fork'
+    | '/api/threads/$threadId/plan'
     | '/api/threads/$threadId/resume'
     | '/api/threads/$threadId/run'
     | '/api/workers/$id/heartbeat'
@@ -610,6 +634,7 @@ export interface RootRouteChildren {
   TasksIndexRoute: typeof TasksIndexRoute
   TopologyIndexRoute: typeof TopologyIndexRoute
   WorkersIndexRoute: typeof WorkersIndexRoute
+  ApiAuthSyncRoute: typeof ApiAuthSyncRoute
   ApiExtensionsExtensionIdRoute: typeof ApiExtensionsExtensionIdRoute
   ApiSchedulerFunctionsRoute: typeof ApiSchedulerFunctionsRoute
   ApiWorkersRegisterRoute: typeof ApiWorkersRegisterRoute
@@ -623,6 +648,7 @@ export interface RootRouteChildren {
   ApiMessagesMessageIdStreamRoute: typeof ApiMessagesMessageIdStreamRoute
   ApiThreadsThreadIdAnalyzeRoute: typeof ApiThreadsThreadIdAnalyzeRoute
   ApiThreadsThreadIdForkRoute: typeof ApiThreadsThreadIdForkRoute
+  ApiThreadsThreadIdPlanRoute: typeof ApiThreadsThreadIdPlanRoute
   ApiThreadsThreadIdResumeRoute: typeof ApiThreadsThreadIdResumeRoute
   ApiThreadsThreadIdRunRoute: typeof ApiThreadsThreadIdRunRoute
   ApiWorkersIdHeartbeatRoute: typeof ApiWorkersIdHeartbeatRoute
@@ -867,6 +893,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiExtensionsExtensionIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/sync': {
+      id: '/api/auth/sync'
+      path: '/api/auth/sync'
+      fullPath: '/api/auth/sync'
+      preLoaderRoute: typeof ApiAuthSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/demo/start/ssr/': {
       id: '/demo/start/ssr/'
       path: '/demo/start/ssr'
@@ -930,6 +963,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiThreadsThreadIdResumeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/threads/$threadId/plan': {
+      id: '/api/threads/$threadId/plan'
+      path: '/api/threads/$threadId/plan'
+      fullPath: '/api/threads/$threadId/plan'
+      preLoaderRoute: typeof ApiThreadsThreadIdPlanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/threads/$threadId/fork': {
       id: '/api/threads/$threadId/fork'
       path: '/api/threads/$threadId/fork'
@@ -986,6 +1026,7 @@ const rootRouteChildren: RootRouteChildren = {
   TasksIndexRoute: TasksIndexRoute,
   TopologyIndexRoute: TopologyIndexRoute,
   WorkersIndexRoute: WorkersIndexRoute,
+  ApiAuthSyncRoute: ApiAuthSyncRoute,
   ApiExtensionsExtensionIdRoute: ApiExtensionsExtensionIdRoute,
   ApiSchedulerFunctionsRoute: ApiSchedulerFunctionsRoute,
   ApiWorkersRegisterRoute: ApiWorkersRegisterRoute,
@@ -999,6 +1040,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMessagesMessageIdStreamRoute: ApiMessagesMessageIdStreamRoute,
   ApiThreadsThreadIdAnalyzeRoute: ApiThreadsThreadIdAnalyzeRoute,
   ApiThreadsThreadIdForkRoute: ApiThreadsThreadIdForkRoute,
+  ApiThreadsThreadIdPlanRoute: ApiThreadsThreadIdPlanRoute,
   ApiThreadsThreadIdResumeRoute: ApiThreadsThreadIdResumeRoute,
   ApiThreadsThreadIdRunRoute: ApiThreadsThreadIdRunRoute,
   ApiWorkersIdHeartbeatRoute: ApiWorkersIdHeartbeatRoute,

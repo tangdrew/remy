@@ -227,7 +227,7 @@ export async function getPendingToolCalls(
 				eq(messageParts.type, "tool_call"),
 				eq(messageParts.status, "pending"),
 				// Only return parts pre-assigned to a worker via executeOnWorker.
-				// Harness-managed tool calls (e.g. update_plan_step) have no worker_id
+				// Harness-managed tool calls (e.g. read_plan, update_plan) have no worker_id
 				// and should not be picked up by workers.
 				isNotNull(messageParts.worker_id),
 			),

@@ -193,15 +193,16 @@ const threadMutators = {
 			taskId: z.string(),
 			title: z.string(),
 			context: z.string().optional(),
-			mode: z.enum(["analyze", "immediate"]),
+			mode: z.enum(["analyze", "immediate", "auto_approve"]),
 			timestamp: z.number(),
 		}),
 		async ({ tx, args }) => {
+			const needsPlan = args.mode === "analyze" || args.mode === "auto_approve";
 			await tx.mutate.threads.insert({
 				id: args.id,
 				task_id: args.taskId,
 				title: args.title,
-				status: args.mode === "analyze" ? "planning" : "active",
+				status: needsPlan ? "planning" : "active",
 				source_type: "orchestrator",
 				assigned_at: args.timestamp,
 				assigned_by: "user",
@@ -241,28 +242,6 @@ const threadMutators = {
 			await tx.mutate.threads.update({
 				id: args.id,
 				status: "archived",
-				updated_at: args.timestamp,
-			});
-		},
-	),
-
-	/**
-	 * Update plan step status
-	 */
-	updatePlanStep: defineMutator(
-		z.object({
-			threadId: z.string(),
-			stepId: z.string(),
-			status: z.enum(["pending", "running", "completed", "failed"]),
-			timestamp: z.number(),
-		}),
-		async ({ tx, args }) => {
-			// Note: Zero doesn't support partial JSON updates directly
-			// This will need to be handled by reading the current plan,
-			// updating the specific step, and writing back the full plan
-			// Implementation should be done in the backend API layer
-			await tx.mutate.threads.update({
-				id: args.threadId,
 				updated_at: args.timestamp,
 			});
 		},

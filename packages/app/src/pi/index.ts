@@ -30,6 +30,29 @@ import { getDb } from "@/db/instance";
 import { settings } from "@/db/schema";
 import type { MessageWithParts } from "@/db/queries/messages";
 
+// ============================================================================
+// HISTORY TRUNCATION CONSTANTS
+// ============================================================================
+
+/** Max chars per tool result in normal history injection */
+const HISTORY_TOOL_RESULT_LIMIT = 10_000;
+/** Max chars per tool result in compact (retry) mode */
+const COMPACT_TOOL_RESULT_LIMIT = 2_000;
+/** Max history messages to inject in compact mode */
+const COMPACT_MAX_MESSAGES = 20;
+
+/** Truncate text to a limit, appending a notice if truncated */
+function truncateToolResultText(text: string, limit: number): string {
+	if (text.length <= limit) return text;
+	return `${text.slice(0, limit)}\n\n[Truncated: ${text.length} chars total, showing first ${limit}]`;
+}
+
+/** Options for history injection */
+export interface InjectHistoryOptions {
+	/** Enable compact mode for retry after context overflow */
+	compact?: boolean;
+}
+
 // Singleton instances for Pi runtime
 let authStorage: AuthStorage | null = null;
 let modelRegistry: ModelRegistry | null = null;
@@ -89,6 +112,19 @@ export async function getPiModel() {
 	}
 
 	return getModel(provider as any, modelId as any);
+}
+
+/**
+ * Resolve API key for a model via ModelRegistry
+ *
+ * Handles OAuth token refresh automatically. Uses the same auth resolution
+ * as createAgentSession (OAuth > API key > env var).
+ */
+export async function getPiApiKey(
+	model: ReturnType<typeof getModel>,
+): Promise<string | undefined> {
+	const registry = getModelRegistry();
+	return registry.getApiKey(model as any);
 }
 
 /**
@@ -157,9 +193,13 @@ export function translatePiEvent(piEvent: any): AgentEvent | null {
 				// Log full message for debugging
 				console.error(`[pi] LLM API error (message_end):`, JSON.stringify(msg, null, 2));
 
-				// Try to extract actual error details from the message
+				// Try to extract actual error details from the message.
+				// Priority: msg.errorMessage (contains raw API error) > msg.content text > generic fallback
 				let errorMessage = "LLM API error";
-				if (msg.content && msg.content.length > 0) {
+
+				if (msg.errorMessage) {
+					errorMessage = `LLM API error: ${msg.errorMessage}`;
+				} else if (msg.content && msg.content.length > 0) {
 					const textContent = msg.content
 						.filter((c: any) => c.type === "text")
 						.map((c: any) => c.text)
@@ -321,8 +361,11 @@ const ZERO_USAGE: Usage = {
 export function injectConversationHistory(
 	agent: { appendMessage: (m: any) => void; state: { messages: any[] } },
 	messages: MessageWithParts[],
+	options?: InjectHistoryOptions,
 ): number {
 	if (messages.length <= 1) return 0;
+
+	const compact = options?.compact ?? false;
 
 	// Remove the last message (assistant placeholder being streamed)
 	let history = messages.slice(0, -1);
@@ -334,8 +377,23 @@ export function injectConversationHistory(
 
 	if (history.length === 0) return 0;
 
+	// In compact mode, only keep the most recent messages
+	if (compact && history.length > COMPACT_MAX_MESSAGES) {
+		console.log(
+			`[history] Compact mode: trimming ${history.length} messages to last ${COMPACT_MAX_MESSAGES}`,
+		);
+		history = history.slice(-COMPACT_MAX_MESSAGES);
+	}
+
+	// Determine the tool result truncation limit for each message.
+	// All historical tool results are always truncated to prevent context overflow.
+	// In compact mode: aggressive truncation (2K).
+	// In normal mode: moderate truncation (10K) — still generous but prevents
+	// huge results (screenshots, large files) from dominating the context.
+	const toolResultLimit = compact ? COMPACT_TOOL_RESULT_LIMIT : HISTORY_TOOL_RESULT_LIMIT;
+
 	console.log(
-		`[history] Injecting ${history.length} messages into agent state`,
+		`[history] Injecting ${history.length} messages into agent state${compact ? " (compact mode)" : ""}, tool result limit: ${toolResultLimit} chars`,
 	);
 
 	let count = 0;
@@ -354,7 +412,7 @@ export function injectConversationHistory(
 		} else if (msg.role === "assistant") {
 			// Include error messages too — skipping them can cause consecutive
 			// user messages which violates the alternating-turns requirement.
-			const piMessages = convertAssistantToPiMessages(msg);
+			const piMessages = convertAssistantToPiMessages(msg, toolResultLimit);
 			if (piMessages.length > 0) {
 				for (const piMsg of piMessages) {
 					agent.appendMessage(piMsg);
@@ -412,6 +470,7 @@ function getMessageTextContent(msg: MessageWithParts): string {
  */
 function convertAssistantToPiMessages(
 	msg: MessageWithParts,
+	maxToolResultChars?: number,
 ): (AssistantMessage | ToolResultMessage)[] {
 	const result: (AssistantMessage | ToolResultMessage)[] = [];
 	const timestamp = new Date(msg.createdAt).getTime();
@@ -477,7 +536,7 @@ function convertAssistantToPiMessages(
 				// Worker tools store the result on the same tool_call part
 				// (no separate tool_result part exists). Extract it here.
 				if (part.tool_result != null || part.tool_error != null) {
-					const resultText = part.tool_result
+					let resultText = part.tool_result
 						? typeof part.tool_result === "string"
 							? part.tool_result
 							: JSON.stringify(part.tool_result)
@@ -486,6 +545,10 @@ function convertAssistantToPiMessages(
 								? JSON.stringify(part.tool_error)
 								: String(part.tool_error)
 							: "";
+
+					if (maxToolResultChars != null) {
+						resultText = truncateToolResultText(resultText, maxToolResultChars);
+					}
 
 					pendingResults.push({
 						role: "toolResult",
@@ -498,13 +561,17 @@ function convertAssistantToPiMessages(
 				}
 			}
 		} else if (part.type === "tool_result") {
-			const resultText = part.tool_result
+			let resultText = part.tool_result
 				? typeof part.tool_result === "string"
 					? part.tool_result
 					: JSON.stringify(part.tool_result)
 				: part.tool_error
 					? String(part.tool_error)
 					: "";
+
+			if (maxToolResultChars != null) {
+				resultText = truncateToolResultText(resultText, maxToolResultChars);
+			}
 
 			pendingResults.push({
 				role: "toolResult",

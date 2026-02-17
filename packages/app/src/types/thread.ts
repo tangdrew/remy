@@ -29,6 +29,20 @@ export interface ThreadPlan {
 	questions?: string[];
 }
 
+export interface MarkdownPlan {
+	markdown: string;
+}
+
+export type PlanData = ThreadPlan | MarkdownPlan;
+
+export function isMarkdownPlan(plan: PlanData): plan is MarkdownPlan {
+	return "markdown" in plan && typeof (plan as MarkdownPlan).markdown === "string";
+}
+
+export function isLegacyPlan(plan: PlanData): plan is ThreadPlan {
+	return "steps" in plan && Array.isArray((plan as ThreadPlan).steps);
+}
+
 export interface ToolCall {
 	id: string;
 	name: string;
@@ -59,7 +73,7 @@ export interface Thread {
 	waitingSince?: Date;
 	waitingType?: ThreadWaitingType;
 	// AI Task Assignment fields
-	plan?: ThreadPlan;
+	plan?: PlanData;
 	planApprovedAt?: Date;
 	assignedAt?: Date;
 	assignedBy?: ThreadAssignedBy;

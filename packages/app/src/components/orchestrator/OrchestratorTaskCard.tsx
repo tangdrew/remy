@@ -24,6 +24,7 @@ import { AssignToAIModal } from "@/components/orchestrator/AssignToAIModal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { TaskWithExecution } from "@/hooks/use-orchestrator-data";
+import { getPlanMarkdown, parsePlanProgress } from "@/lib/plan-markdown";
 import { cn } from "@/lib/utils";
 
 interface OrchestratorTaskCardProps {
@@ -86,14 +87,12 @@ export function OrchestratorTaskCard({
 	const taskIdShort = task.id.slice(0, 8).toUpperCase();
 	const [showAssignModal, setShowAssignModal] = useState(false);
 
-	// Find thread with plan
+	// Find thread with plan and compute progress
 	const threadWithPlan = threads.find((t) => t.plan);
 	const plan = threadWithPlan?.plan;
-
-	// Count completed steps for progress
-	const completedSteps =
-		plan?.steps.filter((s) => s.status === "completed").length ?? 0;
-	const totalSteps = plan?.steps.length ?? 0;
+	const planProgress = plan ? parsePlanProgress(getPlanMarkdown(plan)) : null;
+	const completedSteps = planProgress?.completed ?? 0;
+	const totalSteps = planProgress?.total ?? 0;
 
 	// Check if any thread is in planning status (plan awaiting approval)
 	const hasPlanningThread = threads.some((t) => t.status === "planning");
@@ -186,24 +185,6 @@ export function OrchestratorTaskCard({
 							className="h-5 text-[10px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20"
 						>
 							Review plan
-						</Badge>
-					)}
-
-					{/* Confidence badge - only show when thread has plan and is actively executing */}
-					{plan && hasActiveThread && (
-						<Badge
-							variant="outline"
-							className={cn(
-								"h-5 text-[10px]",
-								plan.confidence === "high" &&
-									"bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20",
-								plan.confidence === "medium" &&
-									"bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 border-yellow-500/20",
-								plan.confidence === "low" &&
-									"bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20",
-							)}
-						>
-							{plan.confidence} confidence
 						</Badge>
 					)}
 

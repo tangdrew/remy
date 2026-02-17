@@ -4,19 +4,16 @@
  */
 
 import {
-	Check,
 	ChevronDown,
-	Circle,
 	HelpCircle,
-	Loader2,
 	MessageSquare,
 	Pause,
 	Play,
 	Sparkles,
 	X,
-	XCircle,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Markdown } from "@/components/chat/Markdown";
 import { ApprovalBanner } from "@/components/chat/ApprovalBanner";
 import { AskUserQuestionCard } from "@/components/chat/AskUserQuestionCard";
 import { InputRequestCard } from "@/components/chat/InputRequestCard";
@@ -31,6 +28,7 @@ import {
 } from "@/components/ui/collapsible";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { generateId, triggerRun } from "@/lib/hub-client";
+import { getPlanMarkdown, parsePlanProgress } from "@/lib/plan-markdown";
 import { cn } from "@/lib/utils";
 import { mutators, queries, useQuery, useZero } from "@/store/zero";
 import type { Thread } from "@/types/thread";
@@ -91,6 +89,19 @@ export function ThreadPanel({
 			(row) => row.role === "assistant" && row.status === "streaming",
 		);
 	}, [messageRows]);
+
+	// Auto-detect already-streaming messages (e.g., agent started from orchestrator or page refreshed)
+	// and set streamReadyMessageId so the SSE connection is established
+	useEffect(() => {
+		if (!streamReadyMessageId) {
+			const streamingMessage = messageRows.find(
+				(m) => m.role === "assistant" && m.status === "streaming",
+			);
+			if (streamingMessage) {
+				setStreamReadyMessageId(streamingMessage.id);
+			}
+		}
+	}, [streamReadyMessageId, messageRows]);
 
 	// Clear streamReadyMessageId when the message is no longer streaming
 	useEffect(() => {
@@ -323,68 +334,27 @@ export function ThreadPanel({
 										<div className="flex items-center gap-2">
 											<Sparkles className="h-4 w-4 text-primary" />
 											<span>Execution Plan</span>
-											<Badge
-												variant="outline"
-												className={cn(
-													"text-[10px] h-5",
-													thread.plan.steps.some((s) => s.status === "running") &&
-														"border-blue-500/50 text-blue-600 dark:text-blue-400",
-													thread.plan.steps.some((s) => s.status === "failed") &&
-														"border-red-500/50 text-red-600 dark:text-red-400",
-													thread.plan.steps.every((s) => s.status === "completed") &&
-														"border-green-500/50 text-green-600 dark:text-green-400",
-												)}
-											>
-												{thread.plan.steps.filter((s) => s.status === "completed").length}/
-												{thread.plan.steps.length} completed
-											</Badge>
+											{(() => {
+												const progress = parsePlanProgress(getPlanMarkdown(thread.plan));
+												return (
+													<Badge
+														variant="outline"
+														className={cn(
+															"text-[10px] h-5",
+															progress.completed === progress.total && progress.total > 0 &&
+																"border-green-500/50 text-green-600 dark:text-green-400",
+														)}
+													>
+														{progress.completed}/{progress.total} completed
+													</Badge>
+												);
+											})()}
 										</div>
 										<ChevronDown className="h-4 w-4 text-muted-foreground transition-transform duration-200" />
 									</CollapsibleTrigger>
 									<CollapsibleContent>
-										<div className="px-4 pb-4 pt-2 space-y-3 max-h-[300px] overflow-y-auto">
-											{thread.plan.steps.map((step) => (
-												<div
-													key={step.id}
-													className={cn(
-														"flex items-start gap-3 p-2 rounded-lg transition-colors",
-														step.status === "running" && "bg-blue-50 dark:bg-blue-950/30",
-														step.status === "failed" && "bg-red-50 dark:bg-red-950/30",
-													)}
-												>
-													<div className="flex-shrink-0 mt-0.5">
-														{step.status === "completed" && (
-															<Check className="h-4 w-4 text-green-600 dark:text-green-400" />
-														)}
-														{step.status === "running" && (
-															<Loader2 className="h-4 w-4 text-blue-600 dark:text-blue-400 animate-spin" />
-														)}
-														{step.status === "failed" && (
-															<XCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
-														)}
-														{step.status === "pending" && (
-															<Circle className="h-4 w-4 text-muted-foreground" />
-														)}
-													</div>
-													<div className="flex-1 min-w-0">
-														<p
-															className={cn(
-																"text-sm font-medium leading-none mb-1",
-																step.status === "completed" &&
-																	"text-muted-foreground line-through",
-																step.status === "failed" && "text-red-700 dark:text-red-400",
-															)}
-														>
-															{step.title}
-														</p>
-														{step.description && (
-															<p className="text-xs text-muted-foreground leading-relaxed">
-																{step.description}
-															</p>
-														)}
-													</div>
-												</div>
-											))}
+										<div className="px-4 pb-4 pt-2 max-h-[300px] overflow-y-auto">
+											<Markdown>{getPlanMarkdown(thread.plan)}</Markdown>
 										</div>
 									</CollapsibleContent>
 								</Collapsible>
