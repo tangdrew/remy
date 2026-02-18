@@ -102,6 +102,11 @@ export function expandTemplate(template: string, schedule: Schedule): string {
 	const dateParts = dateFormatter.formatToParts(now);
 	const localDate = `${dateParts.find((p) => p.type === "year")?.value}-${dateParts.find((p) => p.type === "month")?.value}-${dateParts.find((p) => p.type === "day")?.value}`;
 
+	// Yesterday in the schedule's timezone
+	const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+	const yesterdayParts = dateFormatter.formatToParts(yesterday);
+	const yesterdayDate = `${yesterdayParts.find((p) => p.type === "year")?.value}-${yesterdayParts.find((p) => p.type === "month")?.value}-${yesterdayParts.find((p) => p.type === "day")?.value}`;
+
 	// Format local time as HH:MM:SS
 	const timeParts = timeFormatter.formatToParts(now);
 	const localTime = `${timeParts.find((p) => p.type === "hour")?.value}:${timeParts.find((p) => p.type === "minute")?.value}:${timeParts.find((p) => p.type === "second")?.value}`;
@@ -116,6 +121,7 @@ export function expandTemplate(template: string, schedule: Schedule): string {
 		.replace(/\{\{datetime\}\}/g, datetime)
 		.replace(/\{\{time\}\}/g, time)
 		.replace(/\{\{local_date\}\}/g, localDate)
+		.replace(/\{\{yesterday_date\}\}/g, yesterdayDate)
 		.replace(/\{\{local_time\}\}/g, localTime)
 		.replace(/\{\{timezone\}\}/g, timezone)
 		.replace(/\{\{day_of_week\}\}/g, dayOfWeek)
