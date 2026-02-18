@@ -1,8 +1,8 @@
 import type { ToolDefinition, ToolPlugin, ToolResult } from '@remy/core/types'
-import { TasksPlugin } from '@remy/tools'
-import { eq } from 'drizzle-orm'
+import { TasksPlugin, HabitsPlugin } from '@remy/tools'
+import { and, eq } from 'drizzle-orm'
 import { getDb } from '../db'
-import { tasks, threads } from '@remy/db/schema'
+import { tasks, threads, habits, habitEntries } from '@remy/db/schema'
 
 interface TaskRow {
   id: string
@@ -274,6 +274,99 @@ class ThreadDbPlugin implements ToolPlugin {
   }
 }
 
+// ─── Habit DB functions ───────────────────────────────────────────────────────
+
+async function listHabits(enabledOnly = true) {
+  const db = getDb()
+  const rows = await db.select().from(habits)
+  return enabledOnly ? rows.filter((h) => h.enabled) : rows
+}
+
+async function getEntry(habitId: string, date: string) {
+  const db = getDb()
+  const [row] = await db
+    .select()
+    .from(habitEntries)
+    .where(and(eq(habitEntries.habit_id, habitId), eq(habitEntries.date, date)))
+    .limit(1)
+  return row ?? null
+}
+
+async function listEntries(date: string) {
+  const db = getDb()
+  return db.select().from(habitEntries).where(eq(habitEntries.date, date))
+}
+
+async function upsertEntry(input: {
+  habitId: string
+  date: string
+  completed: boolean
+  value?: number | null
+  notes?: string | null
+}) {
+  const db = getDb()
+  const existing = await getEntry(input.habitId, input.date)
+  const id = existing?.id ?? crypto.randomUUID()
+  const now = new Date().toISOString()
+
+  if (existing) {
+    await db
+      .update(habitEntries)
+      .set({
+        completed: input.completed,
+        value: input.value ?? null,
+        notes: input.notes ?? null,
+      })
+      .where(eq(habitEntries.id, existing.id))
+  } else {
+    await db.insert(habitEntries).values({
+      id,
+      habit_id: input.habitId,
+      date: input.date,
+      completed: input.completed,
+      value: input.value ?? null,
+      notes: input.notes ?? null,
+      created_at: now,
+    })
+  }
+  return getEntry(input.habitId, input.date)
+}
+
+async function createHabitRecord(input: {
+  name: string
+  description?: string
+  trackingType?: string
+  targetValue?: number
+  unit?: string
+  frequencyType?: string
+}) {
+  const db = getDb()
+  const id = `habit_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`
+  const now = new Date().toISOString()
+  const row = {
+    id,
+    name: input.name,
+    description: input.description ?? null,
+    tracking_type: input.trackingType ?? 'boolean',
+    target_value: input.targetValue ?? null,
+    unit: input.unit ?? null,
+    frequency_type: input.frequencyType ?? 'daily',
+    frequency_count: null as number | null,
+    frequency_period: null as string | null,
+    enabled: true,
+    sort_order: null as string | null,
+    goal_id: null as string | null,
+    color: null as string | null,
+    icon: null as string | null,
+    created_at: now,
+    updated_at: now,
+  }
+  await db.insert(habits).values(row)
+  return row
+}
+
+// ─── createDbTools ────────────────────────────────────────────────────────────
+
 export async function createDbTools() {
   const tasksPlugin = new TasksPlugin()
   await tasksPlugin.init({
@@ -285,12 +378,24 @@ export async function createDbTools() {
     },
   })
 
+  const habitsPlugin = new HabitsPlugin()
+  await habitsPlugin.init({
+    queries: {
+      listHabits,
+      getEntry,
+      listEntries,
+      upsertEntry,
+      createHabit: createHabitRecord,
+    },
+  })
+
   const threadPlugin = new ThreadDbPlugin()
 
   return {
-    plugins: [tasksPlugin, threadPlugin],
+    plugins: [tasksPlugin, habitsPlugin, threadPlugin],
     summary: [
       `   ├─ tasks (${tasksPlugin.tools.length} tools) [db]`,
+      `   ├─ habits (${habitsPlugin.tools.length} tools) [db]`,
       `   ├─ thread (${threadPlugin.tools.length} tools) [db]`,
     ],
   }
