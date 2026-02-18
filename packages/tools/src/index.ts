@@ -23,6 +23,8 @@ export {
 } from './thread/index.js'
 export { type WebFetchConfig, WebFetchPlugin } from './webfetch/index.js'
 export { type GoogleCalendarConfig, GoogleCalendarPlugin } from './google-calendar/index.js'
+export { HabitsPlugin, type HabitQueries, type HabitRow, type HabitEntryRow } from './habits/index.js'
+export { AppleHealthPlugin, type AppleHealthConfig } from './apple-health/index.js'
 
 /**
  * Configuration options for creating default plugins
