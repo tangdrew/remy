@@ -22,6 +22,7 @@ export {
   type WaitingType,
 } from './thread/index.js'
 export { type WebFetchConfig, WebFetchPlugin } from './webfetch/index.js'
+export { type GoogleCalendarConfig, GoogleCalendarPlugin } from './google-calendar/index.js'
 
 /**
  * Configuration options for creating default plugins
