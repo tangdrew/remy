@@ -8,7 +8,8 @@
     "./fs": "./src/fs/index.ts",
     "./shell": "./src/shell/index.ts",
     "./webfetch": "./src/webfetch/index.ts",
-    "./browser": "./src/browser/index.ts"
+    "./browser": "./src/browser/index.ts",
+    "./google-calendar": "./src/google-calendar/index.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",
