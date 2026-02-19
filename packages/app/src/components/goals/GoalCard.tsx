@@ -87,9 +87,9 @@ export function GoalCard({
 				className="group relative flex flex-col h-full cursor-pointer hover:shadow-md transition-all duration-200 border-border/50 hover:border-border/80 bg-card/50 hover:bg-card overflow-hidden"
 				onClick={onClick}
 			>
-				<CardHeader className="p-4 space-y-2.5">
-					<div className="flex items-start justify-between gap-3">
-						<div className="flex flex-wrap items-center gap-2">
+				<CardHeader className="p-4 space-y-2">
+					<div className="flex items-start justify-between gap-2">
+						<div className="flex flex-wrap items-center gap-1.5">
 							{goal.category && (
 								<Badge
 									variant="outline"
@@ -125,7 +125,7 @@ export function GoalCard({
 									<Button
 										variant="ghost"
 										size="icon"
-										className="h-6 w-6 -mr-1.5 -mt-1 text-muted-foreground/50 hover:text-foreground transition-colors opacity-0 group-hover:opacity-100"
+										className="h-6 w-6 -mr-2 -mt-1.5 text-muted-foreground/50 hover:text-foreground transition-colors opacity-0 group-hover:opacity-100 shrink-0"
 										onClick={(e) => e.stopPropagation()}
 									>
 										<MoreHorizontalIcon className="h-4 w-4" />
@@ -172,12 +172,12 @@ export function GoalCard({
 						)}
 					</div>
 
-					<div className="space-y-1">
-						<h3 className="font-semibold text-base leading-snug tracking-tight line-clamp-2">
+					<div className="space-y-0.5">
+						<h3 className="font-semibold text-base leading-snug tracking-tight line-clamp-2 break-words">
 							{goal.name}
 						</h3>
 						{goal.identityStatement && (
-							<p className="text-xs text-muted-foreground/80 italic line-clamp-2 leading-relaxed">
+							<p className="text-xs text-muted-foreground/80 italic line-clamp-2 break-words">
 								"{goal.identityStatement}"
 							</p>
 						)}
