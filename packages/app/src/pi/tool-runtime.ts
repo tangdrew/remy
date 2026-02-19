@@ -19,7 +19,7 @@ import {
 	getToolAccessLevel,
 	type PermissionCheckContext,
 } from "@/services/permissions";
-import { getToolExecutionContext } from "@/mcp/executor";
+import type { AgentRun } from "@/agent/agent-run";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db/instance";
 import { threads } from "@/db/schema";
@@ -58,7 +58,7 @@ const allToolsMap = new Map<string, PiToolDefinition>();
  * Tools are exposed with their simple names (no worker prefix).
  * If multiple workers provide the same tool, the first online worker wins.
  */
-export async function buildWorkerProxyTools(): Promise<PiToolDefinition[]> {
+async function buildWorkerProxyTools(run: AgentRun): Promise<PiToolDefinition[]> {
 	const tools: PiToolDefinition[] = [];
 	const workers = await getOnlineWorkers();
 
@@ -109,7 +109,7 @@ export async function buildWorkerProxyTools(): Promise<PiToolDefinition[]> {
 				label: toolName,
 				description: workerTool.description || "",
 				parameters: typeBoxSchema,
-				execute: createWorkerToolExecutor(toolName),
+				execute: createWorkerToolExecutor(run, toolName),
 			});
 		}
 	}
@@ -120,13 +120,13 @@ export async function buildWorkerProxyTools(): Promise<PiToolDefinition[]> {
 /**
  * Create an executor that routes tool calls to workers with permission checks
  */
-function createWorkerToolExecutor(toolName: string): PiToolDefinition["execute"] {
+function createWorkerToolExecutor(run: AgentRun, toolName: string): PiToolDefinition["execute"] {
 	return async (_toolCallId, params, _signal, _onUpdate, _ctx) => {
 		const startTime = Date.now();
 		const args = params as Record<string, unknown>;
 
 		// Permission gate
-		const permResult = await runPermissionGate(toolName, args);
+		const permResult = await runPermissionGate(run, toolName, args);
 		if (permResult) return permResult;
 
 		try {
@@ -141,7 +141,7 @@ function createWorkerToolExecutor(toolName: string): PiToolDefinition["execute"]
 
 			console.log(`[tool-runtime] Executing ${toolName} on worker ${workerId}`);
 
-			const result = await executeOnWorker(workerId, toolName, args, 30000);
+			const result = await executeOnWorker(run, workerId, toolName, args, 30000);
 
 			const duration = Date.now() - startTime;
 			if (result.error) {
@@ -192,13 +192,13 @@ function createWorkerToolExecutor(toolName: string): PiToolDefinition["execute"]
  * Wrap a tool's execute function with the permission gate.
  * Returns a new PiToolDefinition with gated execute.
  */
-export function wrapWithPermissionGate(tool: PiToolDefinition): PiToolDefinition {
+export function wrapWithPermissionGate(run: AgentRun, tool: PiToolDefinition): PiToolDefinition {
 	const originalExecute = tool.execute;
 	return {
 		...tool,
 		execute: async (toolCallId, params, signal, onUpdate, ctx) => {
 			const args = params as Record<string, unknown>;
-			const permResult = await runPermissionGate(tool.name, args);
+			const permResult = await runPermissionGate(run, tool.name, args);
 			if (permResult) return permResult;
 			return originalExecute(toolCallId, params, signal, onUpdate, ctx);
 		},
@@ -210,18 +210,16 @@ export function wrapWithPermissionGate(tool: PiToolDefinition): PiToolDefinition
  * Returns an error result if blocked, or null if allowed.
  */
 async function runPermissionGate(
+	run: AgentRun,
 	toolName: string,
 	args: Record<string, unknown>,
 ): Promise<{ content: Array<{ type: string; text: string }>; isError: boolean } | null> {
-	const execContext = getToolExecutionContext();
-	if (!execContext) return null;
-
 	const toolDef = toolDefinitionsMap.get(toolName);
 	const permContext: PermissionCheckContext = {
-		threadId: execContext.threadId,
+		threadId: run.threadId,
 		toolName,
 		toolArgs: args,
-		partId: `${execContext.messageId}_${execContext.nextPartIndex}`,
+		partId: `${run.messageId}_${run.peekNextPartIndex()}`,
 		toolDefinition: toolDef,
 	};
 
@@ -255,7 +253,7 @@ async function runPermissionGate(
 						waiting_since: new Date().toISOString(),
 						updated_at: new Date().toISOString(),
 					})
-					.where(eq(threads.id, execContext.threadId));
+					.where(eq(threads.id, run.threadId));
 			} catch (e) {
 				console.error(`[tool-runtime] Failed to set thread waiting state:`, e);
 			}
@@ -319,13 +317,14 @@ export async function getActiveToolNames(
  * All tools are permission-gated.
  */
 export async function buildToolsForSession(
+	run: AgentRun,
 	coreTools: PiToolDefinition[],
 ): Promise<{
 	tools: PiToolDefinition[];
 	workerToolNames: Set<string>;
 }> {
 	// Build worker proxy tools
-	const workerTools = await buildWorkerProxyTools();
+	const workerTools = await buildWorkerProxyTools(run);
 	const workerToolNames = new Set(workerTools.map((t) => t.name));
 
 	// Register all tools in the master map
@@ -336,7 +335,7 @@ export async function buildToolsForSession(
 
 	// Wrap core tools with permission gate and register
 	const gatedCoreTools = coreTools.map((tool) => {
-		const gated = wrapWithPermissionGate(tool);
+		const gated = wrapWithPermissionGate(run, tool);
 		allToolsMap.set(tool.name, gated);
 		return gated;
 	});

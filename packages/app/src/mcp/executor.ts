@@ -4,10 +4,9 @@
  * Handles:
  * - Creating pending tool_call message parts for workers to find
  * - Polling the database for results (workers update via submit-result API)
- * - Context management for tool execution within agent runs
  *
  * Architecture:
- * 1. Agent calls executeOnWorker with tool info and current message context
+ * 1. Agent calls executeOnWorker with AgentRun + tool info
  * 2. Executor creates a pending message_part with type='tool_call'
  * 3. Worker polls /api/workers/:id/poll-tasks, finds the pending part
  * 4. Worker executes and submits result via /api/workers/:id/submit-result
@@ -21,6 +20,7 @@ import { getDb } from "@/db/instance";
 import { createPart } from "@/db/queries/message-parts";
 import { messageParts } from "@/db/schema";
 import { streamingManager } from "@/streaming/manager";
+import type { AgentRun } from "@/agent/agent-run";
 
 /**
  * Part status values for message parts
@@ -33,58 +33,13 @@ function generatePartId(): string {
 }
 
 /**
- * Tool execution context - stores the current message context for tool execution
- * This is set by the agent before calling streamText and used by executeOnWorker
- */
-interface ToolExecutionContext {
-	messageId: string;
-	threadId: string;
-	/** Part index counter - incremented for each tool call */
-	nextPartIndex: number;
-}
-
-/**
  * Tool result event (matches @remy/core/protocol/worker)
  */
-interface ToolResultEvent {
+export interface ToolResultEvent {
 	type: "tool.result";
 	callId: string;
 	result?: unknown;
 	error?: { message: string };
-}
-
-let currentContext: ToolExecutionContext | null = null;
-
-/**
- * Set the tool execution context before running the agent
- * This must be called before streamText to enable tool execution
- */
-export function setToolExecutionContext(context: ToolExecutionContext): void {
-	currentContext = context;
-}
-
-/**
- * Get the current tool execution context
- */
-export function getToolExecutionContext(): ToolExecutionContext | null {
-	return currentContext;
-}
-
-/**
- * Clear the tool execution context after agent run completes
- */
-export function clearToolExecutionContext(): void {
-	currentContext = null;
-}
-
-/**
- * Increment and get the next part index
- */
-export function getNextPartIndex(): number {
-	if (!currentContext) {
-		throw new Error("No tool execution context set");
-	}
-	return currentContext.nextPartIndex++;
 }
 
 /**
@@ -94,6 +49,7 @@ export function getNextPartIndex(): number {
  * completes it. Workers find pending parts via poll-tasks and update them via
  * submit-result.
  *
+ * @param run - AgentRun context for this execution
  * @param workerId - Worker ID to execute on
  * @param toolName - Name of the tool (without remy:workerId: prefix)
  * @param args - Tool arguments
@@ -102,28 +58,16 @@ export function getNextPartIndex(): number {
  * @returns Promise resolving to tool result
  */
 export async function executeOnWorker(
+	run: AgentRun,
 	workerId: string,
 	toolName: string,
 	args: unknown,
 	timeoutMs = 30000,
 	toolCallId?: string,
 ): Promise<ToolResultEvent> {
-	const context = currentContext;
-
-	if (!context) {
-		console.error(
-			"[executor] No tool execution context set - cannot execute tool",
-		);
-		return {
-			type: "tool.result",
-			callId: toolCallId || generateToolCallId(),
-			error: { message: "No tool execution context set" },
-		};
-	}
-
 	const partId = generatePartId();
 	const callId = toolCallId || generateToolCallId();
-	const partIndex = getNextPartIndex();
+	const partIndex = run.getNextPartIndex();
 
 	console.log(
 		`[executor] Creating pending tool call: ${toolName} (part: ${partId}, call: ${callId})`,
@@ -136,11 +80,11 @@ export async function executeOnWorker(
 			args && typeof args === "object" ? (args as Record<string, unknown>) : {};
 
 		if (toolName === "thread_request_user_input" && !toolArgs.threadId) {
-			toolArgs.threadId = context.threadId;
+			toolArgs.threadId = run.threadId;
 		}
 		await createPart({
 			id: partId,
-			messageId: context.messageId,
+			messageId: run.messageId,
 			partIndex,
 			type: "tool_call",
 			status: "pending",
@@ -151,7 +95,7 @@ export async function executeOnWorker(
 		});
 
 		// Emit SSE event so the tool call appears immediately in the streaming UI
-		streamingManager.addPart(context.messageId, partIndex, {
+		streamingManager.addPart(run.messageId, partIndex, {
 			type: "tool_call",
 			status: "pending",
 			tool_call_id: callId,
@@ -190,11 +134,11 @@ export async function executeOnWorker(
 			if (status === "completed") {
 				console.log(`[executor] Tool ${toolName} completed successfully`);
 				// Update SSE part with result data and mark complete
-				streamingManager.updatePart(context.messageId, partIndex, {
+				streamingManager.updatePart(run.messageId, partIndex, {
 					status: "completed",
 					tool_result: part.tool_result,
 				});
-				streamingManager.completePart(context.messageId, partIndex);
+				streamingManager.completePart(run.messageId, partIndex);
 				return {
 					type: "tool.result",
 					callId,
@@ -205,11 +149,11 @@ export async function executeOnWorker(
 			if (status === "error") {
 				console.log(`[executor] Tool ${toolName} failed with error`);
 				// Update SSE part with error data and mark complete
-				streamingManager.updatePart(context.messageId, partIndex, {
+				streamingManager.updatePart(run.messageId, partIndex, {
 					status: "error",
 					tool_error: part.tool_error,
 				});
-				streamingManager.completePart(context.messageId, partIndex);
+				streamingManager.completePart(run.messageId, partIndex);
 				return {
 					type: "tool.result",
 					callId,
@@ -234,11 +178,11 @@ export async function executeOnWorker(
 			.where(eq(messageParts.id, partId));
 
 		// Notify streaming UI of timeout with error data
-		streamingManager.updatePart(context.messageId, partIndex, {
+		streamingManager.updatePart(run.messageId, partIndex, {
 			status: "error",
 			tool_error: { message: `Tool execution timeout after ${timeoutMs}ms` },
 		});
-		streamingManager.completePart(context.messageId, partIndex);
+		streamingManager.completePart(run.messageId, partIndex);
 
 		return {
 			type: "tool.result",

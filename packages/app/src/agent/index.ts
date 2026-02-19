@@ -16,11 +16,6 @@ import {
 	updateMessage,
 } from "@/db/queries/messages";
 import { threads } from "@/db/schema";
-import {
-	clearToolExecutionContext,
-	getToolExecutionContext,
-	setToolExecutionContext,
-} from "@/mcp/executor";
 import { streamingManager } from "@/streaming/manager";
 import {
 	createPiSession,
@@ -36,6 +31,7 @@ import { createPlanTools } from "./plan-tracker";
 import { createThreadControlTools } from "./thread-control";
 import { createExtensionTool } from "./extension-tool";
 import { runRegistry } from "./run-registry";
+import { AgentRun } from "./agent-run";
 
 /**
  * Agent configuration
@@ -112,6 +108,13 @@ export async function runAgent(
 		`[agent] Starting Pi agent for message ${assistantMessageId} in thread ${threadId}`,
 	);
 
+	// Create per-run isolated state
+	const run = new AgentRun({
+		threadId,
+		messageId: assistantMessageId,
+		initialPartIndex: 1, // part 0 is the initial text part
+	});
+
 	// Build core tools (plan read/update, thread control, extension)
 	const planTools = createPlanTools(threadId);
 	const threadControlTools = createThreadControlTools(threadId);
@@ -123,7 +126,7 @@ export async function runAgent(
 	];
 
 	// Build all tools via the tool runtime service (worker proxy + core, all permission-gated)
-	const { tools: allTools, workerToolNames } = await buildToolsForSession(coreTools);
+	const { tools: allTools, workerToolNames } = await buildToolsForSession(run, coreTools);
 
 	// Filter to active tools for this thread (removes disabled tools)
 	const activeTools = await filterToolsForThread(threadId, allTools);
@@ -157,13 +160,6 @@ export async function runAgent(
 
 	// System prompt (conversation history injected via agent.appendMessage below)
 	const fullSystemPrompt = systemPrompt || DEFAULT_SYSTEM_PROMPT;
-
-	// Set up tool execution context
-	setToolExecutionContext({
-		messageId: assistantMessageId,
-		threadId,
-		nextPartIndex: 1, // Text part is always 0
-	});
 
 	// Track current text part for interleaving text and tool calls
 	let currentTextContent = "";
@@ -209,8 +205,8 @@ export async function runAgent(
 				agentError = event.error;
 			}
 			await handleAgentEvent(
+				run,
 				event,
-				assistantMessageId,
 				(delta) => {
 					currentTextContent += delta;
 				},
@@ -238,9 +234,7 @@ export async function runAgent(
 						}
 					},
 					onAfterToolPart: async () => {
-						const execContext = getToolExecutionContext();
-						if (!execContext) return;
-						currentTextPartIndex = execContext.nextPartIndex++;
+						currentTextPartIndex = run.getNextPartIndex();
 						currentTextContent = "";
 						const newTextPart = await createPart({
 							messageId: assistantMessageId,
@@ -365,10 +359,7 @@ export async function runAgent(
 
 			// Reset for retry: create a new text part for the continuation
 			agentError = null;
-			const execContext = getToolExecutionContext();
-			if (execContext) {
-				currentTextPartIndex = execContext.nextPartIndex++;
-			}
+			currentTextPartIndex = run.getNextPartIndex();
 			currentTextContent = "";
 			const retryTextPart = await createPart({
 				messageId: assistantMessageId,
@@ -446,7 +437,6 @@ export async function runAgent(
 
 		throw error;
 	} finally {
-		clearToolExecutionContext();
 		runRegistry.unregister(threadId, assistantMessageId);
 	}
 }
@@ -463,14 +453,6 @@ interface TextPartCallbacks {
 }
 
 /**
- * Tracks pending tool_call parts by toolCallId
- */
-const pendingToolCallParts = new Map<
-	string,
-	{ partIndex: number; partId: string }
->();
-
-/**
  * Handle agent events from Pi
  *
  * Persists events to Zero and broadcasts via streamingManager.
@@ -478,14 +460,12 @@ const pendingToolCallParts = new Map<
  * the worker system (executeOnWorker) already creates those parts.
  */
 async function handleAgentEvent(
+	run: AgentRun,
 	event: AgentEvent,
-	assistantMessageId: string,
 	onTextDelta: (delta: string) => void,
 	workerToolNames: Set<string> = new Set(),
 	textPartCallbacks?: TextPartCallbacks,
 ): Promise<void> {
-	const execContext = getToolExecutionContext();
-
 	// Finalize any in-progress reasoning part when transitioning
 	const finalizeReasoning = async () => {
 		const reasoningState = textPartCallbacks?.getReasoningState();
@@ -495,7 +475,7 @@ async function handleAgentEvent(
 				status: "completed",
 			});
 			streamingManager.completePart(
-				assistantMessageId,
+				run.messageId,
 				reasoningState.partIndex,
 			);
 			textPartCallbacks?.setReasoningState(null);
@@ -511,30 +491,28 @@ async function handleAgentEvent(
 		case "text":
 			onTextDelta(event.content);
 			streamingManager.pushDelta(
-				assistantMessageId,
+				run.messageId,
 				textPartCallbacks?.getCurrentTextPartIndex() ?? 0,
 				event.content,
 			);
 			break;
 
 		case "reasoning": {
-			if (!execContext) break;
-
 			let reasoningState = textPartCallbacks?.getReasoningState() ?? null;
 
 			if (!reasoningState) {
 				await textPartCallbacks?.onBeforeToolPart();
 
-				const partIndex = execContext.nextPartIndex++;
+				const partIndex = run.getNextPartIndex();
 				const part = await createPart({
-					messageId: assistantMessageId,
+					messageId: run.messageId,
 					partIndex,
 					type: "reasoning",
 					status: "streaming",
 					content: "",
 				});
 
-				streamingManager.addPart(assistantMessageId, partIndex, {
+				streamingManager.addPart(run.messageId, partIndex, {
 					type: "reasoning",
 					status: "streaming",
 				});
@@ -549,7 +527,7 @@ async function handleAgentEvent(
 
 			reasoningState.content += event.content;
 			streamingManager.pushDelta(
-				assistantMessageId,
+				run.messageId,
 				reasoningState.partIndex,
 				event.content,
 			);
@@ -557,8 +535,6 @@ async function handleAgentEvent(
 		}
 
 		case "tool_call": {
-			if (!execContext) break;
-
 			const isWorkerTool = workerToolNames.has(event.toolName);
 
 			if (isWorkerTool) {
@@ -571,10 +547,10 @@ async function handleAgentEvent(
 
 			await textPartCallbacks?.onBeforeToolPart();
 
-			const partIndex = execContext.nextPartIndex++;
+			const partIndex = run.getNextPartIndex();
 
 			const toolCallPart = await createPart({
-				messageId: assistantMessageId,
+				messageId: run.messageId,
 				partIndex,
 				type: "tool_call",
 				status: "pending",
@@ -583,14 +559,14 @@ async function handleAgentEvent(
 				toolArguments: event.arguments,
 			});
 
-			streamingManager.addPart(assistantMessageId, partIndex, {
+			streamingManager.addPart(run.messageId, partIndex, {
 				type: "tool_call",
 				status: "pending",
 				tool_call_id: event.toolCallId,
 				tool_name: event.toolName,
 			});
 
-			pendingToolCallParts.set(event.toolCallId, {
+			run.pendingToolCallParts.set(event.toolCallId, {
 				partIndex,
 				partId: toolCallPart.id,
 			});
@@ -618,18 +594,16 @@ async function handleAgentEvent(
 						waiting_since: new Date().toISOString(),
 						updated_at: new Date().toISOString(),
 					})
-					.where(eq(threads.id, execContext.threadId));
+					.where(eq(threads.id, run.threadId));
 
 				console.log(
-					`[agent] Set thread ${execContext.threadId} to waiting state for AskUserQuestion`,
+					`[agent] Set thread ${run.threadId} to waiting state for AskUserQuestion`,
 				);
 			}
 			break;
 		}
 
 		case "tool_result": {
-			if (!execContext) break;
-
 			const isWorkerTool = workerToolNames.has(event.toolName);
 
 			if (isWorkerTool) {
@@ -641,23 +615,23 @@ async function handleAgentEvent(
 			}
 
 			// Complete the matching pending tool_call part
-			const pendingToolCall = pendingToolCallParts.get(event.toolCallId);
+			const pendingToolCall = run.pendingToolCallParts.get(event.toolCallId);
 			if (pendingToolCall) {
 				streamingManager.completePart(
-					assistantMessageId,
+					run.messageId,
 					pendingToolCall.partIndex,
 				);
 				await updatePart(pendingToolCall.partId, {
 					status: "completed",
 					completedAt: new Date(),
 				});
-				pendingToolCallParts.delete(event.toolCallId);
+				run.pendingToolCallParts.delete(event.toolCallId);
 			}
 
-			const partIndex = execContext.nextPartIndex++;
+			const partIndex = run.getNextPartIndex();
 
 			await createPart({
-				messageId: assistantMessageId,
+				messageId: run.messageId,
 				partIndex,
 				type: "tool_result",
 				status: "completed",
@@ -667,13 +641,13 @@ async function handleAgentEvent(
 				toolError: event.error,
 			});
 
-			streamingManager.addPart(assistantMessageId, partIndex, {
+			streamingManager.addPart(run.messageId, partIndex, {
 				type: "tool_result",
 				status: "completed",
 				tool_call_id: event.toolCallId,
 				tool_name: event.toolName,
 			});
-			streamingManager.completePart(assistantMessageId, partIndex);
+			streamingManager.completePart(run.messageId, partIndex);
 
 			console.log(
 				`[agent] Tool result part ${partIndex}: ${event.toolName} (${event.toolCallId})`,
