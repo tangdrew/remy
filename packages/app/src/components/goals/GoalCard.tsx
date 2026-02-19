@@ -84,44 +84,39 @@ export function GoalCard({
 	return (
 		<>
 			<Card
-				className="group relative flex flex-col justify-between h-full cursor-pointer hover:shadow-md transition-all duration-200 border-border/50 hover:border-border/80 bg-card/50 hover:bg-card"
+				className="group relative flex flex-col h-full cursor-pointer hover:shadow-md transition-all duration-200 border-border/50 hover:border-border/80 bg-card/50 hover:bg-card overflow-hidden"
 				onClick={onClick}
 			>
-				<CardHeader className="p-4 pb-2 space-y-3">
+				<CardHeader className="p-4 space-y-2.5">
 					<div className="flex items-start justify-between gap-3">
-						<div className="space-y-1.5 flex-1 min-w-0">
-							<div className="flex items-center gap-2 flex-wrap">
-								{goal.category && (
-									<Badge
-										variant="outline"
-										className={cn(
-											"text-[10px] uppercase tracking-wider font-semibold border px-1.5 py-0 rounded transition-colors h-5",
-											categoryColors[goal.category] || "bg-muted text-muted-foreground"
-										)}
-									>
-										{goal.category}
-									</Badge>
-								)}
-								{goal.targetDate && (
-									<div className={cn(
-										"flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded border bg-background/50",
-										isOverdue ? "text-destructive border-destructive/20 bg-destructive/5" : 
-										isDueSoon ? "text-orange-600 dark:text-orange-400 border-orange-200 dark:border-orange-800 bg-orange-50/50 dark:bg-orange-950/20" : 
-										"text-muted-foreground border-transparent"
-									)}>
-										<CalendarIcon className="h-3 w-3" />
-										{isOverdue 
-											? `Overdue ${Math.abs(daysLeft!)}d` 
-											: daysLeft === 0 
-												? "Today"
-												: `${daysLeft}d left`
-										}
-									</div>
-								)}
-							</div>
-							<h3 className="font-semibold text-base leading-tight tracking-tight truncate pr-2">
-								{goal.name}
-							</h3>
+						<div className="flex flex-wrap items-center gap-2">
+							{goal.category && (
+								<Badge
+									variant="outline"
+									className={cn(
+										"text-[10px] uppercase tracking-wider font-semibold border px-1.5 py-0 rounded-sm transition-colors h-5",
+										categoryColors[goal.category] || "bg-muted text-muted-foreground"
+									)}
+								>
+									{goal.category}
+								</Badge>
+							)}
+							{goal.targetDate && (
+								<div className={cn(
+									"flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-sm border bg-background/50",
+									isOverdue ? "text-destructive border-destructive/20 bg-destructive/5" : 
+									isDueSoon ? "text-orange-600 dark:text-orange-400 border-orange-200 dark:border-orange-800 bg-orange-50/50 dark:bg-orange-950/20" : 
+									"text-muted-foreground border-transparent"
+								)}>
+									<CalendarIcon className="h-3 w-3" />
+									{isOverdue 
+										? `Overdue ${Math.abs(daysLeft!)}d` 
+										: daysLeft === 0 
+											? "Today"
+											: `${daysLeft}d left`
+									}
+								</div>
+							)}
 						</div>
 
 						{(onEdit || onDelete || onArchive) && (
@@ -130,7 +125,7 @@ export function GoalCard({
 									<Button
 										variant="ghost"
 										size="icon"
-										className="h-7 w-7 -mt-1 -mr-2 text-muted-foreground/50 hover:text-foreground transition-colors opacity-0 group-hover:opacity-100"
+										className="h-6 w-6 -mr-1.5 -mt-1 text-muted-foreground/50 hover:text-foreground transition-colors opacity-0 group-hover:opacity-100"
 										onClick={(e) => e.stopPropagation()}
 									>
 										<MoreHorizontalIcon className="h-4 w-4" />
@@ -176,86 +171,94 @@ export function GoalCard({
 							</DropdownMenu>
 						)}
 					</div>
-					
-					{/* Identity statement */}
-					{goal.identityStatement && (
-						<p className="text-xs text-muted-foreground italic line-clamp-2 leading-relaxed">
-							"{goal.identityStatement}"
-						</p>
-					)}
+
+					<div className="space-y-1">
+						<h3 className="font-semibold text-base leading-snug tracking-tight line-clamp-2">
+							{goal.name}
+						</h3>
+						{goal.identityStatement && (
+							<p className="text-xs text-muted-foreground/80 italic line-clamp-2 leading-relaxed">
+								"{goal.identityStatement}"
+							</p>
+						)}
+					</div>
 				</CardHeader>
 
-				<CardContent className="p-4 pt-0 space-y-4 flex-1 flex flex-col justify-end">
+				<CardContent className="p-4 pt-0 mt-auto space-y-4">
 					<div className="space-y-3 pt-2">
 						{/* Progress Section */}
-						<div className="grid grid-cols-2 gap-3">
-							{/* Outcome Metric */}
-							{goal.outcomeMetric && (
-								<div className="bg-muted/30 rounded-md p-2 border border-border/50">
-									<div className="flex items-center gap-1.5 text-[10px] font-medium text-muted-foreground mb-1 uppercase tracking-wide truncate">
-										<TargetIcon className="h-3 w-3 shrink-0" />
-										<span className="truncate">{goal.outcomeMetric}</span>
+						<div className="grid gap-3">
+							{/* Combined Stats Row */}
+							<div className="flex items-end justify-between gap-4">
+								{/* Outcome Metric */}
+								{goal.outcomeMetric ? (
+									<div className="flex flex-col min-w-0">
+										<div className="flex items-center gap-1.5 text-[10px] font-medium text-muted-foreground uppercase tracking-wide truncate mb-0.5">
+											<TargetIcon className="h-3 w-3 shrink-0" />
+											<span className="truncate">{goal.outcomeMetric}</span>
+										</div>
+										<div className="flex items-baseline gap-1">
+											<span className="text-lg font-bold tabular-nums tracking-tight leading-none">
+												{latestCheckIn ? latestCheckIn.value : "—"}
+											</span>
+											<span className="text-xs text-muted-foreground font-medium truncate">
+												{goal.outcomeUnit}
+												{goal.outcomeTarget && <span className="opacity-60 text-[10px] ml-0.5">/ {goal.outcomeTarget}</span>}
+											</span>
+										</div>
 									</div>
-									<div className="flex items-baseline gap-1">
-										<span className="text-lg font-bold tabular-nums tracking-tight leading-none">
-											{latestCheckIn ? latestCheckIn.value : "—"}
-										</span>
-										<span className="text-[10px] text-muted-foreground font-medium truncate">
-											{goal.outcomeUnit}
-											{goal.outcomeTarget && <span className="opacity-70"> / {goal.outcomeTarget}</span>}
-										</span>
-									</div>
-								</div>
-							)}
+								) : <div />}
 
-							{/* Habit Consistency */}
-							{progress && progress.habits.length > 0 && (
-								<div className={cn(
-									"bg-muted/30 rounded-md p-2 border border-border/50",
-									!goal.outcomeMetric && "col-span-2"
-								)}>
-									<div className="flex items-center justify-between gap-2 mb-1.5">
-										<span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Consistency</span>
-										<span className="text-[10px] font-bold tabular-nums">{progress.overallPercentage}%</span>
+								{/* Consistency Metric */}
+								{progress && progress.habits.length > 0 && (
+									<div className="text-right">
+										<div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide mb-0.5">
+											Consistency
+										</div>
+										<div className="text-lg font-bold tabular-nums leading-none">
+											{progress.overallPercentage}%
+										</div>
 									</div>
-									<Progress 
-										value={progress.overallPercentage} 
-										className="h-1.5 rounded-full bg-muted" 
-										indicatorClassName={cn(
-											"transition-all duration-500",
-											progress.overallPercentage >= 80 ? "bg-green-500" :
-											progress.overallPercentage >= 50 ? "bg-blue-500" :
-											"bg-orange-500"
-										)}
-									/>
-								</div>
+								)}
+							</div>
+
+							{/* Progress Bar */}
+							{progress && progress.habits.length > 0 && (
+								<Progress 
+									value={progress.overallPercentage} 
+									className="h-1.5 w-full bg-muted" 
+									indicatorClassName={cn(
+										"transition-all duration-500",
+										progress.overallPercentage >= 80 ? "bg-green-500" :
+										progress.overallPercentage >= 50 ? "bg-blue-500" :
+										"bg-orange-500"
+									)}
+								/>
 							)}
 						</div>
 						
 						{/* Linked Habits Mini-List */}
 						{progress && progress.habits.length > 0 && (
-							<div className="space-y-1.5 pt-1">
+							<div className="space-y-1.5 pt-1 border-t border-border/40 mt-3">
 								{progress.habits.slice(0, 3).map(habit => (
-									<div key={habit.habitId} className="flex items-center justify-between text-xs group/habit">
-										<span className="text-muted-foreground truncate max-w-[70%] group-hover/habit:text-foreground transition-colors">
+									<div key={habit.habitId} className="flex items-center justify-between text-xs group/habit pt-1.5">
+										<span className="text-muted-foreground truncate max-w-[75%] group-hover/habit:text-foreground transition-colors">
 											{habit.habitName}
 										</span>
-										<div className="flex items-center gap-1.5">
-											<div className="w-12 h-1 bg-muted rounded-full overflow-hidden">
-												<div 
-													className={cn("h-full transition-all", 
-														habit.percentage >= 80 ? "bg-green-500/70" :
-														habit.percentage >= 50 ? "bg-blue-500/70" :
-														"bg-orange-500/70"
-													)} 
-													style={{ width: `${habit.percentage}%` }}
-												/>
-											</div>
+										<div className="w-10 h-1 bg-muted rounded-full overflow-hidden shrink-0 ml-2">
+											<div 
+												className={cn("h-full transition-all", 
+													habit.percentage >= 80 ? "bg-green-500/70" :
+													habit.percentage >= 50 ? "bg-blue-500/70" :
+													"bg-orange-500/70"
+												)} 
+												style={{ width: `${habit.percentage}%` }}
+											/>
 										</div>
 									</div>
 								))}
 								{progress.habits.length > 3 && (
-									<div className="text-[10px] text-muted-foreground text-right">
+									<div className="text-[10px] text-muted-foreground text-right pt-1">
 										+{progress.habits.length - 3} more habits
 									</div>
 								)}
