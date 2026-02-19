@@ -127,9 +127,19 @@ export async function createPart(input: CreatePartInput): Promise<MessagePart> {
 		created_at: now,
 	};
 
-	await db.insert(messageParts).values(partData).onConflictDoNothing();
+	const [inserted] = await db
+		.insert(messageParts)
+		.values(partData)
+		.onConflictDoNothing()
+		.returning();
 
-	return rowToMessagePart(partData);
+	if (!inserted) {
+		throw new Error(
+			`Part insert conflict: message=${input.messageId} index=${input.partIndex} id=${id}`,
+		);
+	}
+
+	return rowToMessagePart(inserted);
 }
 
 /**
