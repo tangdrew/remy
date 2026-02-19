@@ -9,7 +9,6 @@ import {
 	MoreHorizontalIcon,
 	PencilIcon,
 	TargetIcon,
-	TrendingUpIcon,
 	Trash2Icon,
 } from "lucide-react";
 import { useState } from "react";
@@ -26,7 +25,7 @@ import {
 } from "../ui/alert-dialog";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { Card, CardContent, CardFooter, CardHeader } from "../ui/card";
+import { Card, CardContent, CardHeader } from "../ui/card";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -88,21 +87,39 @@ export function GoalCard({
 				className="group relative flex flex-col justify-between h-full cursor-pointer hover:shadow-md transition-all duration-200 border-border/50 hover:border-border/80 bg-card/50 hover:bg-card"
 				onClick={onClick}
 			>
-				<CardHeader className="pb-2 space-y-0">
-					<div className="flex items-start justify-between gap-4">
+				<CardHeader className="p-4 pb-2 space-y-3">
+					<div className="flex items-start justify-between gap-3">
 						<div className="space-y-1.5 flex-1 min-w-0">
-							{goal.category && (
-								<Badge
-									variant="outline"
-									className={cn(
-										"text-[10px] uppercase tracking-wider font-semibold border px-2 py-0.5 rounded-full transition-colors",
-										categoryColors[goal.category] || "bg-muted text-muted-foreground"
-									)}
-								>
-									{goal.category}
-								</Badge>
-							)}
-							<h3 className="font-semibold text-lg leading-tight tracking-tight truncate pr-2">
+							<div className="flex items-center gap-2 flex-wrap">
+								{goal.category && (
+									<Badge
+										variant="outline"
+										className={cn(
+											"text-[10px] uppercase tracking-wider font-semibold border px-1.5 py-0 rounded transition-colors h-5",
+											categoryColors[goal.category] || "bg-muted text-muted-foreground"
+										)}
+									>
+										{goal.category}
+									</Badge>
+								)}
+								{goal.targetDate && (
+									<div className={cn(
+										"flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded border bg-background/50",
+										isOverdue ? "text-destructive border-destructive/20 bg-destructive/5" : 
+										isDueSoon ? "text-orange-600 dark:text-orange-400 border-orange-200 dark:border-orange-800 bg-orange-50/50 dark:bg-orange-950/20" : 
+										"text-muted-foreground border-transparent"
+									)}>
+										<CalendarIcon className="h-3 w-3" />
+										{isOverdue 
+											? `Overdue ${Math.abs(daysLeft!)}d` 
+											: daysLeft === 0 
+												? "Today"
+												: `${daysLeft}d left`
+										}
+									</div>
+								)}
+							</div>
+							<h3 className="font-semibold text-base leading-tight tracking-tight truncate pr-2">
 								{goal.name}
 							</h3>
 						</div>
@@ -113,7 +130,7 @@ export function GoalCard({
 									<Button
 										variant="ghost"
 										size="icon"
-										className="h-8 w-8 -mr-2 text-muted-foreground/50 hover:text-foreground transition-colors opacity-0 group-hover:opacity-100"
+										className="h-7 w-7 -mt-1 -mr-2 text-muted-foreground/50 hover:text-foreground transition-colors opacity-0 group-hover:opacity-100"
 										onClick={(e) => e.stopPropagation()}
 									>
 										<MoreHorizontalIcon className="h-4 w-4" />
@@ -159,81 +176,93 @@ export function GoalCard({
 							</DropdownMenu>
 						)}
 					</div>
-
+					
 					{/* Identity statement */}
 					{goal.identityStatement && (
-						<p className="text-sm text-muted-foreground italic line-clamp-2 pt-1">
+						<p className="text-xs text-muted-foreground italic line-clamp-2 leading-relaxed">
 							"{goal.identityStatement}"
 						</p>
 					)}
 				</CardHeader>
 
-				<CardContent className="py-2 space-y-4 flex-1">
-					<div className="space-y-4">
-						{/* Outcome metric */}
-						{goal.outcomeMetric && (
-							<div className="bg-muted/30 rounded-lg p-3 border border-border/50">
-								<div className="flex items-center gap-2 text-xs font-medium text-muted-foreground mb-1.5 uppercase tracking-wide">
-									<TargetIcon className="h-3 w-3" />
-									{goal.outcomeMetric}
+				<CardContent className="p-4 pt-0 space-y-4 flex-1 flex flex-col justify-end">
+					<div className="space-y-3 pt-2">
+						{/* Progress Section */}
+						<div className="grid grid-cols-2 gap-3">
+							{/* Outcome Metric */}
+							{goal.outcomeMetric && (
+								<div className="bg-muted/30 rounded-md p-2 border border-border/50">
+									<div className="flex items-center gap-1.5 text-[10px] font-medium text-muted-foreground mb-1 uppercase tracking-wide truncate">
+										<TargetIcon className="h-3 w-3 shrink-0" />
+										<span className="truncate">{goal.outcomeMetric}</span>
+									</div>
+									<div className="flex items-baseline gap-1">
+										<span className="text-lg font-bold tabular-nums tracking-tight leading-none">
+											{latestCheckIn ? latestCheckIn.value : "—"}
+										</span>
+										<span className="text-[10px] text-muted-foreground font-medium truncate">
+											{goal.outcomeUnit}
+											{goal.outcomeTarget && <span className="opacity-70"> / {goal.outcomeTarget}</span>}
+										</span>
+									</div>
 								</div>
-								<div className="flex items-baseline gap-1.5">
-									<span className="text-2xl font-bold tabular-nums tracking-tight">
-										{latestCheckIn ? latestCheckIn.value : "—"}
-									</span>
-									<span className="text-sm text-muted-foreground font-medium">
-										/ {goal.outcomeTarget || "—"} {goal.outcomeUnit}
-									</span>
-								</div>
-							</div>
-						)}
+							)}
 
-						{/* Progress bar */}
-						{progress && progress.habits.length > 0 && (
-							<div className="space-y-2">
-								<div className="flex justify-between items-center text-xs">
-									<span className="flex items-center gap-1.5 text-muted-foreground font-medium">
-										<TrendingUpIcon className="h-3.5 w-3.5" />
-										Habit consistency
-									</span>
-									<span className="font-bold tabular-nums">
-										{progress.overallPercentage}%
-									</span>
+							{/* Habit Consistency */}
+							{progress && progress.habits.length > 0 && (
+								<div className={cn(
+									"bg-muted/30 rounded-md p-2 border border-border/50",
+									!goal.outcomeMetric && "col-span-2"
+								)}>
+									<div className="flex items-center justify-between gap-2 mb-1.5">
+										<span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Consistency</span>
+										<span className="text-[10px] font-bold tabular-nums">{progress.overallPercentage}%</span>
+									</div>
+									<Progress 
+										value={progress.overallPercentage} 
+										className="h-1.5 rounded-full bg-muted" 
+										indicatorClassName={cn(
+											"transition-all duration-500",
+											progress.overallPercentage >= 80 ? "bg-green-500" :
+											progress.overallPercentage >= 50 ? "bg-blue-500" :
+											"bg-orange-500"
+										)}
+									/>
 								</div>
-								<Progress 
-									value={progress.overallPercentage} 
-									className="h-2 rounded-full bg-muted" 
-									indicatorClassName={cn(
-										"transition-all duration-500",
-										progress.overallPercentage >= 80 ? "bg-green-500" :
-										progress.overallPercentage >= 50 ? "bg-blue-500" :
-										"bg-orange-500"
-									)}
-								/>
+							)}
+						</div>
+						
+						{/* Linked Habits Mini-List */}
+						{progress && progress.habits.length > 0 && (
+							<div className="space-y-1.5 pt-1">
+								{progress.habits.slice(0, 3).map(habit => (
+									<div key={habit.habitId} className="flex items-center justify-between text-xs group/habit">
+										<span className="text-muted-foreground truncate max-w-[70%] group-hover/habit:text-foreground transition-colors">
+											{habit.habitName}
+										</span>
+										<div className="flex items-center gap-1.5">
+											<div className="w-12 h-1 bg-muted rounded-full overflow-hidden">
+												<div 
+													className={cn("h-full transition-all", 
+														habit.percentage >= 80 ? "bg-green-500/70" :
+														habit.percentage >= 50 ? "bg-blue-500/70" :
+														"bg-orange-500/70"
+													)} 
+													style={{ width: `${habit.percentage}%` }}
+												/>
+											</div>
+										</div>
+									</div>
+								))}
+								{progress.habits.length > 3 && (
+									<div className="text-[10px] text-muted-foreground text-right">
+										+{progress.habits.length - 3} more habits
+									</div>
+								)}
 							</div>
 						)}
 					</div>
 				</CardContent>
-
-				<CardFooter className="pt-2 pb-4 text-xs text-muted-foreground border-t border-border/40 mt-2 bg-muted/10">
-					{goal.targetDate && (
-						<div className={cn(
-							"flex items-center gap-1.5 font-medium",
-							isOverdue ? "text-destructive" : isDueSoon ? "text-orange-500" : "text-muted-foreground"
-						)}>
-							<CalendarIcon className="h-3.5 w-3.5" />
-							{isOverdue 
-								? `Overdue by ${Math.abs(daysLeft!)} days` 
-								: daysLeft === 0 
-									? "Due today"
-									: `${daysLeft} days left`
-							}
-						</div>
-					)}
-					{!goal.targetDate && (
-						<div className="text-muted-foreground/50 italic">No due date</div>
-					)}
-				</CardFooter>
 			</Card>
 
 			{/* Delete Confirmation Dialog */}
