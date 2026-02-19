@@ -17,6 +17,7 @@ import { createMessage } from "@/db/queries/messages";
 import { createThread } from "@/db/queries/threads";
 import { type Schedule, scheduleRuns, schedules } from "@/db/schema";
 import { functionRegistry } from "@/scheduler/functions/registry";
+import { sendPushNotification } from "@/services/push-notifications";
 import { ensureServerInitialized } from "@/server/init";
 import { streamingManager } from "@/streaming/manager";
 
@@ -216,6 +217,13 @@ async function executeAgentSchedule(
 	console.log(
 		`[scheduler] Schedule ${schedule.name} completed in ${durationMs}ms`,
 	);
+
+	sendPushNotification({
+		title: `Schedule completed: ${schedule.name}`,
+		body: `Finished in ${(durationMs / 1000).toFixed(1)}s`,
+		url: `/chat/${thread.id}`,
+		tag: `schedule-${schedule.id}`,
+	}).catch(console.error);
 }
 
 /**
@@ -228,13 +236,14 @@ export async function executeScheduleRun(
 	await ensureServerInitialized();
 
 	const startTime = Date.now();
+	let schedule: Awaited<ReturnType<typeof getSchedule>> = null;
 
 	console.log(
 		`[scheduler] Starting execution for schedule ${scheduleId}, run ${runId}`,
 	);
 
 	try {
-		const schedule = await getSchedule(scheduleId);
+		schedule = await getSchedule(scheduleId);
 		if (!schedule) {
 			throw new Error(`Schedule not found: ${scheduleId}`);
 		}
@@ -261,5 +270,12 @@ export async function executeScheduleRun(
 			errorMessage,
 			errorStack,
 		});
+
+		sendPushNotification({
+			title: `Schedule failed: ${schedule?.name || scheduleId}`,
+			body: errorMessage.slice(0, 120),
+			url: "/schedules",
+			tag: `schedule-${scheduleId}`,
+		}).catch(console.error);
 	}
 }

@@ -36,6 +36,7 @@
   "dependencies": {
     "eventsource": "4.1.0",
     "react-markdown": "10.1.0",
-    "remark-gfm": "4.0.1"
+    "remark-gfm": "4.0.1",
+    "web-push": "3.6.7"
   }
 }

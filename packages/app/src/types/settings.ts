@@ -5,6 +5,7 @@
  * This file defines the TypeScript types using camelCase for app layer.
  */
 
+import type { PushSubscriptionData } from "@/services/push-notifications";
 import type { PermissionConfig, ToolConfig } from "./tool";
 
 /**
@@ -41,6 +42,7 @@ export const SETTING_KEYS = {
 	PERMISSION_CONFIG: "permission_config",
 	LLM_CONFIG: "llm_config",
 	AUTH_STATUS: "auth_status",
+	PUSH_SUBSCRIPTIONS: "push_subscriptions",
 } as const;
 
 export type SettingKey = (typeof SETTING_KEYS)[keyof typeof SETTING_KEYS];
@@ -53,4 +55,5 @@ export interface SettingValues {
 	[SETTING_KEYS.PERMISSION_CONFIG]: PermissionConfig;
 	[SETTING_KEYS.LLM_CONFIG]: LLMConfig;
 	[SETTING_KEYS.AUTH_STATUS]: AuthStatusInfo;
+	[SETTING_KEYS.PUSH_SUBSCRIPTIONS]: PushSubscriptionData[];
 }
