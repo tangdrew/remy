@@ -662,10 +662,15 @@ export async function createPiSession(
 		noSkills: true,
 		noPromptTemplates: true,
 		noThemes: true,
-		additionalExtensionPaths: [`${process.env.HOME}/.remy/extensions`],
+		additionalExtensionPaths: [`${process.cwd()}/.remy/extensions`],
 		...(systemPrompt ? { systemPrompt } : {}),
 	});
 	currentResourceLoader = resourceLoader;
+
+	// Must reload before passing to createAgentSession — when a resourceLoader
+	// is provided, createAgentSession skips its own reload() call, so extensions
+	// from ~/.pi/agent/extensions/ and additionalExtensionPaths won't be discovered.
+	await resourceLoader.reload();
 
 	const { session } = await createAgentSession({
 		authStorage: getAuthStorage(),
