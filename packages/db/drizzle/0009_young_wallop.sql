@@ -1,0 +1,1 @@
+ALTER TABLE "habit_entries" ADD COLUMN "status" text;

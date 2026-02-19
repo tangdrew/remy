@@ -30,6 +30,7 @@ import type { AgentEvent, ReasoningState } from "./types";
 import type { PiToolDefinition } from "./worker-tools";
 import { createPlanTools } from "./plan-tracker";
 import { createThreadControlTools } from "./thread-control";
+import { createHabitCheckInTools } from "./habit-checkin-tool";
 import { createExtensionTool } from "./extension-tool";
 import { runRegistry } from "./run-registry";
 import { AgentRun } from "./agent-run";
@@ -116,13 +117,15 @@ export async function runAgent(
 		initialPartIndex: 1, // part 0 is the initial text part
 	});
 
-	// Build core tools (plan read/update, thread control, extension)
+	// Build core tools (plan read/update, thread control, habit checkin, extension)
 	const planTools = createPlanTools(threadId);
 	const threadControlTools = createThreadControlTools(threadId);
+	const habitCheckInTools = createHabitCheckInTools(threadId);
 	const extensionTools = createExtensionTool();
 	const coreTools: PiToolDefinition[] = [
 		...planTools,
 		...threadControlTools,
+		...habitCheckInTools,
 		...extensionTools,
 	];
 

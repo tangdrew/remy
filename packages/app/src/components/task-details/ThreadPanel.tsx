@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Markdown } from "@/components/chat/Markdown";
 import { ApprovalBanner } from "@/components/chat/ApprovalBanner";
 import { AskUserQuestionCard } from "@/components/chat/AskUserQuestionCard";
+import { HabitCheckInCard } from "@/components/chat/HabitCheckInCard";
 import { InputRequestCard } from "@/components/chat/InputRequestCard";
 import { MessageBubble } from "@/components/chat/MessageBubble";
 import { MessageInput } from "@/components/chat/MessageInput";
@@ -187,6 +188,37 @@ export function ThreadPanel({
 			// Check if this is the active request (thread is currently waiting)
 			const isActive = thread.status === "waiting";
 
+			// Handle habit_checkin tool
+			if (toolName === "habit_checkin") {
+				const argsObj = args as {
+					date?: string;
+					habits?: Array<{
+						habit_id: string;
+						name: string;
+						tracking_type: "boolean" | "numeric";
+						target_value?: number;
+						unit?: string;
+						prefilled?: boolean;
+						prefilled_value?: boolean | number;
+						prefilled_source?: string;
+						suggested_value?: number;
+					}>;
+					summary?: string;
+				} | null;
+
+				if (!argsObj?.habits || argsObj.habits.length === 0) return null;
+
+				return (
+					<HabitCheckInCard
+						date={argsObj.date ?? new Date().toISOString().split("T")[0]}
+						habits={argsObj.habits}
+						summary={argsObj.summary}
+						isActive={isActive}
+						onSubmit={handleSendMessage}
+					/>
+				);
+			}
+
 			// Handle AskUserQuestion tool (Claude Code SDK built-in)
 			if (toolName === "AskUserQuestion") {
 				// Type guard for AskUserQuestion arguments
@@ -244,9 +276,11 @@ export function ThreadPanel({
 	// to avoid showing duplicate/redundant information
 	const toolResultRenderer = useCallback(
 		(toolName: string, _result: unknown, _error: unknown) => {
-			// Hide the tool result for request_user_input since the tool_call already shows InputRequestCard
-			if (toolName === "request_user_input") {
-				// Return empty fragment to hide the default tool result renderer
+			// Hide the tool result for interactive tools since the tool_call already shows the card
+			if (
+				toolName === "request_user_input" ||
+				toolName === "habit_checkin"
+			) {
 				return <></>;
 			}
 

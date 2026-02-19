@@ -380,6 +380,7 @@ export const habitEntries = pgTable(
 		completed: boolean("completed").default(false).notNull(),
 		value: real("value"),
 		notes: text("notes"),
+		status: text("status"),
 		created_at: timestamp("created_at", { mode: "string" })
 			.notNull()
 			.defaultNow(),

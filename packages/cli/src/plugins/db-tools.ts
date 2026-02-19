@@ -303,6 +303,7 @@ async function upsertEntry(input: {
   completed: boolean
   value?: number | null
   notes?: string | null
+  status?: string | null
 }) {
   const db = getDb()
   const existing = await getEntry(input.habitId, input.date)
@@ -316,6 +317,7 @@ async function upsertEntry(input: {
         completed: input.completed,
         value: input.value ?? null,
         notes: input.notes ?? null,
+        status: input.status ?? null,
       })
       .where(eq(habitEntries.id, existing.id))
   } else {
@@ -326,6 +328,7 @@ async function upsertEntry(input: {
       completed: input.completed,
       value: input.value ?? null,
       notes: input.notes ?? null,
+      status: input.status ?? null,
       created_at: now,
     })
   }
