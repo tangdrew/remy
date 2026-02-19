@@ -64,6 +64,13 @@
       "when": 1771352136519,
       "tag": "0008_solid_sentinels",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1771524421671,
+      "tag": "0009_young_wallop",
+      "breakpoints": true
     }
   ]
 }

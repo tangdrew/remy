@@ -4,6 +4,8 @@
 
 export type HabitType = "boolean" | "quantity";
 
+export type HabitEntryStatus = "done" | "skip" | null;
+
 export interface Habit {
 	id: string;
 	name: string;
@@ -21,4 +23,5 @@ export interface HabitEntry {
 	date: string; // YYYY-MM-DD format
 	completed: boolean | number; // boolean for boolean habits, number for quantity
 	notes?: string;
+	status?: HabitEntryStatus;
 }

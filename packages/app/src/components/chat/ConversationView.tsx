@@ -37,6 +37,18 @@ interface ConversationViewProps {
 	isStreaming?: boolean;
 	/** Message ID that is ready for SSE streaming (server confirmed it exists) */
 	streamReadyMessageId?: string | null;
+	/** Custom renderer for specific tool calls (e.g., habit_checkin, AskUserQuestion) */
+	toolCallRenderer?: (
+		toolName: string,
+		args: unknown,
+		status: string | null | undefined,
+	) => React.ReactNode | null;
+	/** Custom renderer for specific tool results */
+	toolResultRenderer?: (
+		toolName: string,
+		result: unknown,
+		error: unknown,
+	) => React.ReactNode | null;
 }
 
 export function ConversationView({
@@ -46,6 +58,8 @@ export function ConversationView({
 	onSendMessage,
 	isStreaming = false,
 	streamReadyMessageId,
+	toolCallRenderer,
+	toolResultRenderer,
 }: ConversationViewProps) {
 	// Check for pending approvals for this thread
 	const { pendingApprovals } = useApprovals();
@@ -91,6 +105,8 @@ export function ConversationView({
 								message={message}
 								parts={partsByMessageId.get(message.id)}
 								streamReady={message.id === streamReadyMessageId}
+								toolCallRenderer={toolCallRenderer}
+								toolResultRenderer={toolResultRenderer}
 							/>
 						))}
 

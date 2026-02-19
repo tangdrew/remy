@@ -91,6 +91,7 @@ const CORE_AUTO_TOOLS = new Set([
 	"read_plan",
 	"update_plan",
 	"request_user_input",
+	"habit_checkin",
 	"spawn_thread",
 	"resolve_thread",
 	"install_extension",

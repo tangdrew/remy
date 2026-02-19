@@ -553,6 +553,7 @@ const habitEntryMutators = {
 			completed: z.boolean().optional(),
 			value: z.number().optional(),
 			notes: z.string().optional(),
+			status: z.string().optional(),
 			timestamp: z.number(),
 		}),
 		async ({ tx, args }) => {
@@ -565,6 +566,7 @@ const habitEntryMutators = {
 				completed: args.completed,
 				value: args.value,
 				notes: args.notes,
+				status: args.status,
 				created_at: args.timestamp,
 			});
 		},
@@ -579,6 +581,7 @@ const habitEntryMutators = {
 			completed: z.boolean().optional(),
 			value: z.number().optional(),
 			notes: z.string().optional(),
+			status: z.string().optional(),
 		}),
 		async ({ tx, args }) => {
 			await tx.mutate.habitEntries.update({
@@ -586,6 +589,7 @@ const habitEntryMutators = {
 				completed: args.completed,
 				value: args.value,
 				notes: args.notes,
+				status: args.status,
 			});
 		},
 	),

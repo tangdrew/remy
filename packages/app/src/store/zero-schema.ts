@@ -282,6 +282,11 @@ const habitEntriesTable = {
       optional: true,
       customType: null as unknown as string,
     },
+    status: {
+      type: "string",
+      optional: true,
+      customType: null as unknown as string,
+    },
     created_at: {
       type: "number",
       optional: true,
