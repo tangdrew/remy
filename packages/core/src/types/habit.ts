@@ -10,6 +10,8 @@ export type HabitFrequency =
 
 export type HabitTrackingType = 'boolean' | 'numeric'
 
+export type HabitEntryStatus = 'done' | 'skip' | null
+
 /**
  * Habit entity - represents a recurring habit to track
  */
@@ -39,6 +41,7 @@ export interface HabitEntry {
   completed: boolean // For boolean habits: did they do it?
   value: number | null // For numeric habits: actual value as float (e.g., 12847.5 steps)
   notes: string | null // Optional reflection
+  status: HabitEntryStatus // 'done' | 'skip' | null
   createdAt: Date
 }
 
@@ -85,6 +88,7 @@ export interface CreateHabitEntryInput {
   completed: boolean
   value?: number // Float value for numeric tracking
   notes?: string
+  status?: HabitEntryStatus
 }
 
 /**
@@ -94,4 +98,5 @@ export interface UpdateHabitEntryInput {
   completed?: boolean
   value?: number | null // Float value for numeric tracking
   notes?: string | null
+  status?: HabitEntryStatus
 }

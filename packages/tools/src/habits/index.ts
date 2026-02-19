@@ -34,6 +34,7 @@ export interface HabitEntryRow {
   completed: boolean
   value: number | null
   notes: string | null
+  status: string | null  // 'done' | 'skip' | null
 }
 
 export interface HabitQueries {
@@ -46,6 +47,7 @@ export interface HabitQueries {
     completed: boolean
     value?: number | null
     notes?: string | null
+    status?: string | null
   }) => Promise<HabitEntryRow>
   createHabit: (input: {
     name: string
@@ -67,9 +69,10 @@ interface HabitListArgs {
 interface HabitLogArgs {
   habit_id: string
   date?: string         // YYYY-MM-DD, defaults to today (local)
-  completed: boolean
+  completed?: boolean
   value?: number        // for numeric habits (e.g. sleep hours, step count)
   notes?: string
+  status?: 'done' | 'skip'
 }
 
 interface HabitCreateArgs {
@@ -130,7 +133,7 @@ export class HabitsPlugin implements ToolPlugin {
       name: 'habit_log',
       description:
         'Record or update a habit entry for a specific date. ' +
-        'Use completed=true/false for boolean habits. ' +
+        'Use completed=true/false for boolean habits, or status="done"/"skip". ' +
         'For numeric habits also pass value (e.g. sleep hours, step count). ' +
         'Idempotent — calling again updates the existing entry.',
       inputSchema: {
@@ -143,15 +146,20 @@ export class HabitsPlugin implements ToolPlugin {
           },
           completed: {
             type: 'boolean',
-            description: 'Whether the habit was completed',
+            description: 'Whether the habit was completed (can be derived from status)',
           },
           value: {
             type: 'number',
             description: 'Numeric value for numeric habits (e.g. 7.5 for hours slept)',
           },
           notes: { type: 'string', description: 'Optional notes about this entry' },
+          status: {
+            type: 'string',
+            enum: ['done', 'skip'],
+            description: 'Entry status: "done" = completed, "skip" = intentionally skipped. When provided, completed is derived automatically.',
+          },
         },
-        required: ['habit_id', 'completed'],
+        required: ['habit_id'],
       },
       annotations: { readOnlyHint: false, idempotentHint: true },
     },
@@ -249,12 +257,21 @@ export class HabitsPlugin implements ToolPlugin {
     if (!args.habit_id) return err('habit_id is required')
     const date = args.date ?? todayLocalDate()
 
+    // Derive completed from status if not explicitly provided
+    let completed = args.completed
+    if (completed === undefined) {
+      if (args.status === 'done') completed = true
+      else if (args.status === 'skip') completed = false
+      else completed = false
+    }
+
     const entry = await this.queries!.upsertEntry({
       habitId: args.habit_id,
       date,
-      completed: args.completed,
+      completed,
       value: args.value ?? null,
       notes: args.notes ?? null,
+      status: args.status ?? null,
     })
 
     return ok({ success: true, entry })

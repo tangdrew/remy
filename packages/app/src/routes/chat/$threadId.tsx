@@ -18,7 +18,10 @@
 
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AskUserQuestionCard } from "@/components/chat/AskUserQuestionCard";
 import { ConversationView } from "@/components/chat/ConversationView";
+import { HabitCheckInCard } from "@/components/chat/HabitCheckInCard";
+import { InputRequestCard } from "@/components/chat/InputRequestCard";
 import { ResultsPanel } from "@/components/chat/ResultsPanel";
 import { ResultsPanelProvider } from "@/components/chat/ResultsPanelContext";
 import { Card } from "@/components/ui/card";
@@ -87,7 +90,8 @@ function RouteComponent() {
 			status: (threadRow.status ?? "active") as
 				| "active"
 				| "archived"
-				| "resolved",
+				| "resolved"
+				| "waiting",
 			preview: "",
 			messageCount: messageRows.length,
 			createdAt: new Date(threadRow.created_at ?? 0),
@@ -128,6 +132,16 @@ function RouteComponent() {
 
 	const handleSendMessage = useCallback(
 		async (content: string) => {
+			// If thread is waiting, resume it first
+			if (threadRow?.status === "waiting") {
+				await zero.mutate(
+					mutators.threads.resumeFromWaiting({
+						id: threadId,
+						timestamp: Date.now(),
+					}),
+				);
+			}
+
 			// Generate IDs for both messages upfront
 			const userMessageId = generateId("msg");
 			const assistantMessageId = generateId("msg");
@@ -166,7 +180,101 @@ function RouteComponent() {
 				console.error("Failed to trigger AI run:", error);
 			}
 		},
-		[threadId, zero],
+		[threadId, threadRow?.status, zero],
+	);
+
+	// Custom renderer for tool calls that need special UI
+	const toolCallRenderer = useCallback(
+		(toolName: string, args: unknown, _status: string | null | undefined) => {
+			const isActive = threadRow?.status === "waiting";
+
+			if (toolName === "habit_checkin") {
+				const argsObj = args as {
+					date?: string;
+					habits?: Array<{
+						habit_id: string;
+						name: string;
+						tracking_type: "boolean" | "numeric";
+						target_value?: number;
+						unit?: string;
+						prefilled?: boolean;
+						prefilled_value?: boolean | number;
+						prefilled_source?: string;
+						suggested_value?: number;
+					}>;
+					summary?: string;
+				} | null;
+
+				if (!argsObj?.habits || argsObj.habits.length === 0) return null;
+
+				return (
+					<HabitCheckInCard
+						date={argsObj.date ?? new Date().toISOString().split("T")[0]}
+						habits={argsObj.habits}
+						summary={argsObj.summary}
+						isActive={isActive}
+						onSubmit={handleSendMessage}
+					/>
+				);
+			}
+
+			if (toolName === "AskUserQuestion") {
+				const argsObj = args as {
+					questions?: Array<{
+						question: string;
+						header: string;
+						options: Array<{ label: string; description: string }>;
+						multiSelect?: boolean;
+					}>;
+				} | null;
+
+				if (!argsObj?.questions || argsObj.questions.length === 0)
+					return null;
+
+				return (
+					<AskUserQuestionCard
+						questions={argsObj.questions}
+						isActive={isActive}
+						onSubmit={handleSendMessage}
+					/>
+				);
+			}
+
+			if (toolName === "request_user_input") {
+				const argsObj = args as {
+					reason?: string;
+					questions?: string[];
+				} | null;
+
+				if (!argsObj?.reason) return null;
+
+				return (
+					<InputRequestCard
+						reason={argsObj.reason}
+						questions={argsObj.questions}
+						isActive={isActive}
+						onSubmit={handleSendMessage}
+					/>
+				);
+			}
+
+			return null;
+		},
+		[threadRow?.status, handleSendMessage],
+	);
+
+	// Custom renderer for tool results - hide results for interactive tools
+	const toolResultRenderer = useCallback(
+		(toolName: string, _result: unknown, _error: unknown) => {
+			if (
+				toolName === "habit_checkin" ||
+				toolName === "request_user_input"
+			) {
+				return <></>;
+			}
+			return null;
+		},
+		[],
 	);
 
 	// Keyboard shortcuts for tool operations
@@ -237,6 +345,8 @@ function RouteComponent() {
 						onSendMessage={handleSendMessage}
 						isStreaming={isStreaming}
 						streamReadyMessageId={streamReadyMessageId}
+						toolCallRenderer={toolCallRenderer}
+						toolResultRenderer={toolResultRenderer}
 					/>
 				</div>
 				<ResultsPanel />

@@ -4,7 +4,7 @@
 
 import { useCallback, useMemo } from "react";
 import { mutators, queries, useQuery, useZero } from "../store/zero";
-import type { Habit, HabitEntry, HabitType } from "../types/habit";
+import type { Habit, HabitEntry, HabitEntryStatus, HabitType } from "../types/habit";
 
 /**
  * Generate a random ID for habits
@@ -29,6 +29,7 @@ interface LogEntryInput {
 	date: string; // YYYY-MM-DD
 	completed: boolean | number;
 	notes?: string;
+	status?: HabitEntryStatus;
 }
 
 interface UseHabitsReturn {
@@ -92,6 +93,7 @@ function convertZeroEntryToApp(row: any, habitType: HabitType): HabitEntry {
 		date: row.date,
 		completed,
 		notes: row.notes ?? undefined,
+		status: row.status ?? undefined,
 	};
 }
 
@@ -236,6 +238,7 @@ export function useHabits(): UseHabitsReturn {
 					completed,
 					value,
 					notes: input.notes,
+					status: input.status ?? undefined,
 					timestamp,
 				}),
 			);
@@ -247,6 +250,7 @@ export function useHabits(): UseHabitsReturn {
 				date: input.date,
 				completed: input.completed,
 				notes: input.notes,
+				status: input.status,
 			};
 		},
 		[zero],
