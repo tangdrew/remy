@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import {
 	CommandContextProvider,
 	CommandPalette,
@@ -39,6 +39,15 @@ function AppLayoutInner({ children }: { children: React.ReactNode }) {
 
 	// Register global keyboard shortcuts
 	useKeyboardShortcuts();
+
+	// Register service worker for push notifications (passive — no permission request)
+	useEffect(() => {
+		if ("serviceWorker" in navigator) {
+			navigator.serviceWorker.register("/sw.js").catch(() => {
+				// SW registration failed — push notifications won't work but app is fine
+			});
+		}
+	}, []);
 
 	return (
 		<>

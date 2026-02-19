@@ -25,6 +25,7 @@ import {
 } from "@/pi";
 import { buildToolsForSession, filterToolsForThread } from "@/pi/tool-runtime";
 import { syncToolCatalog } from "@/services/tool-catalog";
+import { sendPushNotification } from "@/services/push-notifications";
 import type { AgentEvent, ReasoningState } from "./types";
 import type { PiToolDefinition } from "./worker-tools";
 import { createPlanTools } from "./plan-tracker";
@@ -418,6 +419,14 @@ export async function runAgent(
 			`[agent] Pi agent completed for message ${assistantMessageId}`,
 		);
 
+		// Send push notification on completion
+		sendPushNotification({
+			title: "Agent completed",
+			body: currentTextContent.slice(0, 120) || "Task finished",
+			url: `/chat/${threadId}`,
+			tag: `agent-${threadId}`,
+		}).catch(console.error);
+
 		// Schedule cleanup
 		streamingManager.cleanup(assistantMessageId);
 	} catch (error) {
@@ -434,6 +443,14 @@ export async function runAgent(
 		});
 
 		streamingManager.errorStream(assistantMessageId, errorMessage);
+
+		// Send push notification on error
+		sendPushNotification({
+			title: "Agent error",
+			body: errorMessage.slice(0, 120),
+			url: `/chat/${threadId}`,
+			tag: `agent-${threadId}`,
+		}).catch(console.error);
 
 		throw error;
 	} finally {

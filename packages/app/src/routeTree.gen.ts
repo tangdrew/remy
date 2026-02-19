@@ -42,6 +42,8 @@ import { Route as ApiZeroQueryRouteImport } from './routes/api/zero/query'
 import { Route as ApiZeroMutateRouteImport } from './routes/api/zero/mutate'
 import { Route as ApiWorkersRegisterRouteImport } from './routes/api/workers/register'
 import { Route as ApiSchedulerFunctionsRouteImport } from './routes/api/scheduler/functions'
+import { Route as ApiPushVapidKeyRouteImport } from './routes/api/push/vapid-key'
+import { Route as ApiPushTestRouteImport } from './routes/api/push/test'
 import { Route as ApiExtensionsExtensionIdRouteImport } from './routes/api/extensions/$extensionId'
 import { Route as ApiAuthSyncRouteImport } from './routes/api/auth.sync'
 import { Route as DemoStartSsrIndexRouteImport } from './routes/demo/start.ssr.index'
@@ -224,6 +226,16 @@ const ApiSchedulerFunctionsRoute = ApiSchedulerFunctionsRouteImport.update({
   path: '/api/scheduler/functions',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPushVapidKeyRoute = ApiPushVapidKeyRouteImport.update({
+  id: '/api/push/vapid-key',
+  path: '/api/push/vapid-key',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPushTestRoute = ApiPushTestRouteImport.update({
+  id: '/api/push/test',
+  path: '/api/push/test',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiExtensionsExtensionIdRoute =
   ApiExtensionsExtensionIdRouteImport.update({
     id: '/api/extensions/$extensionId',
@@ -339,6 +351,8 @@ export interface FileRoutesByFullPath {
   '/workers': typeof WorkersIndexRoute
   '/api/auth/sync': typeof ApiAuthSyncRoute
   '/api/extensions/$extensionId': typeof ApiExtensionsExtensionIdRoute
+  '/api/push/test': typeof ApiPushTestRoute
+  '/api/push/vapid-key': typeof ApiPushVapidKeyRoute
   '/api/scheduler/functions': typeof ApiSchedulerFunctionsRoute
   '/api/workers/register': typeof ApiWorkersRegisterRoute
   '/api/zero/mutate': typeof ApiZeroMutateRoute
@@ -390,6 +404,8 @@ export interface FileRoutesByTo {
   '/workers': typeof WorkersIndexRoute
   '/api/auth/sync': typeof ApiAuthSyncRoute
   '/api/extensions/$extensionId': typeof ApiExtensionsExtensionIdRoute
+  '/api/push/test': typeof ApiPushTestRoute
+  '/api/push/vapid-key': typeof ApiPushVapidKeyRoute
   '/api/scheduler/functions': typeof ApiSchedulerFunctionsRoute
   '/api/workers/register': typeof ApiWorkersRegisterRoute
   '/api/zero/mutate': typeof ApiZeroMutateRoute
@@ -442,6 +458,8 @@ export interface FileRoutesById {
   '/workers/': typeof WorkersIndexRoute
   '/api/auth/sync': typeof ApiAuthSyncRoute
   '/api/extensions/$extensionId': typeof ApiExtensionsExtensionIdRoute
+  '/api/push/test': typeof ApiPushTestRoute
+  '/api/push/vapid-key': typeof ApiPushVapidKeyRoute
   '/api/scheduler/functions': typeof ApiSchedulerFunctionsRoute
   '/api/workers/register': typeof ApiWorkersRegisterRoute
   '/api/zero/mutate': typeof ApiZeroMutateRoute
@@ -495,6 +513,8 @@ export interface FileRouteTypes {
     | '/workers'
     | '/api/auth/sync'
     | '/api/extensions/$extensionId'
+    | '/api/push/test'
+    | '/api/push/vapid-key'
     | '/api/scheduler/functions'
     | '/api/workers/register'
     | '/api/zero/mutate'
@@ -546,6 +566,8 @@ export interface FileRouteTypes {
     | '/workers'
     | '/api/auth/sync'
     | '/api/extensions/$extensionId'
+    | '/api/push/test'
+    | '/api/push/vapid-key'
     | '/api/scheduler/functions'
     | '/api/workers/register'
     | '/api/zero/mutate'
@@ -597,6 +619,8 @@ export interface FileRouteTypes {
     | '/workers/'
     | '/api/auth/sync'
     | '/api/extensions/$extensionId'
+    | '/api/push/test'
+    | '/api/push/vapid-key'
     | '/api/scheduler/functions'
     | '/api/workers/register'
     | '/api/zero/mutate'
@@ -649,6 +673,8 @@ export interface RootRouteChildren {
   WorkersIndexRoute: typeof WorkersIndexRoute
   ApiAuthSyncRoute: typeof ApiAuthSyncRoute
   ApiExtensionsExtensionIdRoute: typeof ApiExtensionsExtensionIdRoute
+  ApiPushTestRoute: typeof ApiPushTestRoute
+  ApiPushVapidKeyRoute: typeof ApiPushVapidKeyRoute
   ApiSchedulerFunctionsRoute: typeof ApiSchedulerFunctionsRoute
   ApiWorkersRegisterRoute: typeof ApiWorkersRegisterRoute
   ApiZeroMutateRoute: typeof ApiZeroMutateRoute
@@ -906,6 +932,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSchedulerFunctionsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/push/vapid-key': {
+      id: '/api/push/vapid-key'
+      path: '/api/push/vapid-key'
+      fullPath: '/api/push/vapid-key'
+      preLoaderRoute: typeof ApiPushVapidKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/push/test': {
+      id: '/api/push/test'
+      path: '/api/push/test'
+      fullPath: '/api/push/test'
+      preLoaderRoute: typeof ApiPushTestRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/extensions/$extensionId': {
       id: '/api/extensions/$extensionId'
       path: '/api/extensions/$extensionId'
@@ -1049,6 +1089,8 @@ const rootRouteChildren: RootRouteChildren = {
   WorkersIndexRoute: WorkersIndexRoute,
   ApiAuthSyncRoute: ApiAuthSyncRoute,
   ApiExtensionsExtensionIdRoute: ApiExtensionsExtensionIdRoute,
+  ApiPushTestRoute: ApiPushTestRoute,
+  ApiPushVapidKeyRoute: ApiPushVapidKeyRoute,
   ApiSchedulerFunctionsRoute: ApiSchedulerFunctionsRoute,
   ApiWorkersRegisterRoute: ApiWorkersRegisterRoute,
   ApiZeroMutateRoute: ApiZeroMutateRoute,

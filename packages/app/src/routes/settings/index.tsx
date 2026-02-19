@@ -7,7 +7,7 @@
  */
 
 import { createFileRoute } from "@tanstack/react-router";
-import { Bot, Moon, Puzzle, Sun, Trash2 } from "lucide-react";
+import { Bell, Bot, Moon, Puzzle, Sun, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { ToolWithAccessLevel } from "@/components/settings/ToolConfigPanel";
 import { ToolConfigPanel } from "@/components/settings/ToolConfigPanel";
@@ -30,6 +30,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { usePushNotifications } from "@/hooks/use-push-notifications";
 import { useSettings } from "@/hooks/use-settings";
 import { queries, useQuery, useZero } from "@/store/zero";
 import type { ToolConfig } from "@/types/tool";
@@ -51,6 +52,7 @@ function SettingsPage() {
 		authStatus,
 	} = useSettings();
 	const zero = useZero();
+	const push = usePushNotifications();
 
 	// Query extensions from Zero
 	const [extensionsList] = useQuery(queries.extensions.all());
@@ -235,6 +237,83 @@ function SettingsPage() {
 								</SelectContent>
 							</Select>
 						</div>
+					</CardContent>
+				</Card>
+
+				{/* Push Notifications */}
+				<Card>
+					<CardHeader>
+						<CardTitle className="flex items-center gap-2">
+							<Bell className="h-5 w-5" />
+							Push Notifications
+						</CardTitle>
+						<CardDescription>
+							Get notified when agent tasks complete, schedules run, or
+							approval is needed
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="space-y-4">
+						{push.permission === "unsupported" && (
+							<p className="text-muted-foreground text-sm">
+								Push notifications are not supported in this browser.
+							</p>
+						)}
+						{push.permission === "unconfigured" && (
+							<p className="text-muted-foreground text-sm">
+								Push notifications are not configured on the server. Run{" "}
+								<code className="bg-muted px-1 rounded text-xs">
+									bun scripts/generate-vapid-keys.ts
+								</code>{" "}
+								and add the keys to your <code className="bg-muted px-1 rounded text-xs">.env</code> file.
+							</p>
+						)}
+						{push.permission === "denied" && (
+							<p className="text-destructive text-sm">
+								Notification permission was denied. Please enable notifications
+								for this site in your browser settings.
+							</p>
+						)}
+						{push.permission !== "unsupported" &&
+							push.permission !== "unconfigured" &&
+							push.permission !== "denied" && (
+								<>
+									<div className="flex items-center justify-between">
+										<div className="space-y-0.5">
+											<Label>Enable on this device</Label>
+											<p className="text-muted-foreground text-sm">
+												{push.isSubscribed
+													? "This device will receive push notifications"
+													: "Subscribe to receive push notifications on this device"}
+											</p>
+										</div>
+										<Switch
+											checked={push.isSubscribed}
+											disabled={push.isLoading}
+											onCheckedChange={(checked) => {
+												if (checked) {
+													push.subscribe();
+												} else {
+													push.unsubscribe();
+												}
+											}}
+										/>
+									</div>
+									{push.isSubscribed && (
+										<div className="flex justify-end pt-4 border-t">
+											<Button
+												variant="outline"
+												size="sm"
+												onClick={push.sendTest}
+											>
+												Send Test Notification
+											</Button>
+										</div>
+									)}
+								</>
+							)}
+						{push.error && (
+							<p className="text-destructive text-sm">{push.error}</p>
+						)}
 					</CardContent>
 				</Card>
 
