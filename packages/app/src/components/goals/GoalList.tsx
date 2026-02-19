@@ -5,6 +5,7 @@
 import type { Goal, GoalCheckIn, GoalProgress } from "../../types/goal";
 import { Button } from "../ui/button";
 import { GoalCard } from "./GoalCard";
+import { PlusIcon, TargetIcon } from "lucide-react";
 
 interface GoalListProps {
 	goals: Goal[];
@@ -30,21 +31,36 @@ export function GoalList({
 	const activeGoals = goals.filter((g) => !g.archived);
 
 	return (
-		<div className="space-y-4">
-			<div className="flex justify-between items-center">
-				<h2 className="text-2xl font-bold">Your Goals</h2>
-				<Button onClick={onNewGoal}>New Goal</Button>
+		<div className="space-y-6">
+			<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+				<div className="space-y-1">
+					<h2 className="text-2xl font-bold tracking-tight">Focus</h2>
+					<p className="text-muted-foreground">
+						Track your progress towards your most important objectives.
+					</p>
+				</div>
+				<Button onClick={onNewGoal} className="shrink-0 gap-2">
+					<PlusIcon className="h-4 w-4" />
+					New Goal
+				</Button>
 			</div>
 
 			{activeGoals.length === 0 ? (
-				<div className="text-center py-12 text-muted-foreground">
-					<p className="text-lg mb-2">No goals yet</p>
-					<p className="text-sm">
-						Set your first goal to start tracking what matters!
+				<div className="flex flex-col items-center justify-center py-16 text-center border-2 border-dashed rounded-xl bg-muted/20">
+					<div className="bg-background p-4 rounded-full mb-4 shadow-sm">
+						<TargetIcon className="h-8 w-8 text-muted-foreground" />
+					</div>
+					<h3 className="text-lg font-semibold mb-2">No goals set yet</h3>
+					<p className="text-muted-foreground max-w-sm mb-6">
+						Goals help you stay focused and track your progress. Create your first goal to get started.
 					</p>
+					<Button onClick={onNewGoal} variant="outline" className="gap-2">
+						<PlusIcon className="h-4 w-4" />
+						Create Goal
+					</Button>
 				</div>
 			) : (
-				<div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+				<div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
 					{activeGoals.map((goal) => (
 						<GoalCard
 							key={goal.id}
