@@ -31,6 +31,7 @@ export function getToolIcon(toolName: string): LucideIcon {
 		mcp_write: FileOutput,
 		mcp_glob: FolderSearch,
 		mcp_webfetch: Globe,
+		'web-search_search': Search,
 	};
 
 	return iconMap[toolName] || Wrench;

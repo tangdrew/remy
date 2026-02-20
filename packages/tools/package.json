@@ -9,7 +9,8 @@
     "./shell": "./src/shell/index.ts",
     "./webfetch": "./src/webfetch/index.ts",
     "./browser": "./src/browser/index.ts",
-    "./google-calendar": "./src/google-calendar/index.ts"
+    "./google-calendar": "./src/google-calendar/index.ts",
+    "./web-search": "./src/web-search/index.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",
