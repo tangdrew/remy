@@ -4,7 +4,7 @@
 
 import * as d3 from "d3";
 import { addDays, format, startOfWeek, subDays } from "date-fns";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { HabitEntry } from "../../types/habit";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 
@@ -25,16 +25,15 @@ export function ContributionChart({
 }: ContributionChartProps) {
 	const svgRef = useRef<SVGSVGElement>(null);
 	const tooltipRef = useRef<HTMLDivElement>(null);
-	const [dimensions, setDimensions] = useState({ width: 800, height: 160 });
 
-	useEffect(() => {
-		// Fixed dimensions for the chart content
-		// 53 weeks * 15px (cell + gap) + padding
-		setDimensions({
-			width: 53 * 15 + 60,
-			height: 140,
-		});
-	}, []);
+	// Chart configuration
+	const cellSize = 12;
+	const cellGap = 3;
+	const weekCount = 53;
+	const daysInWeek = 7;
+	const margin = { top: 20, right: 20, bottom: 20, left: 30 };
+	const width = weekCount * (cellSize + cellGap) + margin.left + margin.right;
+	const height = daysInWeek * (cellSize + cellGap) + margin.top + margin.bottom;
 
 	// Calculate total completions for the period
 	const totalCompletions = entries.filter((e) => {
@@ -45,7 +44,6 @@ export function ContributionChart({
 
 	useEffect(() => {
 		if (!svgRef.current || !tooltipRef.current) return;
-		// Always render regardless of width since we have fixed width now
 
 		const svg = d3.select(svgRef.current);
 		const tooltip = d3.select(tooltipRef.current);
@@ -53,20 +51,14 @@ export function ContributionChart({
 		// Clear previous content
 		svg.selectAll("*").remove();
 
-		// Configuration
-		const cellSize = 12;
-		const cellGap = 3;
-		const weekCount = 52;
-		const daysInWeek = 7;
-
 		// Filter entries if habitIds provided
 		const filteredEntries = habitIds
 			? entries.filter((e) => habitIds.includes(e.habitId))
 			: entries;
 
-		// Generate data for last 52 weeks
+		// Generate data for last 52 weeks (or weekCount)
 		const today = new Date();
-		const startDate = startOfWeek(subDays(today, weekCount * 7));
+		const startDate = startOfWeek(subDays(today, (weekCount - 1) * 7));
 
 		// Pre-build Map of date -> completed count for O(n+m) performance
 		const dateCountMap = new Map<string, number>();
@@ -113,7 +105,9 @@ export function ContributionChart({
 		};
 
 		// Create grid
-		const g = svg.append("g").attr("transform", `translate(30, 20)`);
+		const g = svg
+			.append("g")
+			.attr("transform", `translate(${margin.left}, ${margin.top})`);
 
 		// Draw cells
 		data.forEach((d, i) => {
@@ -135,10 +129,17 @@ export function ContributionChart({
 						.attr("stroke", "hsl(var(--foreground))")
 						.attr("stroke-width", 2);
 
+					// Calculate position relative to container or viewport
+					// We'll use simple positioning for now, could be improved
+					const target = svg.node()?.parentElement as HTMLElement;
+					if (!target) return;
+					const [x, y] = d3.pointer(event, target);
+
 					tooltip
 						.style("opacity", 1)
-						.style("left", `${event.pageX + 10}px`)
-						.style("top", `${event.pageY - 28}px`)
+						.style("left", `${x}px`)
+						.style("top", `${y}px`)
+						.style("transform", "translate(-50%, -100%) translate(-20px, -20px)")
 						.html(
 							`<div class="text-xs">
                 <div class="font-semibold">${d.formattedDate}</div>
@@ -210,7 +211,7 @@ export function ContributionChart({
 			{ color: "#30a14e", label: "" },
 			{ color: "#216e39", label: "" },
 		];
-		const legendX = weekCount * (cellSize + cellGap) - 100;
+		const legendX = (weekCount - 8) * (cellSize + cellGap); // Position legend near end
 		const legendY = daysInWeek * (cellSize + cellGap) + 10;
 
 		g.append("text")
@@ -240,28 +241,29 @@ export function ContributionChart({
 			.attr("font-size", "10px")
 			.attr("fill", "hsl(var(--muted-foreground))")
 			.text("More");
-	}, [entries, habitIds, dimensions]);
+	}, [entries, habitIds, width, height]);
 
 	return (
 		<Card>
-			<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+			<CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 space-y-0 pb-2">
 				<CardTitle>Activity Overview</CardTitle>
 				<span className="text-sm text-muted-foreground">
 					{totalCompletions} habits completed in the last year
 				</span>
 			</CardHeader>
-			<CardContent className="p-0 sm:p-6">
-				<div className="overflow-x-auto pb-4 sm:pb-0">
-					<div className="relative min-w-fit px-4 sm:px-0">
+			<CardContent className="p-0 sm:p-6 min-w-0">
+				<div className="w-full min-w-0">
+					<div className="relative w-full px-4 sm:px-0 group">
 						<svg
 							ref={svgRef}
-							width={dimensions.width}
-							height={dimensions.height}
-							className="overflow-visible block"
+							viewBox={`0 0 ${width} ${height}`}
+							preserveAspectRatio="xMidYMid meet"
+							style={{ width: "100%", height: "auto" }}
+							className="block"
 						/>
 						<div
 							ref={tooltipRef}
-							className="absolute pointer-events-none opacity-0 bg-popover text-popover-foreground px-3 py-2 rounded-md shadow-md border transition-opacity"
+							className="absolute pointer-events-none opacity-0 bg-popover text-popover-foreground px-3 py-2 rounded-md shadow-md border transition-opacity whitespace-nowrap"
 							style={{ zIndex: 1000 }}
 						/>
 					</div>
