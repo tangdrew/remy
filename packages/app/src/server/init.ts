@@ -24,10 +24,12 @@ import {
 import { getDefaultSchedulesDir } from "@/scheduler/loader";
 import { getScheduler, shutdownScheduler } from "@/scheduler/scheduler";
 import { type SyncResult, syncSchedulesToDatabase } from "@/scheduler/sync";
+import { watchScheduleFiles } from "@/scheduler/watcher";
 
 let _initialized = false;
 let _initializing = false;
 let _initResult: InitResult | null = null;
+let _cleanupScheduleWatcher: (() => void) | null = null;
 
 /**
  * Result of server initialization
@@ -131,6 +133,9 @@ export async function initializeServer(): Promise<void> {
 		scheduler.start();
 		console.log("[server/init] Scheduler started (poll interval: 5s)");
 
+		// 6. Watch schedule files for live changes
+		_cleanupScheduleWatcher = watchScheduleFiles(schedulesDir);
+
 		// Store init result for API response
 		_initResult = {
 			schedulesDir,
@@ -180,6 +185,10 @@ export async function ensureServerInitialized(): Promise<void> {
  */
 export function shutdownServer(): void {
 	console.log("[server/init] Shutting down server components...");
+	if (_cleanupScheduleWatcher) {
+		_cleanupScheduleWatcher();
+		_cleanupScheduleWatcher = null;
+	}
 	shutdownScheduler();
 	shutdownObsidianPlugin();
 	_initialized = false;

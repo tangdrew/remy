@@ -15,6 +15,7 @@
  *   bun scripts/dev.ts --verbose
  */
 
+import { existsSync, watch, type FSWatcher } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { ToolPlugin } from '@remy/core/types'
@@ -151,6 +152,8 @@ async function main() {
   let appProcess: Subprocess | null = null
   let workerRuntime: WorkerRuntime | null = null
   let isShuttingDown = false
+  let pluginWatcher: FSWatcher | null = null
+  let pluginDebounceTimer: ReturnType<typeof setTimeout> | null = null
 
   // Graceful shutdown handler
   const shutdown = async (signal: string) => {
@@ -163,6 +166,13 @@ async function main() {
     console.log(`\n📡 Received ${signal}, shutting down gracefully...`)
 
     try {
+      // Stop plugin watcher
+      if (pluginDebounceTimer) clearTimeout(pluginDebounceTimer)
+      if (pluginWatcher) {
+        pluginWatcher.close()
+        pluginWatcher = null
+      }
+
       // Stop worker first
       if (workerRuntime) {
         console.log('🔧 Stopping worker...')
@@ -261,6 +271,49 @@ async function main() {
     const stats = workerRuntime.getStats()
     console.log(`✅ Worker started (${stats.pluginCount} plugins, ${stats.toolCount} tools)`)
     console.log(`   Worker ID: ${workerId}`)
+
+    // Watch .remy/plugins/ for changes and restart worker
+    const remyDir = process.env.REMY_DIR || path.join(process.cwd(), '.remy')
+    const pluginsDir = path.join(remyDir, 'plugins')
+    if (existsSync(pluginsDir)) {
+      let isRestarting = false
+      pluginWatcher = watch(pluginsDir, (eventType, filename) => {
+        if (!filename?.endsWith('.md')) return
+        if (isRestarting) return
+
+        if (pluginDebounceTimer) clearTimeout(pluginDebounceTimer)
+        pluginDebounceTimer = setTimeout(async () => {
+          if (isRestarting || isShuttingDown) return
+          isRestarting = true
+
+          console.log(`\n🔄 Plugin change detected (${filename}), restarting worker...`)
+          try {
+            // Stop current worker
+            if (workerRuntime) {
+              await workerRuntime.stop()
+            }
+
+            // Recreate and start worker with fresh plugins
+            const { runtime, pluginSummary, workerId } = await createWorker(hubUrl)
+            workerRuntime = runtime
+            console.log('🔧 Reloaded worker plugins:')
+            for (const line of pluginSummary) {
+              console.log(line)
+            }
+            await workerRuntime.start()
+            const newStats = workerRuntime.getStats()
+            console.log(
+              `✅ Worker restarted (${newStats.pluginCount} plugins, ${newStats.toolCount} tools)\n`
+            )
+          } catch (error) {
+            console.error('❌ Failed to restart worker:', error)
+          } finally {
+            isRestarting = false
+          }
+        }, 1500)
+      })
+      console.log(`👀 Watching ${pluginsDir} for plugin changes`)
+    }
 
     // Print summary
     console.log('\n' + '━'.repeat(50))
