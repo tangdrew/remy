@@ -16,6 +16,7 @@ import { createPart } from "@/db/queries/message-parts";
 import { createMessage } from "@/db/queries/messages";
 import { createThread } from "@/db/queries/threads";
 import { type Schedule, scheduleRuns, schedules } from "@/db/schema";
+import { expandTemplate } from "@/scheduler/cron";
 import { functionRegistry } from "@/scheduler/functions/registry";
 import { sendPushNotification } from "@/services/push-notifications";
 import { ensureServerInitialized } from "@/server/init";
@@ -73,30 +74,6 @@ async function updateScheduleRun(
 			.set(updateData)
 			.where(eq(scheduleRuns.id, id));
 	}
-}
-
-/**
- * Expand template variables in a string
- * Supports: {{date}}, {{time}}, {{datetime}}, {{schedule.name}}
- */
-function expandTemplate(template: string, schedule: Schedule): string {
-	const now = new Date();
-	const dateStr = now.toLocaleDateString("en-US", {
-		weekday: "long",
-		year: "numeric",
-		month: "long",
-		day: "numeric",
-	});
-	const timeStr = now.toLocaleTimeString("en-US", {
-		hour: "2-digit",
-		minute: "2-digit",
-	});
-
-	return template
-		.replace(/\{\{date\}\}/g, dateStr)
-		.replace(/\{\{time\}\}/g, timeStr)
-		.replace(/\{\{datetime\}\}/g, `${dateStr} at ${timeStr}`)
-		.replace(/\{\{schedule\.name\}\}/g, schedule.name);
 }
 
 /**
