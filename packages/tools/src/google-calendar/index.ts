@@ -226,12 +226,12 @@ export class GoogleCalendarPlugin implements ToolPlugin {
         return { timeMin: day.start, timeMax: day.end }
       }
       default: {
-        // "Nd" shorthand (e.g. "7d", "30d")
+        // "Nd" shorthand (e.g. "7d", "30d") - searches PAST N days
         const daysMatch = range.match(/^(\d+)d$/)
         if (daysMatch) {
           const days = parseInt(daysMatch[1], 10)
-          const startDay = makeDay(todayStr)
-          const endDay = makeDay(addDays(todayStr, days))
+          const startDay = makeDay(addDays(todayStr, -days))
+          const endDay = makeDay(todayStr)
           return { timeMin: startDay.start, timeMax: endDay.end }
         }
 
@@ -272,7 +272,7 @@ export class GoogleCalendarPlugin implements ToolPlugin {
 
   private createError(message: string, code: string): Error {
     const err = new Error(message)
-    ;(err as Error & { code: string }).code = code
+      ; (err as Error & { code: string }).code = code
     return err
   }
 }

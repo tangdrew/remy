@@ -6,7 +6,7 @@ import type { GoogleCalendarConfig } from './types.js'
 
 const DEFAULTS = {
   defaultCalendarId: 'primary',
-  timezone: 'America/Los_Angeles',
+  timezone: 'America/New_York',
 } as const
 
 /**
